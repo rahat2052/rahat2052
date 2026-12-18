@@ -1,0 +1,46 @@
+{
+  "name": "lumen-virtual-science-lab",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:browser": "node scripts/browser-smoke.mjs",
+    "test:3d": "node scripts/three-smoke.mjs",
+    "test:a11y": "node scripts/accessibility-audit.mjs",
+    "test:contrast": "node scripts/contrast-review.mjs",
+    "test:performance": "node scripts/performance-audit.mjs",
+    "test:runtime-performance": "node scripts/runtime-performance.mjs",
+    "data:generate": "python3 scripts/generate_elements.py",
+    "data:check": "python3 scripts/generate_elements.py --check && python3 scripts/validate_elements.py --check",
+    "fonts:build": "python3 scripts/build_science_fonts.py"
+  },
+  "dependencies": {
+    "@fontsource-variable/noto-sans-bengali": "^5.3.1",
+    "@fontsource/dm-sans": "^5.3.1",
+    "@fontsource/manrope": "^5.3.2",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@sparticuz/chromium": "^158.0.1",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "axe-core": "^4.14.1",
+    "chrome-launcher": "^1.2.3",
+    "lighthouse": "^13.9.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^5.1.2"
+  }
+}
