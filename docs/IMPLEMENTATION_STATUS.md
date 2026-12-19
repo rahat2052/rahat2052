@@ -81,12 +81,13 @@ _Last updated: 2026-12-19 · branch `arena/5628d832-rahat2052` (open-ended workb
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npm test` → **173/173** across 9 files (147 unit + 26 integration)
+- `npm test` → **230/230** across 10 files (204 unit + 26 integration)
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
-- Browser journeys (`npm run test:browser`): 13/13 real-Chromium journeys green,
+- Browser journeys (`npm run test:browser`): 15/15 real-Chromium journeys green,
   zero console/page/request errors — includes a real **mouse drag** of bench equipment,
   the full place→add→pour→pH 7.00 workflow, honest no-reaction/precipitation checks,
+  rule-engine precipitation (KI + Pb(NO₃)₂ → yellow PbI₂) and Na + HCl not-modeled,
   save→clear→reopen, mobile 390×844 + tablet 768×1024 bottom sheets, bench tools
   (thermometer/balance/burner), and Bangla locale persistence
   (see docs/TESTING.md incident log).

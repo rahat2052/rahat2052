@@ -31,6 +31,9 @@ type Sheet = "palette" | "properties" | "analysis" | null;
 const PRECIPITATE_HEX: Record<string, string> = {
   "precipitate-white": "#f2f2f2",
   "precipitate-blue": "#4aa3c7",
+  "precipitate-brown": "#9c6b3f",
+  "precipitate-yellow": "#e6c453",
+  "precipitate-green": "#74b58a",
 };
 
 export default function LabPage() {

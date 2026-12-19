@@ -250,6 +250,11 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
   );
 }
 
+/** Render digit characters as Unicode subscripts (H2 → H₂). */
+function subDigits(formula: string): string {
+  return formula.replace(/[0-9]/g, (d) => "₀₁₂₃₄₅₆₇₈₉"[Number(d)]);
+}
+
 function describeObservation(
   o: { key: string; params?: Record<string, number | string> },
   L: (en: string, bn: string) => string,
@@ -271,10 +276,25 @@ function describeObservation(
         `Blue precipitate forms: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, stoichiometric).`,
         `নীল অবক্ষেপ তৈরি হয়: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, স্টোয়িচিওমেট্রিক)।`,
       );
+    case "precipitate-brown":
+      return L(
+        `Brown precipitate forms: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, stoichiometric).`,
+        `বাদামি অবক্ষেপ তৈরি হয়: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, স্টোয়িচিওমেট্রিক)।`,
+      );
+    case "precipitate-yellow":
+      return L(
+        `Yellow precipitate forms: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, stoichiometric).`,
+        `হলুদ অবক্ষেপ তৈরি হয়: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, স্টোয়িচিওমেট্রিক)।`,
+      );
+    case "precipitate-green":
+      return L(
+        `Green precipitate forms: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, stoichiometric).`,
+        `সবুজ অবক্ষেপ তৈরি হয়: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, স্টোয়িচিওমেট্রিক)।`,
+      );
     case "gas-evolved":
       return L(
-        `Colourless gas bubbles evolve (H₂, ${p.moles ?? "—"} mol produced).`,
-        `রঙহীন গ্যাসের বুদবুদ উৎপন্ন হয় (H₂, ${p.moles ?? "—"} mol উৎপাদিত)।`,
+        `Colourless gas bubbles evolve (${subDigits(String(p.formula ?? "H2"))}, ${p.moles ?? "—"} mol produced).`,
+        `রঙহীন গ্যাসের বুদবুদ উৎপন্ন হয় (${subDigits(String(p.formula ?? "H2"))}, ${p.moles ?? "—"} mol উৎপাদিত)।`,
       );
     case "color-unchanged":
       return L(

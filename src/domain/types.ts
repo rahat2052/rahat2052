@@ -118,6 +118,16 @@ export interface SafetyData {
   virtualOnly?: boolean;
 }
 
+/** One ion species produced by dissociation in water. */
+export interface IonSpec {
+  /** Element or polyatomic symbol, e.g. "Na", "SO4", "CH3COO". */
+  sym: string;
+  /** Signed charge: cations positive (Na → +1), anions negative (SO4 → −2). */
+  charge: number;
+  /** Number of these ions per formula unit (default 1). */
+  count?: number;
+}
+
 export interface CompoundRecord {
   /** Stable ID, e.g. "hcl", "naoh". */
   id: string;
@@ -169,6 +179,35 @@ export interface CompoundRecord {
   ka?: number;
   /** Base dissociation constant (25 °C) for weak bases, when known. */
   kb?: number;
+  /**
+   * Dissociation products in water — used by the rule engine (precipitation
+   * Q>Ksp tests, salt-formula construction, displacement partners).
+   */
+  ions?: {
+    cations?: IonSpec[];
+    anions?: IonSpec[];
+  };
+  /** Metal records: cation formed on oxidation + charge (activity series). */
+  metal?: {
+    /** Element symbol of the cation (e.g. "Zn", "Fe" → Fe²⁺). */
+    cation: string;
+    /** Positive charge of the cation. */
+    charge: number;
+    /** ΔHf° of the aqueous cation at 298 K, kJ/mol (metal–acid enthalpy). */
+    deltaHfKJmol?: number;
+  };
+  /** For molecular bases: the cation formed when protonated (NH3 → NH4+). */
+  conjugateCation?: {
+    sym: string;
+    charge: number;
+  };
+  /**
+   * For salt-like acids (e.g. NH4Cl): the neutral molecule released when the
+   * acid reacts with a base (NH4Cl + NaOH → NaCl + H2O + NH3).
+   */
+  conjugateMolecule?: string;
+  /** Oxidizing acids give nitrogen oxides with metals, never H2. */
+  oxidizing?: boolean;
   /** GHS-ish pictogram ids for UI: e.g. "corrosive", "flame", "skull". */
   ghsPictograms?: string[];
   safety: SafetyData;
@@ -209,6 +248,9 @@ export interface ReactionObservation {
     | "temperature-rise"
     | "precipitate-white"
     | "precipitate-blue"
+    | "precipitate-brown"
+    | "precipitate-yellow"
+    | "precipitate-green"
     | "gas-evolved"
     | "color-unchanged"
     | "color-change"
@@ -266,6 +308,10 @@ export interface PrecipitateModel {
   catIons: number;
   /** Number of anion ions per formula unit of the anion reactant. */
   anionIons: number;
+  /** Exponent of the cation in the Ksp expression (default 1; PbI₂ → 1). */
+  catExp?: number;
+  /** Exponent of the anion in the Ksp expression (default 1; PbI₂ → 2). */
+  anExp?: number;
   /** Observation key for the visual. */
   observationKey: ReactionObservation["key"];
   /** Color of the precipitate for the visual model. */
@@ -404,7 +450,14 @@ export interface SimulationResult {
   reactionId?: string;
   reactionType?: ReactionType;
   /** Species present after reaction (products + leftovers). */
-  products: Array<{ formula: string; coefficient: number; phase: PhaseLabel; moles: number }>;
+  products: Array<{
+    formula: string;
+    coefficient: number;
+    phase: PhaseLabel;
+    moles: number;
+    /** True when the equation wrote the phase explicitly, e.g. "NH3(aq)". */
+    phaseExplicit?: boolean;
+  }>;
   unreacted: Array<{ formula: string; moles: number; phase: PhaseLabel }>;
   limitingReagent?: { formula: string; moles: number };
   calculated: CalculatedQuantity[];

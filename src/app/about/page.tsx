@@ -7,6 +7,9 @@
 import Link from "next/link";
 import { useI18n } from "@/i18n/I18nProvider";
 import { MODEL_VERSION } from "@/engines/chemistry/simulate";
+import { COMPOUNDS } from "@/data/compounds";
+import { EQUIPMENT } from "@/data/equipment";
+import { ELEMENTS } from "@/data/elements";
 
 const SECTIONS = [
   ["about.whatTitle", "about.whatBody"],
@@ -42,9 +45,12 @@ export default function AboutPage() {
         <h2 className="font-bold text-lg">Engine & test status</h2>
         <ul className="mt-2 space-y-1.5 text-sm text-text-muted font-mono">
           <li>chemistry engine: {MODEL_VERSION}</li>
-          <li>tests: 173 passing (engine, molar masses, storage, workbench journeys)</li>
-          <li>curated reactions: 15 (all with listed sources and explicit limitations)</li>
-          <li>curated elements: 118 · chemicals: 36 · equipment: 15</li>
+          <li>tests: 230 passing (engine, rule engine, molar masses, storage, workbench journeys)</li>
+          <li>curated reactions: 15 · rule engine: 6 rule families with honest not-modeled fallback</li>
+          <li>
+            curated elements: {ELEMENTS.length} · chemicals: {COMPOUNDS.length} · equipment:{" "}
+            {EQUIPMENT.length}
+          </li>
         </ul>
       </section>
 

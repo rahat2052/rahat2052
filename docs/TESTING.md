@@ -7,7 +7,7 @@
 | Scientific unit tests | vitest + jsdom | Engine math, parser edge cases, the 4 required experiments, honesty paths |
 | Persistence tests | vitest + **fake-indexeddb** | Real-IndexedDB behavior (jsdom has none — see the in-line-key incident below) |
 | Interaction tests | vitest + @testing-library/react | Full workbench journeys in jsdom: place → add chemicals → transfer → engine results → honest no-reaction/precipitation/gas/indicator → undo/redo → save → reopen → report → tutorial seeding → calculators |
-| **Browser journeys** | puppeteer-core + @sparticuz/chromium | Hydration, console/page errors, failed requests, and 11 real journeys against the production build, with screenshots |
+| **Browser journeys** | puppeteer-core + @sparticuz/chromium | Hydration, console/page errors, failed requests, and 15 real journeys against the production build, with screenshots |
 | Type safety | `tsc --noEmit` | Domain contracts across engine/store/UI |
 | Lint | eslint (next config) | React hooks rules, unused code, code hygiene |
 | Production build | `next build` | Route compilation, prerender/Suspense contracts |
@@ -15,7 +15,7 @@
 ## Running
 
 ```bash
-npm test           # vitest run tests/  → 173 tests (unit + integration)
+npm test           # vitest run tests/  → 230 tests (unit + integration)
 npm run test:watch # watch mode
 npm run test:browser  # real-browser journeys (needs a running prod server, see below)
 npm run typecheck  # tsc --noEmit
@@ -46,13 +46,14 @@ Notes:
 | `tests/unit/stoichiometry.test.ts` | 17 | Mass↔mol↔particles, C₁V₁=C₂V₂, limiting reagent + ξ, N₂+3H₂→2NH₃, theoretical yield |
 | `tests/unit/ph-gas.test.ts` | 23 | Strong/weak acid/base pH, neutralization, out-of-range flags, ideal-gas solver, STP molar volume |
 | `tests/unit/experiments.test.ts` | 34 | The 4 required experiments vs independently derived reference values; determinism; `not-modeled` honesty; validation |
-| `tests/unit/molar-masses.test.ts` | 36 | Every compound record's molar mass vs the engine's `molarMassValue(formula)` (≤ 0.011 g/mol) |
+| `tests/unit/molar-masses.test.ts` | 62 | Every compound record's molar mass vs the engine's `molarMassValue(formula)` (≤ 0.011 g/mol) |
+| `tests/unit/rules-engine.test.ts` | 31 | **Phase-1 rule engine**: salt builder (charge LCM, polyatomic parentheses), pinned results per rule (neutralisation, carbonate→CO₂, precipitation Q>Ksp with exponents, metal+acid/metal+water, single displacement), honest not-modeled/no-reaction fallbacks, curated-priority, and a **pairwise sweep of all 62×61/2 chemical pairs** classified without throwing |
 | `tests/unit/storage.test.ts` | 5 | **IndexedDB round-trips against fake-indexeddb**: save/list/get/overwrite/delete, newest-first ordering, locale persistence, id uniqueness |
 | `tests/integration/lab-journey.test.tsx` | 11 | Open-ended workbench journeys: two containers → add → pour → pH 7.00 validated; Zn pinned numbers (0.41 / 36.3 °C / H₂ 0.388 L); honest no-reaction; precipitation 0.1433 g; CO₂ gas; indicator pink at pH 12.99; undo/redo/clear; save→clear→reopen; tutorial Start seeds the bench; challenge quiz feedback; **bench tools** (thermometer reads 25→35 °C, balance weighs, burner heats a target) |
 | `tests/integration/views-modes-sweep.test.tsx` | 15 | Crash sweep: analysis provenance for all 4 tutorial seeds, Zn numbers in UI, palette/search/filters, mobile sheet toggles, quick start, save→My Experiments→reopen→report, all 7 calculator tabs, all 4 detail pages |
-| `scripts/browser-journeys.mjs` | 13 journeys | Real Chromium against the production build: home, tutorial→workbench (pH 7.00), open workbench flow (**drag** + add + pour → pH 7.00), honest no-reaction, precipitation, undo/redo/clear, save→clear→reopen, periodic (118 cells), calculators, **mobile 390×844 bottom sheets** + pH 1.00, Bangla locale persistence (incl. workbench copy) across reload, **bench tools measure/weigh/heat**, **tablet 768×1024** (no overflow, sheets + pH 1.00) |
+| `scripts/browser-journeys.mjs` | 15 journeys | Real Chromium against the production build: home, tutorial→workbench (pH 7.00), open workbench flow (**drag** + add + pour → pH 7.00), honest no-reaction, precipitation, undo/redo/clear, save→clear→reopen, periodic (118 cells), calculators, **mobile 390×844 bottom sheets** + pH 1.00, Bangla locale persistence (incl. workbench copy) across reload, **bench tools measure/weigh/heat**, **tablet 768×1024** (no overflow, sheets + pH 1.00), **rule-engine KI+Pb(NO₃)₂ → yellow PbI₂ (validated)**, **Na + HCl → honest not-modeled** |
 
-**Current status: 173/173 vitest tests passing · browser journeys 13/13 with zero
+**Current status: 230/230 vitest tests passing · browser journeys 15/15 with zero
 console/page/request errors.**
 
 ## Incident log (why each layer exists)

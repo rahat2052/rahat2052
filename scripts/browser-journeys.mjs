@@ -99,9 +99,11 @@ const selectOption = (testid, optionNeedle) =>
     (tid, needle) => {
       const sel = document.querySelector(`[data-testid="${tid}"]`);
       if (!sel) throw new Error(`select not found: ${tid}`);
-      const opt = [...sel.options].find(
-        (o) => o.textContent.includes(needle) || o.value === needle,
-      );
+      const opt =
+        [...sel.options].find((o) => o.value === needle) ??
+        [...sel.options].find(
+          (o) => o.textContent.includes(needle) || o.value === needle,
+        );
       if (!opt) throw new Error(`option not found: ${needle} in ${tid}`);
       const setter = Object.getOwnPropertyDescriptor(
         window.HTMLSelectElement.prototype,
@@ -511,6 +513,46 @@ await step("13-tablet-workbench", async () => {
   await clickTestId("sheet-analysis");
   await waitText("pH = 1.00"); // 0.0025 mol / 0.025 L = 0.1 M
   await page.setViewport({ width: 1280, height: 900 });
+});
+
+await step("14-rule-engine-precipitation", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+  // Phase-1 rule engine: KI + Pb(NO3)2 → yellow PbI2 (pair not curated).
+  await selectOption("add-chem-select", "ki");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await selectOption("add-chem-select", "pbno32");
+  // Selecting a solid chemical auto-switches the mode — put it back.
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await waitText("Yellow precipitate forms");
+  await waitText("PbI2");
+  await waitText("validated");
+});
+
+await step("15-not-modeled-alkali-metal", async () => {
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+  // Sodium metal (0.115 g ≈ 5 mmol) + HCl solution → explicit not-modeled.
+  await selectOption("add-chem-select", "na");
+  await selectOption("add-mode", "solid");
+  await setInput("solid-value", "0.115");
+  await clickTestId("add-substance");
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "25");
+  await clickTestId("add-substance");
+  await waitText("not modeled");
+  await waitText("Alkali-metal chemistry is not modeled");
 });
 
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));
