@@ -396,7 +396,7 @@ export const EXPERIMENTS: ExperimentTemplate[] = [
       {
         instruction: "Open Analysis to identify the limiting reagent and H₂ volume.",
         instructionBn: "সীমান্ত বিকারক ও H₂ এর আয়তন দেখতে অ্যানালাইসিস খুলুন।",
-        expected: "0.0153 mol Zn needs 0.0306 mol HCl; 0.050 mol supplied → Zn limiting; 0.0153 mol H₂ ≈ 0.37 L at 25 °C, 1 atm.",
+        expected: "0.0153 mol Zn needs 0.0306 mol HCl; 0.050 mol supplied → Zn limiting; 0.0153 mol H₂ ≈ 0.387 L at the final temperature (≈36 °C), 1 atm.",
       },
     ],
     reactionId: "zn-hcl-metal-acid",
@@ -413,9 +413,9 @@ export const EXPERIMENTS: ExperimentTemplate[] = [
       "HCl অতিরিক্ত থাকায় চূড়ান্ত pH < ৭।",
     ],
     explanation:
-      "Zinc is above hydrogen in the activity series, so it displaces H⁺ from HCl. Zinc atoms lose two electrons each (oxidized to Zn²⁺) while H⁺ ions gain electrons (reduced to H₂ gas). Stoichiometry: 1 mol Zn needs 2 mol HCl; with 1 g Zn (0.0153 mol) and 0.025 mol HCl supplied, zinc is limiting and about 0.37 L of H₂ evolves at 25 °C, 1 atm.",
+      "Zinc is above hydrogen in the activity series, so it displaces H⁺ from HCl. Zinc atoms lose two electrons each (oxidized to Zn²⁺) while H⁺ ions gain electrons (reduced to H₂ gas). Stoichiometry: 1 mol Zn needs 2 mol HCl; with 1 g Zn (0.0153 mol) and 0.050 mol HCl supplied, zinc is limiting and about 0.387 L of H₂ evolves at the final temperature (≈36 °C), 1 atm.",
     explanationBn:
-      "ক্রিয়া সিরিজে জিংক হাইড্রোজেনের উপরে বলে তা HCl থেকে H⁺ কে সরিয়ে দেয়। জিংক পরমাণু প্রতিটি দুটি ইলেকট্রন হারায় (Zn²⁺ তে জারিত) এবং H⁺ আয়ন ইলেকট্রন গ্রহণ করে (H₂ গ্যাসে অপচারিত)। স্টোয়িওমিট্রি: ১ মোল Zn-এ ২ মোল HCl লাগে; ১ গ্রাম Zn (০.০১৫৩ মোল) ও ০.০২৫ মোল HCl দেওয়া হলে Zn সীমান্ত বিকারক এবং ২৫° সে., ১ atm-এ প্রায় ০.৩৭ লিটার H₂ উৎপন্ন হয়।",
+      "ক্রিয়া সিরিজে জিংক হাইড্রোজেনের উপরে বলে তা HCl থেকে H⁺ কে সরিয়ে দেয়। জিংক পরমাণু প্রতিটি দুটি ইলেকট্রন হারায় (Zn²⁺ তে জারিত) এবং H⁺ আয়ন ইলেকট্রন গ্রহণ করে (H₂ গ্যাসে অপচারিত)। স্টোয়িওমিট্রি: ১ মোল Zn-এ ২ মোল HCl লাগে; ১ গ্রাম Zn (০.০১৫৩ মোল) ও ০.০৫০ মোল HCl দেওয়া হলে Zn সীমান্ত বিকারক এবং চূড়ান্ত তাপমাত্রায় (≈৩৬° সে.), ১ atm-এ প্রায় ০.৩৮৭ লিটার H₂ উৎপন্ন হয়।",
     safetyNote:
       "Virtual demonstration only. Real Zn + HCl produces flammable hydrogen — never near flame; acid burns require immediate flushing and medical attention.",
     safetyNoteBn:
