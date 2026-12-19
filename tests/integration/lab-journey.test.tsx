@@ -1,37 +1,36 @@
 /**
- * Integration tests for the user journeys reported as broken:
- *   1. Experiment detail → "Start in lab" → lab prefilled + auto-run → Analysis numbers
- *   2. Lab opened directly → choose experiment from dropdown → select vessel → Run
- *   3. Adding a substance to the selected vessel
- *   4. Saving a session after a run
+ * Open-ended workbench journeys (integration):
+ *   1. Place two containers → add chemicals → transfer/combine → engine results
+ *   2. Honest reporting: no-reaction / precipitation / gas evolution
+ *   3. Indicator color from pH
+ *   4. Undo / redo / clear
+ *   5. Save → clear → reopen (local persistence)
+ *   6. Tutorial "Start" seeds the workbench (tutorials guide, engine computes)
  *
- * These render the real pages with the real zustand store and engine —
- * only `next/navigation` is mocked (no router in jsdom).
+ * Renders the real pages with the real zustand store, engine and IndexedDB
+ * (fake-indexeddb) — only `next/navigation` is mocked (no router in jsdom).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
 import React from "react";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push,
-    replace: vi.fn(),
-    back: vi.fn(),
-    prefetch: vi.fn(),
-  }),
+  useRouter: () => ({ push, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/lab",
 }));
 
 import { I18nProvider } from "@/i18n/I18nProvider";
 import LabPage from "@/app/lab/page";
 import { ExperimentDetail } from "@/components/experiments/ExperimentDetail";
+import { useWorkspace } from "@/state/workspace-store";
 import { useLabStore } from "@/state/lab-store";
 
 const wrap = (node: React.ReactNode) => <I18nProvider>{node}</I18nProvider>;
 
-function resetStore() {
+function resetStores() {
+  useWorkspace.setState({ items: [], past: [], future: [], selectedId: null });
   useLabStore.setState({
     templateId: null,
     mode: "guided",
@@ -48,144 +47,242 @@ function resetStore() {
   });
 }
 
-/** Find the <select> whose options contain the given text. */
-function selectContaining(text: string): HTMLSelectElement {
-  const found = screen.getAllByRole("combobox").find((s) => {
-    const el = s as HTMLSelectElement;
-    return Array.from(el.options ?? []).some((o) => (o.textContent ?? "").includes(text));
-  }) as HTMLSelectElement | undefined;
-  if (!found) throw new Error(`No combobox with an option containing "${text}"`);
-  return found;
+/** Place equipment from the palette and return the new bench item count. */
+function addEquipment(id: string) {
+  const before = useWorkspace.getState().items.length;
+  fireEvent.click(screen.getByTestId(`palette-${id}`));
+  expect(useWorkspace.getState().items.length).toBe(before + 1);
+  return useWorkspace.getState().items[useWorkspace.getState().items.length - 1];
+}
+
+function selectItem(instanceId: string) {
+  const idx = useWorkspace.getState().items.findIndex((i) => i.instanceId === instanceId);
+  const svg = document.querySelector(
+    `[data-testid="bench-item-${useWorkspace.getState().items[idx].equipmentId}"] svg`,
+  );
+  // Pick the nth matching bench item (multiple beakers possible).
+  const svgs = document.querySelectorAll(
+    `[data-testid="bench-item-${useWorkspace.getState().items[idx].equipmentId}"] svg`,
+  );
+  const target = svgs[idx] ?? svg;
+  fireEvent.click(target as Element);
+  expect(useWorkspace.getState().selectedId).toBe(instanceId);
+}
+
+function addChemical(opts: {
+  compoundId: string;
+  mode: "solid" | "solution" | "liquid";
+  solid?: string;
+  conc?: string;
+  volume?: string;
+}) {
+  fireEvent.change(screen.getByTestId("add-chem-select"), { target: { value: opts.compoundId } });
+  fireEvent.change(screen.getByTestId("add-mode"), { target: { value: opts.mode } });
+  if (opts.mode === "solid") {
+    fireEvent.change(screen.getByTestId("solid-value"), { target: { value: opts.solid ?? "1" } });
+  } else {
+    if (opts.conc !== undefined) {
+      fireEvent.change(screen.getByTestId("conc-value"), { target: { value: opts.conc } });
+    }
+    fireEvent.change(screen.getByTestId("volume-value"), { target: { value: opts.volume ?? "10" } });
+  }
+  fireEvent.click(screen.getByTestId("add-substance"));
 }
 
 beforeEach(() => {
-  resetStore();
+  resetStores();
   push.mockClear();
+  cleanup();
 });
 
-describe("journey: experiment detail → Start in lab", () => {
-  it("prefills the bench, auto-runs, and shows pH 7.00 in Analysis", async () => {
-    render(wrap(<ExperimentDetail id="exp-hcl-naoh" />));
-
-    fireEvent.click(screen.getByRole("button", { name: "Start in lab" }));
-
-    // Navigation requested and store initialized from the template.
-    expect(push).toHaveBeenCalledWith("/lab");
-    const s = useLabStore.getState();
-    expect(s.templateId).toBe("exp-hcl-naoh");
-    expect(s.equipment).toHaveLength(4); // requiredEquipment: beaker, thermometer, cylinder, rod
-    expect(s.equipment[0].contents).toHaveLength(2); // HCl + NaOH starter input
-
-    // Auto-run (queueMicrotask) must produce a result without clicking Run.
-    await waitFor(() => expect(useLabStore.getState().result).not.toBeNull());
-    const result = useLabStore.getState().result!;
-    expect(result.validationStatus).toBe("validated");
-    expect(result.ph?.value).toBeCloseTo(7, 10);
-
-    // Lab page renders with that state and Analysis shows the number.
+describe("journey: place two containers → combine → engine result", () => {
+  it("HCl + NaOH transfer produces validated pH 7.00 in the analysis panel", async () => {
     render(wrap(<LabPage />));
+
+    // 1. Place two beakers from the equipment palette.
+    const a = addEquipment("beaker");
+    const b = addEquipment("beaker");
+    expect(useWorkspace.getState().items).toHaveLength(2);
+
+    // 2. Add 0.1 M HCl (50 mL) to beaker A.
+    selectItem(a.instanceId);
+    addChemical({ compoundId: "hcl", mode: "solution", conc: "0.1", volume: "50" });
     expect(
-      screen.getByRole("button", { name: "Beaker (250 mL)" }),
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("tab", { name: "Analysis" }));
-    expect(await screen.findByText("7.00")).toBeInTheDocument();
-  });
-
-  it("shows the chosen experiment in the lab dropdown", async () => {
-    render(wrap(<ExperimentDetail id="exp-zn-hcl" />));
-    fireEvent.click(screen.getByRole("button", { name: "Start in lab" }));
-    await waitFor(() => expect(useLabStore.getState().result).not.toBeNull());
-
-    render(wrap(<LabPage />));
-    const templateSelect = screen.getByLabelText("Experiment");
-    expect((templateSelect as HTMLSelectElement).value).toBe("exp-zn-hcl");
-  });
-});
-
-describe("journey: lab opened directly", () => {
-  it("starts an experiment from the dropdown, runs it, and shows results", async () => {
-    render(wrap(<LabPage />));
-
-    // Empty bench: nothing selected, no result yet.
-    expect(screen.getByText("Select an item on the bench or from the inventory.")).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("Experiment"), {
-      target: { value: "exp-hcl-naoh" },
-    });
-
-    // Equipment from the template appears and the engine auto-runs.
-    await waitFor(() => expect(useLabStore.getState().result).not.toBeNull());
-    expect(useLabStore.getState().equipment).toHaveLength(4);
-    expect(useLabStore.getState().result!.ph?.value).toBeCloseTo(7, 10);
-
-    // Select the beaker from the equipment list → contents visible.
-    fireEvent.click(screen.getByRole("button", { name: "Beaker (250 mL)" }));
-    expect(screen.getByText("HCl")).toBeInTheDocument();
-    expect(screen.getByText("NaOH")).toBeInTheDocument();
-
-    // Manual Run switches to Analysis and logs the balanced equation.
-    fireEvent.click(screen.getByRole("button", { name: "Run experiment" }));
-    await waitFor(() => {
-      expect(useLabStore.getState().log.some((l) => l.message.startsWith("Run:"))).toBe(true);
-    });
-    expect(useLabStore.getState().view).toBe("analysis");
-    expect(await screen.findByText("7.00")).toBeInTheDocument();
-  });
-
-  it("keeps the result fresh after editing a substance amount on Run", async () => {
-    render(wrap(<LabPage />));
-    fireEvent.change(screen.getByLabelText("Experiment"), {
-      target: { value: "exp-hcl-naoh" },
-    });
-    await waitFor(() => expect(useLabStore.getState().result).not.toBeNull());
-
-    fireEvent.click(screen.getByRole("button", { name: "Beaker (250 mL)" }));
-    const amount = screen.getAllByLabelText(/^Amount:/)[0] as HTMLInputElement;
-    fireEvent.change(amount, { target: { value: "0.01" } });
-    expect(useLabStore.getState().equipment[0].contents[0].amount.value).toBe(0.01);
-
-    fireEvent.click(screen.getByRole("button", { name: "Run experiment" }));
-    await waitFor(() =>
-      expect(useLabStore.getState().resultRevision).toBe(useLabStore.getState().revision),
-    );
-  });
-});
-
-describe("journey: adding a substance", () => {
-  it("adds NaCl to the selected beaker", async () => {
-    render(wrap(<LabPage />));
-    fireEvent.change(screen.getByLabelText("Experiment"), {
-      target: { value: "exp-hcl-naoh" },
-    });
-    await waitFor(() => expect(useLabStore.getState().result).not.toBeNull());
-
-    fireEvent.click(screen.getByRole("button", { name: "Beaker (250 mL)" }));
-    expect(useLabStore.getState().equipment[0].contents).toHaveLength(2);
-
-    const compoundSelect = selectContaining("NaCl —");
-    fireEvent.change(compoundSelect, { target: { value: "nacl" } });
-    fireEvent.click(screen.getByRole("button", { name: "+ Add" }));
-
-    await waitFor(() =>
-      expect(useLabStore.getState().equipment[0].contents).toHaveLength(3),
-    );
-    expect(
-      useLabStore.getState().equipment[0].contents.some((c) => c.compoundId === "nacl"),
+      useWorkspace.getState().items[0].contents.some((c) => c.compoundId === "hcl"),
     ).toBe(true);
-    expect(screen.getByText("NaCl")).toBeInTheDocument();
+
+    // 3. Add 0.1 M NaOH (50 mL) to beaker B.
+    selectItem(b.instanceId);
+    addChemical({ compoundId: "naoh", mode: "solution", conc: "0.1", volume: "50" });
+
+    // 4. Transfer A → B (select target + pour).
+    selectItem(a.instanceId);
+    fireEvent.change(screen.getByTestId("transfer-target"), {
+      target: { value: b.instanceId },
+    });
+    fireEvent.click(screen.getByTestId("transfer-btn"));
+    await waitFor(() =>
+      expect(
+        useWorkspace.getState().items.find((i) => i.instanceId === b.instanceId)!.contents,
+      ).toHaveLength(2),
+    );
+
+    // 5. Engine evaluates the receiving container's ACTUAL contents.
+    selectItem(b.instanceId);
+    expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
+    expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
+    // Balanced equation shown from the engine.
+    expect(await screen.findByText(/HCl \+ NaOH/)).toBeInTheDocument();
+    // Volume updated on the receiving container (50 + 50 = 100 mL).
+    expect(useWorkspace.getState().items[1].contents).toHaveLength(2);
+  });
+
+  it("Zn + HCl (tutorial starter contents) keeps the pinned engine numbers", async () => {
+    render(wrap(<LabPage />));
+    const beaker = addEquipment("beaker");
+    selectItem(beaker.instanceId);
+    addChemical({ compoundId: "zn", mode: "solid", solid: "1" });
+    addChemical({ compoundId: "hcl", mode: "solution", conc: "1", volume: "50" });
+
+    expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 0.41");
+    expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
+    // Final temperature from the engine's adiabatic model: 36.3 °C.
+    expect(await screen.findByText("36.3 °C")).toBeInTheDocument();
+    // H₂ gas volume ≈ 0.387 L.
+    expect(await screen.findByText(/H₂ volume/)).toBeInTheDocument();
+    expect(await screen.findByText("0.388 L")).toBeInTheDocument();
   });
 });
 
-describe("journey: saving a session", () => {
-  it("saves after a run and reports the saved id", async () => {
+describe("journey: honest outcomes", () => {
+  it("NaCl solution alone → no-reaction status with pH and curated warning", async () => {
     render(wrap(<LabPage />));
-    fireEvent.change(screen.getByLabelText("Experiment"), {
-      target: { value: "exp-agno3-nacl" },
-    });
-    await waitFor(() => expect(useLabStore.getState().result).not.toBeNull());
+    const beaker = addEquipment("beaker");
+    selectItem(beaker.instanceId);
+    addChemical({ compoundId: "nacl", mode: "solution", conc: "0.1", volume: "50" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Save session" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved as");
+    expect(await screen.findByTestId("analysis-status")).toHaveTextContent(
+      "no reaction — properties only",
+    );
+    expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
+    expect(await screen.findByText(/curated reaction list/i)).toBeInTheDocument();
+    // No balanced equation is invented.
+    expect(
+      screen.queryByRole("heading", { name: "Balanced equation" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("AgNO3 + NaCl → validated precipitation with white precipitate mass", async () => {
+    render(wrap(<LabPage />));
+    const beaker = addEquipment("beaker");
+    selectItem(beaker.instanceId);
+    addChemical({ compoundId: "agno3", mode: "solution", conc: "0.1", volume: "10" });
+    addChemical({ compoundId: "nacl", mode: "solution", conc: "0.1", volume: "10" });
+
+    expect(await screen.findByTestId("analysis-status")).toHaveTextContent("validated");
+    expect((await screen.findAllByText(/AgCl/)).length).toBeGreaterThan(0);
+    // 0.001 mol × 143.32 = 0.1433 g → shown in the calculated table.
+    expect(await screen.findByText("0.1433 g")).toBeInTheDocument();
+    expect(await screen.findByText(/White precipitate forms/)).toBeInTheDocument();
+  });
+
+  it("Na2CO3 + HCl → CO₂ gas volume computed by the ideal gas law", async () => {
+    render(wrap(<LabPage />));
+    const beaker = addEquipment("beaker");
+    selectItem(beaker.instanceId);
+    addChemical({ compoundId: "na2co3", mode: "solution", conc: "0.5", volume: "20" });
+    addChemical({ compoundId: "hcl", mode: "solution", conc: "1", volume: "20" });
+
+    expect(await screen.findByTestId("analysis-status")).toHaveTextContent("validated");
+    expect(await screen.findByText(/CO₂ gas produced/)).toBeInTheDocument();
+    expect(await screen.findByText(/CO₂ volume at/)).toBeInTheDocument();
+  });
+
+  it("NaOH + phenolphthalein → pink indicator color from pH", async () => {
+    render(wrap(<LabPage />));
+    const beaker = addEquipment("beaker");
+    selectItem(beaker.instanceId);
+    addChemical({ compoundId: "naoh", mode: "solution", conc: "0.1", volume: "50" });
+    addChemical({ compoundId: "phenolphthalein", mode: "liquid", volume: "1" });
+
+    // pH of ≈0.098 M NaOH (50 mL + 1 mL indicator) ≈ 12.99 → pink indicator.
+    expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 12.99");
+    const chip = await screen.findByText("pink");
+    expect(chip).toBeInTheDocument();
+  });
+});
+
+describe("journey: undo / redo / clear", () => {
+  it("undo removes the last placed item, redo restores it, clear empties the bench", () => {
+    render(wrap(<LabPage />));
+    addEquipment("beaker");
+    addEquipment("test-tube");
+    expect(useWorkspace.getState().items).toHaveLength(2);
+
+    fireEvent.click(screen.getByTestId("undo-btn"));
+    expect(useWorkspace.getState().items).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId("redo-btn"));
+    expect(useWorkspace.getState().items).toHaveLength(2);
+
+    fireEvent.click(screen.getByTestId("clear-lab")); // label: "Clear bench"
+    expect(useWorkspace.getState().items).toHaveLength(0);
+  });
+});
+
+describe("journey: save → clear → reopen", () => {
+  it("saves the workspace locally and restores it through Open", async () => {
+    const name = `Workbench journey ${Date.now()}`;
+    render(wrap(<LabPage />));
+    const beaker = addEquipment("beaker");
+    selectItem(beaker.instanceId);
+    addChemical({ compoundId: "hcl", mode: "solution", conc: "0.1", volume: "30" });
+
+    // Save
+    fireEvent.click(screen.getByTestId("save-lab"));
+    fireEvent.change(await screen.findByTestId("save-name"), { target: { value: name } });
+    fireEvent.click(screen.getByTestId("save-confirm"));
+    expect(await screen.findByText(/Saved locally/)).toBeInTheDocument();
+
+    // Clear the bench
+    fireEvent.click(screen.getByTestId("clear-lab"));
+    expect(useWorkspace.getState().items).toHaveLength(0);
+
+    // Open → the saved workspace restores items + contents.
+    fireEvent.click(screen.getByTestId("open-lab"));
+    const entry = await screen.findByText(name);
+    fireEvent.click(entry.closest("button")!);
+    await waitFor(() => expect(useWorkspace.getState().items.length).toBeGreaterThan(0));
+    const restored = useWorkspace.getState().items[0];
+    expect(restored.contents.some((c) => c.compoundId === "hcl")).toBe(true);
+    expect(screen.getByTestId("analysis-ph")).toHaveTextContent("pH");
+  }, 15000);
+});
+
+describe("journey: tutorial start seeds the open workbench", () => {
+  it("Start in lab places the template equipment + starter contents on the bench", async () => {
+    render(wrap(<ExperimentDetail id="exp-hcl-naoh" />));
+    fireEvent.click(screen.getByRole("button", { name: "Start in lab" }));
+
+    expect(push).toHaveBeenCalledWith("/lab");
+    const ws = useWorkspace.getState();
+    expect(ws.items).toHaveLength(4); // requiredEquipment: beaker, thermometer, cylinder, rod
+    expect(ws.items[0].contents).toHaveLength(2); // HCl + NaOH validated starter
+    expect(ws.selectedId).toBe(ws.items[0].instanceId);
+
+    // The workbench immediately computes pH 7.00 from those contents.
+    render(wrap(<LabPage />));
+    expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
+    expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
+  });
+
+  it("challenge quiz lives with the tutorial and reveals feedback", async () => {
+    useLabStore.getState().startFromTemplate("exp-zn-hcl", "challenge");
+    render(wrap(<ExperimentDetail id="exp-zn-hcl" />));
+    fireEvent.click(screen.getByRole("button", { name: "Zn" }));
+    await waitFor(() => expect(useLabStore.getState().quizAnswers["0"]).toBe(0));
+    expect(
+      await screen.findByText(/HCl is in excess and Zn is limiting/),
+    ).toBeInTheDocument();
   });
 });

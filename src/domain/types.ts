@@ -128,10 +128,39 @@ export interface CompoundRecord {
   formula: string;
   /** Molar mass in g/mol; computed from formula by the engine, stored for convenience. */
   molarMassGmol: number | null;
+  /** Density in g/cm³ (liquids/solids) where sourced; optional. */
+  densityGcm3?: number | null;
   /** Standard physical state at ~25 °C, 1 atm (for pure substance). */
   phase: PhysicalState;
   /** Common color of solid / pure liquid / aqueous solution at room temperature. */
   color?: string;
+  /** Hex tint used by the workspace to color a solution containing this substance. */
+  colorHex?: string;
+  /** Inventory grouping for the chemical panel (search/filters). */
+  inventoryCategory?:
+    | "acid"
+    | "base"
+    | "salt"
+    | "metal"
+    | "indicator"
+    | "solvent"
+    | "reagent"
+    | "other";
+  /** Protons donated per molecule (strong/weak acids); default 1. */
+  nProtons?: number;
+  /** Hydroxide ions per formula unit for bases (e.g. Ca(OH)2 → 2); default 1. */
+  nHydroxides?: number;
+  /** Acid–base indicator data (pH range + endpoint colors). */
+  indicator?: {
+    /** Below this pH the low-pH color dominates. */
+    phLow: number;
+    /** Above this pH the high-pH color dominates. */
+    phHigh: number;
+    colorLow: string;
+    colorHigh: string;
+    /** Optional mid-transition color name (e.g. purple for litmus). */
+    colorMid?: string;
+  };
   /** True when the substance fully dissociates in water (strong acid/base/salt). */
   strongElectrolyte?: boolean;
   /** Acid/base behavior. */
@@ -161,6 +190,7 @@ export type ReactionType =
   | "precipitation"
   | "metal-acid"
   | "single-displacement"
+  | "gas-evolution"
   | "synthesis"
   | "decomposition"
   | "redox";
@@ -178,8 +208,10 @@ export interface ReactionObservation {
   key:
     | "temperature-rise"
     | "precipitate-white"
+    | "precipitate-blue"
     | "gas-evolved"
     | "color-unchanged"
+    | "color-change"
     | "solid-dissolved"
     | "solution-warm";
   /** Parameters for rendering, e.g. precipitate mass, gas volume. */
@@ -214,6 +246,30 @@ export interface ReactionRecord {
   sources: string[];
   /** Experimental temperature range in °C for which the model is stated valid. */
   validTemperatureC?: { min: number; max: number };
+  /** For precipitation reactions: modeled precipitate + solubility product. */
+  precipitates?: PrecipitateModel[];
+  /** Product formula that evolves as a gas (e.g. "H2", "CO2"). */
+  gasProductFormula?: string;
+}
+
+/** Model describing one precipitate formed by a registered reaction. */
+export interface PrecipitateModel {
+  /** Compound id of the solid product (must exist in COMPOUNDS for mass calc). */
+  speciesId: string;
+  /** Solubility product at ~25 °C. */
+  ksp: number;
+  /** Reactant compound id providing the cation. */
+  catReactantId: string;
+  /** Reactant compound id providing the anion/counter-ion. */
+  anionReactantId: string;
+  /** Number of cation ions per formula unit of the cation reactant. */
+  catIons: number;
+  /** Number of anion ions per formula unit of the anion reactant. */
+  anionIons: number;
+  /** Observation key for the visual. */
+  observationKey: ReactionObservation["key"];
+  /** Color of the precipitate for the visual model. */
+  colorHex: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -337,6 +393,7 @@ export interface Warning {
 export type ValidationStatus =
   | "validated"
   | "educational-approximation"
+  | "no-reaction"
   | "not-modeled";
 
 export interface SimulationResult {
@@ -355,6 +412,8 @@ export interface SimulationResult {
   ph?: { value: number; method: string };
   /** Final temperature when modeled. */
   temperatureC?: { value: number; method: string };
+  /** Solution color after reaction/mixing when supported by data. */
+  solutionColor?: { hex: string; name: string; method: string };
   observations: ReactionObservation[];
   graphSeries: GraphSeries[];
   warnings: Warning[];
@@ -378,10 +437,16 @@ export type EquipmentId =
   | "conical-flask"
   | "measuring-cylinder"
   | "dropper"
+  | "pipette"
+  | "funnel"
+  | "watch-glass"
+  | "evaporating-dish"
+  | "burette"
   | "stirring-rod"
   | "thermometer"
   | "balance"
-  | "funnel";
+  | "burner"
+  | "stirrer";
 
 export interface EquipmentRecord {
   id: EquipmentId;
@@ -389,15 +454,59 @@ export interface EquipmentRecord {
   nameBn?: string;
   /** Capacity in mL where relevant (null for tools without capacity). */
   capacityMl: number | null;
+  /** Graduation step in mL (visual scale of the container). */
+  graduationStepMl?: number;
+  /** Container (holds contents) vs tool. */
+  category: "container" | "tool";
+  /** Short description shown in the properties panel. */
+  description?: string;
+  /** Safe-use guidance shown in the properties panel. */
+  instructions?: string;
   /** Measurement range text, e.g. "0–100 °C". */
   measurementRange?: string;
-  supportedActions: string[];
-  accessibilityLabel: string;
+  supportedActions?: string[];
+  accessibilityLabel?: string;
 }
 
 /* ------------------------------------------------------------------ */
 /* Saved sessions                                                      */
 /* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/* Open-ended laboratory workspace                                     */
+/* ------------------------------------------------------------------ */
+
+/** One substance inside a workspace container. */
+export interface LabContent {
+  compoundId: string;
+  amount: Quantity;
+  /** For solutions: the stock concentration used when it was added. */
+  concentration?: Quantity;
+  phase: SubstancePhase;
+  /** Liquid volume occupied by this content (mL; solids = 0/undefined). */
+  volumeMl?: number;
+}
+
+/** A piece of equipment placed on the persistent workbench. */
+export interface LabItem {
+  instanceId: string;
+  equipmentId: EquipmentId;
+  /** Position on the bench as percent of workspace width/height (0–100). */
+  x: number;
+  y: number;
+  /** Contents (containers only; empty for tools). */
+  contents: LabContent[];
+  /** Current temperature of the contents (containers only). */
+  temperatureC: number;
+  /** Optional user label. */
+  label?: string;
+}
+
+/** Serialisable snapshot of the whole workspace (save/undo). */
+export interface LabWorkspace {
+  version: 1;
+  items: LabItem[];
+}
 
 export interface SavedExperiment {
   id: string;
@@ -407,6 +516,8 @@ export interface SavedExperiment {
   updatedAt: string;
   input: ExperimentInput;
   result?: SimulationResult;
+  /** Full open-ended workspace snapshot (preferred over input-only restore). */
+  workspace?: LabWorkspace;
   /** User notes recorded during the session. */
   notes: string[];
 }

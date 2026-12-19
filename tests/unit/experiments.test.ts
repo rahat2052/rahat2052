@@ -309,7 +309,7 @@ describe("experiment 4: Zn + HCl metal-acid", () => {
 });
 
 describe("unsupported combinations are honestly reported", () => {
-  it("returns not-modeled for an unknown combination", () => {
+  it("reports no-reaction (properties only) for a non-reacting combination", () => {
     const r = runSimulation(
       input(
         [
@@ -319,7 +319,8 @@ describe("unsupported combinations are honestly reported", () => {
         100,
       ),
     );
-    expect(r.validationStatus).toBe("not-modeled");
+    expect(r.validationStatus).toBe("no-reaction");
+    expect(r.ph!.value).toBe(7);
     expect(r.balancedEquation).toBeUndefined();
     expect(r.warnings[0].message).toMatch(/curated|supported/i);
   });

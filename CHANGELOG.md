@@ -3,7 +3,55 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
-## [Unreleased] — 2026-12-19
+## [Unreleased] — 2026-12-19 (open-ended workbench redesign)
+
+### Changed
+- **ONE persistent open-ended 2D laboratory workbench** replaces the
+  template/experiment-driven lab screen. Users place equipment freely (drag to
+  move), pick chemicals from a searchable inventory, choose amounts /
+  concentrations, pour between containers, heat/cool, and read live analysis —
+  the engine computes outcomes from each container's **actual contents**, not
+  from predefined scripts. Predefined experiments are now **optional tutorials**
+  whose "Start" seeds the workbench (tutorials guide; the engine computes).
+- **2D only**: removed the 3D molecular viewer and `three` /
+  `@react-three/fiber` / `@react-three/drei` dependencies (plus the now-unused
+  `MolecularView`, `MoleculeScene3D`, `LaboratoryScene` components).
+- Engine matching is now **subset-based** (extra spectators/products in a
+  container no longer block a registered reaction) with an informational
+  warning when multiple reactions apply.
+
+### Added
+- `src/state/workspace-store.ts` — centralized workbench state: per-container
+  contents (ID, quantities, concentrations, temperature, volume), transfer
+  math, undo/redo history, snapshots for save/load, tutorial seeding.
+- Workbench UI modules: `LabBench` (pointer-drag), `VesselGlyph` (all 15
+  equipment SVGs with fill/precipitate/bubbles/temperature),
+  `PalettePanel` (equipment + searchable chemical inventory with categories),
+  `PropertiesPanel` (contents, add-substance, transfer, temperature),
+  `AnalysisPanel` (live chips + engine analysis); mobile bottom sheets.
+- **15 reusable equipment items** (beaker, test tube, conical flask, measuring
+  cylinder, pipette, dropper, funnel, watch glass, evaporating dish, burette,
+  thermometer, balance, burner, stirrer, stirring rod).
+- Chemical inventory expanded to **36 compounds** (acids, bases, salts,
+  metals, indicators with pH transitions, solvents) incl. molar-mass-verified
+  records, densities, Ka/Kb hydrolysis data for salt pH.
+- Reaction registry expanded to **15 curated reactions**: gas evolution
+  (carbonate/bicarbonate/chalk + acid), new neutralizations (KOH+HNO₃,
+  Ca(OH)₂+HCl, NH₃+HCl, CH₃COOH+NaOH), precipitation (BaSO₄, Cu(OH)₂),
+  metal-acid (Mg), single displacement (Fe + CuSO₄).
+- Engine: generalized precipitation (Ksp/Q per reaction record), gas-evolution
+  branch, remaining-composition pH (strong/weak/hydrolysis; buffers honestly
+  `null`), acid–base **indicator colors** and `solutionColor`, and a
+  **properties-only path** (`validationStatus: "no-reaction"`) that computes
+  pH/color without ever inventing a reaction.
+- Bangla inline copy for the whole workbench; quiz interactivity moved into
+  the tutorial detail page (answer → immediate feedback).
+
+### Removed
+- Template dropdown / Run button / three-tab lab views from `/lab`
+  (the lab store remains for tutorial quiz state only).
+
+## [Unreleased] — 2026-12-19 (bug fixes)
 
 ### Fixed
 - **IndexedDB save broken in every real browser** (user-reported): `put()` passed

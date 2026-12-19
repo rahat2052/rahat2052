@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 2026-12-18 · branch `arena/0a31eb73-rahat2052`_
+_Last updated: 2026-12-19 · branch `arena/5628d832-rahat2052` (open-ended workbench redesign)_
 
 ## Done
 
@@ -25,34 +25,49 @@ _Last updated: 2026-12-18 · branch `arena/0a31eb73-rahat2052`_
 ### Datasets (`src/data/`)
 - `elements.ts` — 118 elements (Z 1–118), generated from Bowserinator
   Periodic-Table-JSON (CC BY-SA 3.0); `ELEMENTS`, `ELEMENT_BY_SYMBOL`, `ELEMENT_BY_Z`, `NAME_BN`.
-- `compounds.ts` — 8 records with GHS-style pictograms, hazard statements, incompatibilities,
-  solubility, sources, `searchCompounds()`.
-- `equipment.ts` — 9 items with capacities/ranges and accessibility labels.
+- `compounds.ts` — **36 records** (acids, bases, salts, metals, indicators with pH
+  transitions, solvents, reaction-product salts) with GHS-style pictograms, hazard
+  statements, incompatibilities, solubility, densities, Ka/Kb hydrolysis data, sources,
+  `searchCompounds()`; every molar mass cross-checked against the engine (36/36 tests).
+- `equipment.ts` — **15 items** (9 liquid-capable containers + 6 tools) with capacities,
+  graduation steps, categories, descriptions and safe-use instructions.
 - `experiments.ts` — 4 templates with steps (en/bn), observations, quiz (en/bn), safety,
   model limitations, sources, and engine-validated `defaultInput` + `defaultTotalVolumeMl`.
-- `reactions.ts` — 4 curated reactions with enthalpies, conditions, observations,
-  limitations, safety, `validated: true`, `virtualOnly: true`.
+- `reactions.ts` — **15 curated reactions** with enthalpies (where sourced), conditions,
+  observations, limitations, safety, Ksp precipitate models, gas-product formulas,
+  `virtualOnly: true`; subset matching (`findReactionsForReactants`) — spectators in a
+  container do not block a registered reaction.
 
 ### Services / state / i18n
 - `services/storage.ts` — IndexedDB (db `uvslab`) with in-memory fallback; saved-experiment
   CRUD, preferences (locale), `newId()`.
 - `services/reports.ts` — builds `LabReport` sections + `SavedExperiment` records from engine
   results (no new physics).
-- `state/lab-store.ts` — zustand store: bench equipment/contents, view/mode, memoized
-  `result` by `revision`, log, quiz answers, template start (fills validated starter inputs),
-  session restore, substance amount editing, `buildInput`, `runExperiment`, `getResultIfFresh`.
-- `i18n/I18nProvider.tsx` — typed `en` dictionary (source of truth), partial `bn`,
-  per-key fallback, locale persistence.
+- `state/workspace-store.ts` — **the open-ended workbench store**: per-container contents
+  (amount/concentration/phase/volume), drag positions, transfer math (both containers
+  updated), temperature clamping, undo/redo snapshot stacks, save/load snapshots,
+  tutorial seeding, `buildWorkspaceInput()` (the single bridge to the engine).
+- `state/lab-store.ts` — legacy template session, now only used for **tutorial quiz**
+  state (`quizAnswers`, mode wiring); Experiment Library "Start" seeds the workspace.
+- `i18n/I18nProvider.tsx` — typed `en` dictionary (source of truth), complete `bn`
+  (178/178 keys), per-key fallback, locale persistence; workbench strings are inline
+  bilingual via `useI18n().locale`.
 
 ### UI
 - Root layout: nav (Home, Virtual Lab, Experiment Library, Periodic Table, Chemical Explorer,
   Calculators, Learning, My Experiments, About), skip-link, EN/বাংলা switch, footer with
   Physics/Biology "coming later".
-- `/lab` — 3 views on one store: Laboratory (SVG bench w/ liquid levels, bubbles,
-  precipitate, thermometer), Molecules (curated 2D diagrams + on-demand R3F 3D with WebGL
-  fallback), Analysis (equations, quantities + derivations, pH, T, warnings, limitations,
-  provenance, graph). Guided/Free/Challenge modes, challenge quiz with per-question feedback,
-  experiment log, save + report actions.
+- `/lab` — **ONE open-ended 2D workbench** (redesign centerpiece): left palette
+  (Equipment tabs + searchable chemical inventory with category filters), central
+  bench with absolutely positioned **draggable** items (`LabBench` + `VesselGlyph`
+  for all 15 items: liquid fill, tint, precipitate layer, gas bubbles, temperature
+  badge), right properties panel (state chips, contents, add-substance solid/solution/
+  liquid, transfer/pour, heat/cool, clear/remove), bottom analysis panel (live
+  volume/T/pH/color/status chips + full engine analysis). Mobile: collapsible bottom
+  sheets (Equipment & chemicals / Properties / Analysis) + touch-friendly controls.
+  Toolbar: undo, redo, clear/quick-start, save (name dialog), open (list dialog).
+- Removed in the redesign: 3-view template UI, `MolecularView`, `MoleculeScene3D`,
+  `LaboratoryScene`, and the `three` / `@react-three/*` dependencies (2D only).
 - Pages: home (hero, how-it-works, disciplines, safety), experiment library + detail
   (objective, chemicals, equipment, steps, observations, explanation, safety, quiz, sources,
   start button), periodic table (32-col inline-f-block grid, search, category filter, detail
@@ -66,13 +81,14 @@ _Last updated: 2026-12-18 · branch `arena/0a31eb73-rahat2052`_
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npm test` → **106/106** across 5 files
+- `npm test` → **172/172** across 9 files (147 unit + 25 integration)
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
 - Browser journeys (`npm run test:browser`): 11/11 real-Chromium journeys green,
-  zero console/page/request errors — includes save→My Experiments→reopen and
-  Bangla locale persistence (see docs/TESTING.md incident log for the two
-  browser-only bugs these caught).
+  zero console/page/request errors — includes a real **mouse drag** of bench equipment,
+  the full place→add→pour→pH 7.00 workflow, honest no-reaction/precipitation checks,
+  save→clear→reopen, mobile 390×844 bottom sheets, and Bangla locale persistence
+  (see docs/TESTING.md incident log).
 
 ### Deployment & release (M12–M13)
 - Vercel project `universal-virtual-science-lab` (hobby) linked to this repo;
