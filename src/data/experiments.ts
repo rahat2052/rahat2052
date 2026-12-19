@@ -429,8 +429,8 @@ export const EXPERIMENTS: ExperimentTemplate[] = [
     sources: ["s1-crc-handbook", "s3-rsc-chemedu", "s5-nist-webbook"],
     quiz: [
       {
-        question: "Which reagent is limiting when 1 g Zn (0.0153 mol) reacts with 0.025 mol HCl?",
-        questionBn: "১ গ্রাম Zn (০.০১৫৩ মোল) ০.০২৫ মোল HCl-এর সাথে প্রতিক্রিয়া করলে কোনটি সীমান্ত বিকারক?",
+        question: "Which reagent is limiting when 1 g Zn (0.0153 mol) reacts with 0.050 mol HCl?",
+        questionBn: "১ গ্রাম Zn (০.০১৫৩ মোল) ০.০৫০ মোল HCl-এর সাথে প্রতিক্রিয়া করলে কোনটি সীমান্ত বিকারক?",
         options: ["Zn", "HCl", "Both are limiting", "Neither — excess of both"],
         optionsBn: ["Zn", "HCl", "উভয়ই সীমান্ত", "কোনটিই নয় — উভয়ই অতিরিক্ত"],
         answerIndex: 0,
