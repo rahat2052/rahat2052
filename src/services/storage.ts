@@ -85,7 +85,24 @@ function idbBackend(): Promise<StorageBackend> {
         },
         async put(store: string, key: string, value: unknown) {
           return new Promise<void>((res, rej) => {
-            const r = tx(store, "readwrite").put(value, key);
+            // Both stores are created with a keyPath (in-line keys), so the
+            // key MUST be derived from the value — passing it explicitly
+            // throws DataError ("object store uses in-line keys…").
+            // The `key` argument is validated against the value for safety.
+            const keyPath = tx(store, "readonly").keyPath;
+            const derived =
+              typeof keyPath === "string"
+                ? (value as Record<string, unknown>)?.[keyPath]
+                : undefined;
+            if (derived !== key) {
+              rej(
+                new Error(
+                  `Storage key mismatch: value's keyPath (${String(keyPath)}) yields ${String(derived)}, expected "${key}"`,
+                ),
+              );
+              return;
+            }
+            const r = tx(store, "readwrite").put(value);
             r.onsuccess = () => res();
             r.onerror = () => rej(r.error);
           });

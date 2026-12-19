@@ -3,7 +3,32 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
-## [Unreleased] — 2026-12-18
+## [Unreleased] — 2026-12-19
+
+### Fixed
+- **IndexedDB save broken in every real browser** (user-reported): `put()` passed
+  an explicit key to stores created with a `keyPath`, which throws
+  `DataError ("object store uses in-line keys…")`. Save session, Generate
+  report, My Experiments, and locale persistence all failed in production while
+  jsdom tests stayed green (no IndexedDB → memory fallback). `put` now passes
+  only the value (keys derived from the value's keyPath, with a mismatch guard).
+- **Component CSS outranked Tailwind utilities**: `.btn`/`.input`/`.label`/…
+  were unlayered, so they beat every layered utility — the mobile "Open menu"
+  button showed on desktop (`lg:hidden` lost) and `w-28`/`sm:w-72` were
+  ignored. Component classes now live in `@layer components`.
+
+### Added
+- `tests/unit/storage.test.ts` — persistence round-trips against **fake-indexeddb**
+  (spec-compliant; reproduces the original DataError).
+- `tests/integration/` — 20 interaction tests covering start→run→analysis,
+  all views × 4 templates, free mode, challenge quiz, save→reopen→report,
+  and all 7 calculator tabs.
+- `scripts/browser-journeys.mjs` (`npm run test:browser`) — 11 real-Chromium
+  journeys against the production build (hydration, console/page/request
+  errors, screenshots); uses npm-bundled `@sparticuz/chromium` — no CDN
+  download; auto-extracts NSS libs on minimal hosts.
+
+## [Unreleased] — 2026-12-18 (initial)
 
 ### Added
 
