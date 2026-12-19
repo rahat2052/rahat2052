@@ -201,7 +201,18 @@ export default function LabPage() {
       {/* toolbar */}
       <header className="flex flex-wrap items-center gap-2">
         <div className="mr-auto">
-          <h1 className="text-lg font-semibold text-text">{t("lab.title")}</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-lg font-semibold text-text">{t("lab.title")}</h1>
+            <span
+              className="rounded-full border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10px] font-mono text-sky-300"
+              title={L(
+                "Deterministic engine — every number is computed, never guessed",
+                "নির্দিষ্ট ইঞ্জিন — প্রতিটি সংখ্যা গণনা করা, অনুমান নয়",
+              )}
+            >
+              chem-sim/1.0.0 · 2D
+            </span>
+          </div>
           <p className="text-xs text-text-faint">
             {L(
               "One open-ended bench — outcomes are computed from actual container contents.",

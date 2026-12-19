@@ -368,10 +368,20 @@ export function VesselGlyph({
           <rect x={44} y={92} width={32} height={26} rx={4} fill="rgba(125,211,252,0.1)" stroke={stroke} strokeWidth={1.5} />
           <rect x={56} y={62} width={8} height={30} fill={GLASS_DIM} stroke={stroke} strokeWidth={1.5} />
           {selected && (
-            <path d="M60 26 q12 20 0 36 q-12 -16 0 -36" fill="#f59e0b" opacity="0.9" />
+            <path
+              className="lab-flame"
+              d="M60 26 q12 20 0 36 q-12 -16 0 -36"
+              fill="#f59e0b"
+              opacity="0.9"
+            />
           )}
           {!selected && (
-            <path d="M60 40 q8 12 0 22 q-8 -10 0 -22" fill="#38bdf8" opacity="0.7" />
+            <path
+              className="lab-flame"
+              d="M60 40 q8 12 0 22 q-8 -10 0 -22"
+              fill="#38bdf8"
+              opacity="0.7"
+            />
           )}
           <text x={60} y={140} fontSize={10} fill="#9aabca" textAnchor="middle">
             Burner

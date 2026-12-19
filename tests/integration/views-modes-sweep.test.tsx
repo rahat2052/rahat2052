@@ -89,7 +89,10 @@ describe("tutorial seeds render analysis for every template (crash sweep)", () =
       seedFromTemplate(exp.id);
       render(wrap(<LabPage />));
       // Provenance line + status chip must appear — never a crash.
-      expect(await screen.findByText(/chem-sim/)).toBeInTheDocument();
+      // (Scoped to the analysis panel: the toolbar also shows a chem-sim chip.)
+      expect(
+        await within(screen.getByTestId("analysis-panel")).findByText(/chem-sim/),
+      ).toBeInTheDocument();
       expect(screen.getByTestId("analysis-status")).toBeInTheDocument();
     });
   }

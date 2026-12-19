@@ -276,6 +276,77 @@ body {
   }
 }
 
+/* ---------------- workbench atmosphere ---------------- */
+/* Lab counter: wall above, graph-paper work mat below the bench lip. */
+.lab-bench-surface {
+  background:
+    radial-gradient(130% 90% at 50% 0%, rgba(51, 65, 85, 0.35), transparent 62%),
+    linear-gradient(180deg, #0b1220 0%, #0e1626 61.5%, #1c2740 62%, #141d30 100%);
+}
+.lab-bench-surface::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 62%;
+  bottom: 0;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(148, 163, 184, 0.08) 0 1px, transparent 1px 30px),
+    repeating-linear-gradient(90deg, rgba(148, 163, 184, 0.08) 0 1px, transparent 1px 30px);
+  pointer-events: none;
+}
+/* Equipment sits on the counter with a soft contact shadow. */
+.lab-bench-surface [data-testid^="bench-item-"] svg {
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.5));
+}
+/* Hot container (real temperature ≥ 60 °C): amber glow + rising vapour. */
+.lab-hot {
+  filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.55));
+}
+.lab-hot::after {
+  content: "";
+  position: absolute;
+  top: -16px;
+  left: 36%;
+  width: 28%;
+  height: 20px;
+  background: radial-gradient(ellipse at bottom, rgba(255, 255, 255, 0.55), transparent 70%);
+  animation: labSteam 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes labSteam {
+  0% {
+    opacity: 0;
+    transform: translateY(5px) scaleX(0.8);
+  }
+  40% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-12px) scaleX(1.25);
+  }
+}
+/* Bunsen flame flicker (equipment depiction, not a simulation result). */
+.lab-flame {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: labFlame 0.9s ease-in-out infinite alternate;
+}
+@keyframes labFlame {
+  from {
+    transform: scaleY(1) scaleX(1);
+    opacity: 0.85;
+  }
+  60% {
+    transform: scaleY(1.1) scaleX(0.95);
+  }
+  to {
+    transform: scaleY(1.16) scaleX(0.92);
+    opacity: 1;
+  }
+}
+
 /* ---------------- workbench animations (layer-free keyframes) ---------------- */
 @keyframes labBubble {
   0% {
