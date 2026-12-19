@@ -5,6 +5,25 @@ Format loosely follows Keep a Changelog.
 
 ## [Unreleased] — 2026-12-19 (open-ended workbench redesign)
 
+### Added
+- **Phase 1 — rule-based reaction engine + data expansion** (see
+  `docs/REACTION_COVERAGE_ROADMAP.md`): inventory grows **36 → 62 chemicals**
+  (new acids HBr/HF/H₂SO₃/H₃PO₄/HNO₂, bases Ba(OH)₂/Al(OH)₃/Mg(OH)₂, salts
+  KI/NaBr/KBr/Pb(NO₃)₂/ZnSO₄…, metals Al/Ni/Sn/Pb/Na/Ca, indicator BTB) with
+  ion specs, metal ΔHf°(aq) and hydrolysis data (incl. nh4cl Ka, ch3coona Kb,
+  h2so₄ nProtons fixes). A deterministic **rule engine**
+  (`src/engines/chemistry/rules/`) classifies any two container chemicals:
+  curated → gas evolution (carbonate+acid) → precipitation (Q>Ksp, exponents
+  included) → metal+water (Na/Ca) → metal+dilute acid (non-oxidising, ΔH from
+  ΔHf°) → single displacement (activity series, honest
+  educational-approximation) → acid–base neutralisation (charge-LCM salt
+  builder; strong×strong ΔH −57.1 kJ/mol H₂O; weak pairs omit ΔH). Alkali +
+  aqueous medium and oxidising-acid + metal combinations return an explicit
+  **not-modeled** (en/bn) instead of a guess. New precipitate colours
+  brown/yellow/green flow through type → hex map → describe (EN/BN). Tests:
+  230/230 incl. a pairwise sweep of all 1,891 chemical pairs; browser journeys
+  15/15 (incl. KI+Pb(NO₃)₂ → yellow PbI₂ and Na+HCl → not-modeled).
+
 ### Changed
 - **ONE persistent open-ended 2D laboratory workbench** replaces the
   template/experiment-driven lab screen. Users place equipment freely (drag to

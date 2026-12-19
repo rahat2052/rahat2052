@@ -133,8 +133,17 @@ function describeObservation(o: { key: string; params?: Record<string, number | 
       return `White precipitate forms: ${o.params?.massG ?? "—"} g ${o.params?.formula ?? ""} (${o.params?.moles ?? "—"} mol).`;
     case "precipitate-blue":
       return `Blue precipitate forms: ${o.params?.massG ?? "—"} g ${o.params?.formula ?? ""} (${o.params?.moles ?? "—"} mol).`;
-    case "gas-evolved":
-      return `Colourless gas bubbles evolve (H₂, ${o.params?.moles ?? "—"} mol).`;
+    case "precipitate-brown":
+      return `Brown precipitate forms: ${o.params?.massG ?? "—"} g ${o.params?.formula ?? ""} (${o.params?.moles ?? "—"} mol).`;
+    case "precipitate-yellow":
+      return `Yellow precipitate forms: ${o.params?.massG ?? "—"} g ${o.params?.formula ?? ""} (${o.params?.moles ?? "—"} mol).`;
+    case "precipitate-green":
+      return `Green precipitate forms: ${o.params?.massG ?? "—"} g ${o.params?.formula ?? ""} (${o.params?.moles ?? "—"} mol).`;
+    case "gas-evolved": {
+      const digits = "₀₁₂₃₄₅₆₇₈₉";
+      const f = String(o.params?.formula ?? "H2").replace(/[0-9]/g, (d) => digits[Number(d)]);
+      return `Colourless gas bubbles evolve (${f}, ${o.params?.moles ?? "—"} mol).`;
+    }
     case "color-unchanged":
       return "Solution remains colourless — all dissolved species are colourless.";
     case "solid-dissolved":

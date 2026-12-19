@@ -5,9 +5,12 @@
  * the same versioned input yields the same output. It returns scientific
  * results only; rendering components never decide outcomes.
  *
- * Scope: curated reactions from src/data/reactions.ts. Unmatched input
- * sets return `validationStatus: "not-modeled"` with explicit warnings —
- * the engine never invents a reaction.
+ * Scope: curated reactions from src/data/reactions.ts plus the Phase 1
+ * rule engine (src/engines/chemistry/rules/) — neutralisation, carbonate
+ * gas, Ksp precipitation, activity-series displacement, metal–water.
+ * Combinations no rule covers return an honest "no-reaction" /
+ * "not-modeled" status with explicit warnings — the engine never invents
+ * a reaction.
  */
 import type {
   CalculatedQuantity,
@@ -24,6 +27,8 @@ import { balanceEquation } from "./equation";
 import { limitingReagent, molesToMass } from "./stoichiometry";
 import { phNeutralization, phWeakAcid, phWeakBase } from "./ph";
 import { solveIdealGasLaw } from "./gas-laws";
+import { generateReaction, notModeledReason } from "./rules/generate";
+import { HYDROLYSIS } from "./rules/data";
 
 export const MODEL_VERSION = "chem-sim/1.0.0";
 
@@ -157,24 +162,52 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
     };
   }
 
-  const match = matchReaction(input);
+  const molesById: Record<string, number> = {};
+  for (const s of input.substances) {
+    molesById[s.compoundId] = (molesById[s.compoundId] ?? 0) + substanceMoles(s);
+  }
+
+  let match = matchReaction(input);
+  let fallback: {
+    status: "no-reaction" | "not-modeled";
+    warning: Warning;
+    limitation: string;
+  } | null = null;
   if (!match) {
-    /* -------- properties-only evaluation (no reaction registered) --------
+    const reason = notModeledReason(input);
+    if (reason) {
+      fallback = {
+        status: "not-modeled",
+        warning: { severity: "info", message: reason.en, messageBn: reason.bn },
+        limitation:
+          "This combination is known to react in a real lab, but its pathway is not implemented in this release — the engine reports that explicitly instead of guessing products.",
+      };
+    } else {
+      match = generateReaction(input, molesById);
+      if (!match) {
+        fallback = {
+          status: "no-reaction",
+          warning: {
+            severity: "info",
+            message:
+              "No supported reaction matches this combination of chemicals — neither the curated reaction list nor the rule engine (neutralisation, carbonate gas, Ksp precipitation, activity-series displacement) covers it, and this engine never guesses outcomes. Physical properties below are still computed.",
+            messageBn:
+              "এই রাসায়নিক সমন্বয়ের জন্য কোনো সমর্থিত প্রতিক্রিয়া নেই — তালিকাভুক্ত প্রতিক্রিয়া তালিকা কিংবা রুল ইঞ্জিন (নিউট্রালাইজেশন, কার্বনেট গ্যাস, Ksp অবক্ষেপ, অ্যাক্টিভিটি সিরিজ ডিসপ্লেসমেন্ট) এটি কভার করে না — ইঞ্জিন ফলাফল কখনো অনুমান করে না। নিচের ভৌত বৈশিষ্ট্যগুলো তবুও গণনা করা হয়।",
+          },
+          limitation:
+            "Reaction not covered by the curated registry or the rule engine — no reaction outcome (products, yield, heat) is reported.",
+        };
+      }
+    }
+  }
+  if (!match) {
+    const f = fallback!;
+    /* -------- properties-only evaluation (no reaction / not modeled) --------
      * The engine still computes honest physical quantities (pH from sourced
      * acid/base data, indicator color, solution tint) and explicitly reports
      * that no reaction outcome can be predicted. Nothing is invented. */
-    const warningsP: Warning[] = [
-      {
-        severity: "info",
-        message:
-          "No supported reaction matches this combination of chemicals. This engine only simulates its curated reaction list — it never guesses outcomes. Physical properties below are still computed.",
-        messageBn:
-          "এই রাসায়নিক সমন্বয়ের জন্য কোনো সমর্থিত প্রতিক্রিয়া নেই। ইঞ্জিন শুধু তার তালিকাভুক্ত প্রতিক্রিয়া সিমুলেট করে — ফলাফল কখনো অনুমান করে না। নিচের ভৌত বৈশিষ্ট্যগুলো তবুও গণনা করা হয়।",
-      },
-    ];
-    const limitationsP: string[] = [
-      "Reaction not in the curated registry — no reaction outcome (products, yield, heat) is reported.",
-    ];
+    const warningsP: Warning[] = [f.warning];
+    const limitationsP: string[] = [f.limitation];
     const molesByFormulaP: Record<string, number> = {};
     for (const s of input.substances) {
       const c = COMPOUND_BY_ID[s.compoundId];
@@ -232,7 +265,7 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
       ph: phInfo ? { value: phInfo.ph, method: phInfo.method } : undefined,
       solutionColor,
       observations: observationsP,
-      validationStatus: "no-reaction",
+      validationStatus: f.status,
     };
   }
 
@@ -319,6 +352,7 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
       coefficient: species.coefficient,
       phase: species.phase,
       moles: p.moles,
+      phaseExplicit: species.phaseExplicit,
     };
   });
 
@@ -390,7 +424,10 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
         if (!catSub || !anSub) continue;
         const cCat = (substanceMoles(catSub) / totalVolumeL) * pm.catIons;
         const cAn = (substanceMoles(anSub) / totalVolumeL) * pm.anionIons;
-        if (cCat * cAn > pm.ksp) precipitated = true;
+        // Q = [cation]^catExp × [anion]^anExp (e.g. PbI2 → exponents 1 and 2).
+        const catExp = pm.catExp ?? 1;
+        const anExp = pm.anExp ?? 1;
+        if (Math.pow(cCat, catExp) * Math.pow(cAn, anExp) > pm.ksp) precipitated = true;
       }
     }
     // Precipitate mass from the solid product (limiting reagent).
@@ -621,7 +658,7 @@ function observationParams(
   if (key === "temperature-rise" && temperatureC !== undefined) {
     params.temperatureC = temperatureC;
   }
-  if (key === "precipitate-white" || key === "precipitate-blue") {
+  if (key.startsWith("precipitate-")) {
     const precip = products.find((p) => p.phase === "s" && p.moles > 0);
     if (precip) {
       params.moles = Math.round(precip.moles * 1e6) / 1e6;
@@ -631,7 +668,10 @@ function observationParams(
   }
   if (key === "gas-evolved") {
     const gasP = products.find((p) => isGasProduct(p) && p.moles > 0);
-    if (gasP) params.moles = Math.round(gasP.moles * 1e6) / 1e6;
+    if (gasP) {
+      params.moles = Math.round(gasP.moles * 1e6) / 1e6;
+      params.formula = gasP.formula;
+    }
   }
   if (key === "solid-dissolved") {
     params.limiting = lr.limitingFormula;
@@ -676,7 +716,14 @@ const GAS_FORMULAS = new Set([
   "SO2", "H2S", "O3", "CO", "HF", "HBr", "HI",
 ]);
 
-function isGasProduct(p: { formula: string; phase?: string }): boolean {
+function isGasProduct(p: {
+  formula: string;
+  phase?: string;
+  phaseExplicit?: boolean;
+}): boolean {
+  // An explicit phase annotation wins: "NH3(aq)" stays in solution for the
+  // pH model, while an unannotated gas formula (curated H2, CO2) counts as gas.
+  if (p.phaseExplicit) return p.phase === "g";
   return p.phase === "g" || GAS_FORMULAS.has(p.formula);
 }
 
@@ -725,10 +772,44 @@ function phFromRemainingMoles(
   let strongOH = 0;
   const weakAcids: Array<{ name: string; c: number; ka: number; mol: number; n: number }> = [];
   const weakBases: Array<{ name: string; c: number; kb: number; mol: number; n: number }> = [];
+  const amphoteric: Array<{ formula: string; pka1: number; pka2: number }> = [];
   let neutralish = false;
 
   for (const [formula, mol] of Object.entries(molesByFormula)) {
     if (!(mol > 1e-12)) continue;
+    // Formula-keyed hydrolysis data wins over the record (product salts like
+    // AlCl3 or NaHCO3 need behaviour their CompoundRecord does not carry).
+    const hyd = HYDROLYSIS[formula];
+    if (hyd) {
+      if (hyd.kind === "acidic") {
+        weakAcids.push({
+          name: `${formula} (salt hydrolysis)`,
+          c: (mol * hyd.per) / volumeL,
+          ka: hyd.ka,
+          mol: mol * hyd.per,
+          n: 1,
+        });
+        assumptions.push(
+          `${formula}: metal-ion hydrolysis modeled as a weak acid (Ka ≈ ${hyd.ka.toExponential(1)}, approximate aquo-ion constant).`,
+        );
+        continue;
+      }
+      if (hyd.kind === "basic") {
+        weakBases.push({
+          name: `${formula} (salt hydrolysis)`,
+          c: (mol * hyd.per) / volumeL,
+          kb: hyd.kb,
+          mol: mol * hyd.per,
+          n: 1,
+        });
+        assumptions.push(
+          `${formula}: anion hydrolysis modeled as a weak base (Kb ≈ ${hyd.kb.toExponential(1)}).`,
+        );
+        continue;
+      }
+      amphoteric.push({ formula, pka1: hyd.pka1, pka2: hyd.pka2 });
+      continue;
+    }
     const rec = COMPOUNDS.find((c) => c.formula === formula);
     if (!rec) continue; // water, gases, salts without acid/base records
     if (rec.acidBase === "strong-acid") strongH += mol * (rec.nProtons ?? 1);
@@ -830,6 +911,18 @@ function phFromRemainingMoles(
     const dom = weakBases.reduce((a, b) => (a.c >= b.c ? a : b));
     const r = phWeakBase(dom.c, dom.kb);
     return { ph: r.ph, method: `${r.method} (weak base: ${dom.name})`, assumptions: [...r.assumptions, ...assumptions] };
+  }
+  if (amphoteric.length > 0) {
+    const ph =
+      amphoteric.reduce((s, a) => s + (a.pka1 + a.pka2) / 2, 0) / amphoteric.length;
+    return {
+      ph: Math.round(ph * 100) / 100,
+      method: "Amphoteric salt: pH ≈ (pKa1 + pKa2)/2",
+      assumptions: [
+        ...assumptions,
+        `${amphoteric.map((a) => a.formula).join(", ")}: amphoterism modeled by the (pKa1+pKa2)/2 approximation.`,
+      ],
+    };
   }
   if (neutralish || Object.keys(molesByFormula).length > 0) {
     return neutralResult();
