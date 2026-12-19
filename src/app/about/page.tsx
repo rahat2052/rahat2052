@@ -42,7 +42,7 @@ export default function AboutPage() {
         <h2 className="font-bold text-lg">Engine & test status</h2>
         <ul className="mt-2 space-y-1.5 text-sm text-text-muted font-mono">
           <li>chemistry engine: {MODEL_VERSION}</li>
-          <li>tests: 172 passing (engine, molar masses, storage, workbench journeys)</li>
+          <li>tests: 173 passing (engine, molar masses, storage, workbench journeys)</li>
           <li>curated reactions: 15 (all with listed sources and explicit limitations)</li>
           <li>curated elements: 118 · chemicals: 36 · equipment: 15</li>
         </ul>

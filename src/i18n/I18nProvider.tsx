@@ -35,14 +35,14 @@ const en = {
 
   "home.heroTitle": "Run real chemistry — with real calculations",
   "home.heroBody":
-    "Choose an experiment, set up your glassware, mix supported chemicals, and watch the reaction. Every number comes from a deterministic engine with stated assumptions — never from guesswork.",
+    "Place equipment on one open-ended bench, add chemicals with real quantities, pour and heat — every number is computed by a deterministic engine from the actual contents, with stated assumptions — never from guesswork.",
   "home.ctaLab": "Enter the Virtual Lab",
   "home.ctaExperiments": "Browse experiments",
   "home.howTitle": "How it works",
-  "home.step1": "Pick a validated experiment",
-  "home.step1Body": "Four demonstration experiments are curated and cross-checked in this release.",
-  "home.step2": "Set up equipment and chemicals",
-  "home.step2Body": "Tap to place glassware, choose amounts in real units (mL, g, mol, M).",
+  "home.step1": "Open one open-ended workbench",
+  "home.step1Body": "A single permanent lab — drag equipment anywhere on the bench. No separate experiment screens.",
+  "home.step2": "Add your own chemicals",
+  "home.step2Body": "Search the inventory (36 chemicals), choose amounts and concentrations in real units (mL, g, mol, M), add to any container.",
   "home.step3": "Combine and inspect",
   "home.step3Body": "Pour, heat and mix — the engine computes pH, temperature and observations from each container's actual contents.",
   "home.step4": "Save and report",
@@ -173,7 +173,7 @@ const en = {
   "about.title": "About & Help",
   "about.whatTitle": "What this is",
   "about.whatBody":
-    "A hybrid virtual science laboratory: interactive glassware, molecular visualization, and scientific analysis powered by a deterministic chemistry engine. Built for SSC/HSC learners, university students, teachers, and independent learners.",
+    "A hybrid virtual science laboratory: an open-ended 2D workbench with live visual feedback and scientific analysis powered by a deterministic chemistry engine. Built for SSC/HSC learners, university students, teachers, and independent learners.",
   "about.scienceTitle": "How science is handled",
   "about.scienceBody":
     "Only curated, validated reactions are simulated. Calculations state their assumptions and valid ranges. When a model cannot compute an effect reliably, the app says 'not modeled' instead of inventing a result.",
@@ -242,14 +242,14 @@ const bn: Partial<Record<TranslationKey, string>> = {
 
   "home.heroTitle": "প্রকৃত রসায়ন চালান — প্রকৃত হিসাবসহ",
   "home.heroBody":
-    "একটি পরীক্ষণ বেছে নিন, পাত্র সাজান, সমর্থিত রসায়নিক মিশিয়ে প্রতিক্রিয়া দেখুন। প্রতিটি সংখ্যা একটি নির্দিষ্ট ইঞ্জিন থেকে আসে — অনুমান থেকে নয়।",
+    "একটি উন্মুক্ত বেঞ্চে যন্ত্রপাতি রাখুন, প্রকৃত পরিমাণে রসায়ন যোগ করুন, ঢালুন ও উত্তপ্ত করুন — প্রতিটি সংখ্যা প্রকৃত উপাদান থেকে নির্দিষ্ট ইঞ্জিন গণনা করে, অনুমান থেকে নয়।",
   "home.ctaLab": "ভার্চুয়াল ল্যাবে ঢুকুন",
   "home.ctaExperiments": "পরীক্ষণ দেখুন",
   "home.howTitle": "যেভাবে কাজ করে",
-  "home.step1": "একটি যাচাইকৃত পরীক্ষণ বেছে নিন",
-  "home.step1Body": "এই রিলিজে চারটি প্রদর্শন পরীক্ষণ সংকলন ও যাচাই করা হয়েছে।",
-  "home.step2": "যন্ত্রপাতি ও রসায়নিক সাজান",
-  "home.step2Body": "ট্যাপ করে কাচপাত্র রাখুন, প্রকৃত এককে (মি.লি., গ্রাম, মোল, M) পরিমাণ দিন।",
+  "home.step1": "একটি উন্মুক্ত ওয়ার্কবেঞ্চ খুলুন",
+  "home.step1Body": "একটি স্থায়ী ল্যাব — যন্ত্রপাতি বেঞ্চের যেকোনো জায়গায় টেনে রাখুন। আলাদা পরীক্ষণ পর্দা নেই।",
+  "home.step2": "নিজের রসায়ন যোগ করুন",
+  "home.step2Body": "তালিকা থেকে খুঁজে নিন (৩৬টি রসায়ন), প্রকৃত এককে (মি.লি., গ্রাম, মোল, M) পরিমাণ ও ঘনমাত্রা দিয়ে যেকোনো পাত্রে যোগ করুন।",
   "home.step3": "মিশিয়ে পরীক্ষা করুন",
   "home.step3Body": "ঢালুন, উত্তপ্ত করুন, মিশিয়ে নিন — প্রতিটি পাত্রের প্রকৃত উপাদান থেকে ইঞ্জিন pH, তাপমাত্রা ও পর্যবেক্ষণ গণনা করে।",
   "home.step4": "সংরক্ষণ ও প্রতিবেদন",
@@ -379,7 +379,7 @@ const bn: Partial<Record<TranslationKey, string>> = {
   "about.title": "সম্পর্কে ও সহায়তা",
   "about.whatTitle": "এটি কী",
   "about.whatBody":
-    "একটি হাইব্রিড ভার্চুয়াল বিজ্ঞান গবেষণাগার: ইন্টারঅ্যাক্টিভ কাচপাত্র, অণু দৃশ্যায়ন ও নির্দিষ্ট রসায়ন ইঞ্জিন-চালিত বৈজ্ঞানিক বিশ্লেষণ। এসএসসি/এইচএসসি শিক্ষার্থী, বিশ্ববিদ্যালয়ের ছাত্র, শিক্ষক ও স্বতন্ত্র শিক্ষার্থীদের জন্য নির্মিত।",
+    "একটি হাইব্রিড ভার্চুয়াল বিজ্ঞান গবেষণাগার: উন্মুক্ত ২ডি ওয়ার্কবেঞ্চ, সরাসরি ভিজ্যুয়াল ফিডব্যাক ও নির্দিষ্ট রসায়ন ইঞ্জিন-চালিত বৈজ্ঞানিক বিশ্লেষণ। এসএসসি/এইচএসসি শিক্ষার্থী, বিশ্ববিদ্যালয়ের ছাত্র, শিক্ষক ও স্বতন্ত্র শিক্ষার্থীদের জন্য নির্মিত।",
   "about.scienceTitle": "বিজ্ঞান কীভাবে হ্যান্ডল হয়",
   "about.scienceBody":
     "শুধু সংকলন ও যাচাইকৃত প্রতিক্রিয়া সিমুলেট করা হয়। হিসাবে অনুমান ও বৈধ পরিসর উল্লেখ থাকে। মডেল যখন নির্ভরযোগ্যভাবে কোনো ফল গণনা করতে পারে না, অ্যাপটি 'মডেল করা হয়নি' বলে — ফল বানিয়ে না।",
