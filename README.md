@@ -1,119 +1,72 @@
-# Lumen — Virtual Science Lab
+# Universal Virtual Science Lab (UVSL)
 
-Lumen is a responsive React + TypeScript chemistry learning app. It combines a rule-based virtual reaction bench, a 118-element reference, guided investigations, bilingual lessons, scientific calculators, and locally saved reports.
+An interactive hybrid virtual laboratory for science education. The initial discipline is
+**Chemistry**, with a deterministic engine that calculates real results — never mockups.
+Physics and Biology are honest "coming later" stubs (no simulated behavior is faked).
 
-**Lumen is an educational simulation, not a real-world handling guide or a general chemistry predictor.** Real laboratory work requires institutional risk assessment, current Safety Data Sheets (SDS), training, suitable PPE, ventilation, and supervision.
+> **This is a virtual educational environment. Nothing here is a real laboratory measurement.**
 
-## Included
+## Features
 
-- Virtual bench with an explicitly limited chemical inventory, vessel-capacity checks, balanced reaction rules, limiting-reagent ties, selected safety interlocks, pH/indicator estimates, ideal-gas volumes, and adiabatic temperature estimates.
-- Nine guided experiments with virtual-only procedures and knowledge checks.
-- Searchable 118-element periodic reference with atomic-mass basis labels, predicted-property caveats, and editorial uses/hazard prompts.
-- Ten calculators for quantities, stoichiometry, solutions, gases, equation balancing, and related topics.
-- Seven English/Bangla lessons and a draft HSC topic map. Bangla coverage is partial outside lessons and guided content; much of the laboratory, periodic reference, calculators, and reports remains English.
-- An organic foundations explorer with eight condensed structures, bilingual recognition notes, and self-checks. It teaches structure recognition, not organic reaction or mechanism prediction.
-- Browser-local experiment storage and learning progress, light/dark themes, responsive navigation, accessible dialogs, Unicode print reports, and on-demand jsPDF export.
-- Local font assets; the running app does not require Google Fonts or another third-party font service.
+- **Virtual Lab workspace** with three synchronized views over one versioned experiment state:
+  - **Laboratory** — 2D SVG bench (glassware, liquid levels, bubbles, precipitate, thermometer)
+  - **Molecules** — curated 2D structural diagrams + optional 3D ball-and-stick viewer (WebGL)
+  - **Analysis** — balanced equations, quantities with derivations, pH, temperature, warnings,
+    limitations, provenance
+- **Chemistry Engine** (`chem-sim/1.0.0`): exact rational equation balancing, stoichiometry,
+  limiting reagent, pH models, ideal gas law, enthalpy-based temperature rise — every result
+  carries assumptions, validity range, and source provenance. Unsupported combinations are
+  reported as `not-modeled`, never guessed.
+- **Experiment Library** — 4 validated demonstration experiments:
+  1. HCl + NaOH neutralization
+  2. H₂SO₄ + 2NaOH neutralization
+  3. AgNO₃ + NaCl → AgCl(s) precipitation
+  4. Zn + 2HCl → ZnCl₂ + H₂ (gas evolution)
+- **118-element periodic table** (search, category filter, detail panel)
+- **Chemical Explorer** — curated inventory with GHS-style safety data and sources
+- **7 scientific calculators** — molar mass, moles, molarity, dilution, pH, stoichiometry,
+  ideal gas law (all delegate to the same engine modules the simulation uses)
+- **Learning Center** — concept notes, verified worked examples, glossary
+- **Save & reopen** experiments (IndexedDB, local-only) and **printable/PDF virtual reports**
+- **Bangla/English i18n** infrastructure (English source of truth, fallback per key)
+- **Mobile-usable** — responsive layout tested against ordinary Android phone viewports
 
-## Run locally
-
-Requirements: Node.js 22 (recommended), npm, and a modern browser. Python is needed only for the optional data/font maintenance scripts.
-
-```bash
-npm ci
-npm run dev
-```
-
-Vite listens on `0.0.0.0`; open the local URL printed by the server. For a production build:
-
-```bash
-npm run build
-npm run preview
-```
-
-Non-lab pages and the PDF exporter are lazy-loaded. No backend, account, API key, or runtime data download is required.
-
-## Verification
+## Quick start
 
 ```bash
-npm test                 # Vitest unit/conservation tests
-npx tsc --noEmit         # strict TypeScript check
-npm run build            # TypeScript + optimized Vite build
-npm audit                # dependency advisory review
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-With the development server running on port 5173:
+Other commands:
 
 ```bash
-npm run test:browser
+npm test           # vitest unit suite (106 scientific + behavior tests)
+npm run typecheck  # tsc --noEmit
+npm run lint       # eslint
+npm run build      # production build (next build)
 ```
 
-The real-Chromium smoke test covers bench construction, equimolar limiting-reagent ties, a guided zinc–hydrogen investigation, a blocked hypochlorite/acid mixture, save/reopen, PDF download, print-media output, all 118 element tiles, calculators, lesson progress, local fonts, Bangla rendering, dark theme, and dialog focus. It also exercises both organic lessons, the eight-compound explorer, answer revelation, saved explorer scores, the acetate-buffer link, and English/Bangla explorer interactions. An Android 360×800 touch context also checks every navigation destination, viewport-bound chemical/procedure/lesson/organic dialogs, focus restoration, mobile report and explorer layouts without horizontal overflow, and page-level overflow/disclosures. Set `BASE_URL` or `CHROMIUM_PATH` to override the defaults. Screenshots and test PDFs are written to the ignored `screenshots/` directory.
+## Documentation
 
-The browser test uses `playwright-core` directly and the development-only `@sparticuz/chromium` package; it does not require a separate Playwright test runner.
+| Document | Contents |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, data flow, state, rendering decisions |
+| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Milestones and acceptance criteria |
+| [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | What is done / in progress / deferred |
+| [docs/SCIENTIFIC_VALIDATION.md](docs/SCIENTIFIC_VALIDATION.md) | Equations, assumptions, test-verified reference values |
+| [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | Dataset provenance and licenses |
+| [docs/SECURITY.md](docs/SECURITY.md) | Data handling, privacy, threat notes |
+| [docs/TESTING.md](docs/TESTING.md) | Test strategy and how to run |
+| [CHANGELOG.md](CHANGELOG.md) | Release history |
 
-## Reproducible element data
+## Stack
 
-The generated files are committed, so normal development does not need Python or network access. To verify them against the pinned public sources:
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · zustand ·
+three + @react-three/fiber (optional 3D) · vitest.
 
-```bash
-npm run data:check
-```
+## License & attribution
 
-To regenerate `src/data/elements.json` and copy the source licenses:
-
-```bash
-npm run data:generate
-```
-
-Both generators use only the Python standard library. Offline verification can use existing source checkouts and the pinned Mendeleev wheel:
-
-```bash
-python3 scripts/validate_elements.py \
-  --primary-dir /path/to/Periodic-Table-JSON \
-  --oxidation-dir /path/to/periodic-table \
-  --mendeleev-wheel /path/to/mendeleev-1.4.0-py3-none-any.whl \
-  --check
-```
-
-The validator checks structure and reproducibility, compares selected values with Mendeleev, enforces the wheel SHA-256 online and offline, and writes a deterministic `DATA_VALIDATION.json`. Numeric disagreements are reported for review; they are **not** automatically overwritten or certified as errors. See [DATA_SOURCES.md](DATA_SOURCES.md) for pins, transformations, licenses, and the current review summary.
-
-## Rebuild science-font subsets
-
-The generated WOFF2 files and their licenses are already in `public/fonts/`; this step is optional. It requires Python 3.11+, `fonttools`, and `brotli`:
-
-```bash
-python3 -m pip install fonttools brotli
-npm run fonts:build
-```
-
-Without `--source-dir`, the builder downloads the pinned Noto sources from `api.github.com`. For an offline rebuild, provide a directory containing the two upstream TTF files and two OFL files named in `scripts/build_science_fonts.py`:
-
-```bash
-npm run fonts:build -- --source-dir /path/to/font-sources
-```
-
-The builder asserts required equation arrows, triple-bond and subscript notation, superscripts, and Greek glyphs. Browser smoke tests also check that the science and Bangla fonts actually load; a successful `document.fonts.check()` alone is not treated as proof of glyph coverage.
-
-## Project map
-
-- `src/chemistry/` — calculation engine, reaction simulation, indicators, and tests.
-- `src/data/` — element JSON, bench chemicals, reaction rules, experiments, bilingual lessons, organic structures, and editorial element notes.
-- `src/components/` — laboratory, analysis, vessel, report, navigation, and shared accessible UI.
-- `src/pages/` — lazy-loaded periodic, experiment, calculator, learning, and report pages.
-- `src/lib/` — application state, local persistence, translation, reagents, and PDF reporting.
-- `scripts/` — deterministic data validation/generation, font building, and browser smoke tests.
-- `public/` — favicon, local science-font subsets, and third-party data/font license notices.
-
-## Scientific and privacy scope
-
-- Reaction coverage is limited to explicit structured rules. Unsupported mixtures receive no invented products; this does not prove that no real reaction can occur.
-- Solution behavior assumes ideal-dilute chemistry and additive volumes. pH estimates use a 25 °C reference; selected equilibria are simplified.
-- Temperature estimates ignore heat loss, reaction kinetics, boiling, and phase changes. Gas volumes use the ideal-gas approximation.
-- Conservation tests check the bundled rules; they do not certify the underlying editorial reaction data against primary literature.
-- Element values come from the pinned secondary sources documented in `DATA_SOURCES.md`. Missing values remain unavailable, and superheavy predictions are caveated rather than presented as direct measurements.
-- Element uses and hazard prompts are concise editorial summaries, not exhaustive or individually source-certified SDS guidance.
-- The HSC pathway is a draft educational topic map, not an official NCTB publication or endorsement. Verify it against the current syllabus and textbook edition.
-- The organic explorer is a structure-recognition reference; it does not predict organic reactions, rates, or mechanisms. Its acetate link uses the separately disclosed ideal buffer model.
-- Direct PDF download uses English/ASCII scientific notation for built-in font compatibility. Browser Print preserves the on-screen Unicode notation.
-- Experiments, settings, and progress stay in this browser's `localStorage`; there is no cloud sync. Clearing site data removes them.
+Element data derived from the Bowserinator Periodic-Table-JSON dataset (CC BY-SA 3.0) —
+see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md). Reaction data follows standard textbook
+references listed there.

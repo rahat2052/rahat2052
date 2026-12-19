@@ -1,0 +1,70 @@
+# Data Sources
+
+Every dataset in this repository records its provenance. Values shown in the app are
+never fabricated; missing values render as "—".
+
+## 1. Element data (periodic table)
+
+| Field | Value |
+| --- | --- |
+| Dataset | **Bowserinator / Periodic-Table-JSON** |
+| File | `data/raw/PeriodicTableJSON.json` (source of truth; 119 records, element 119 "Uue" excluded) |
+| Generator | `scripts/generate-elements.mjs` → `src/data/elements.ts` |
+| License | **CC BY-SA 3.0** (aggregates Wikipedia data) |
+| Retrieved | 2026-12-18 |
+| Coverage | All 118 elements (Z = 1–118): symbol, names (en/bn), standard atomic weight (or mass number), category, group/period, grid position (`wxpos/wypos` — 32-column layout with inline f-block), phase, electronegativity, melting/boiling point, density, electron configuration, shells, CPK color |
+| Known gaps | Values absent in the source are stored as `null` and displayed as "—" (e.g. some densities, melt/boil points of unstable elements). `atomicMassDisplay` preserves source notation such as `[98]`. |
+
+**License obligations:** CC BY-SA 3.0 requires attribution (this file) and share-alike for
+derived databases. `src/data/elements.ts` is a generated transformation of the source and
+remains under CC BY-SA 3.0.
+
+## 2. Chemical compounds (curated inventory)
+
+File: `src/data/compounds.ts` (8 records: HCl, NaOH, H₂SO₄, NaCl, AgNO₃, ZnCl₂, Zn, H₂O —
+plus related species as encoded)
+
+| Field | Source basis |
+| --- | --- |
+| Molar masses | Computed by the engine formula parser from standard atomic weights; stored values cross-checked in tests (< 0.01 g/mol tolerance) |
+| Acid/base class, Ka/Kb | Standard textbook values (strong acids/bases = complete dissociation; acetic Ka = 1.8×10⁻⁵) |
+| Solubility (g/100 g water) | Standard solubility tables at ~25 °C; `null` where not recorded |
+| GHS pictograms / hazard statements | GHS-inspired educational wording derived from public SDS hazard classes — **not** a substitute for an official SDS |
+| Source ids | `s1-crc-handbook`, `s2-merck-index`, `s3-rsc-chemedu`, `s4-iupac-green-book`, `s5-nist-webbook` (see §4) |
+
+## 3. Reactions & experiment templates
+
+Files: `src/data/reactions.ts`, `src/data/experiments.ts`
+
+| Reaction | ΔH (kJ/mol as written) | Basis |
+| --- | --- | --- |
+| HCl + NaOH → NaCl + H₂O | −57.1 | Standard enthalpy of neutralization of strong acid/strong base (textbook consensus) |
+| H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O | −114.6 | 2 × −57.3 (per mole of water; textbook) |
+| AgNO₃ + NaCl → AgCl(s) + NaNO₃ | −65.5 | Enthalpy of precipitation (textbook) |
+| Zn + 2HCl → ZnCl₂ + H₂ | −153.9 | Standard enthalpy of Zn dissolution in acid (textbook) |
+
+All four reactions are marked `validated: true` and `virtualOnly: true`. Expected
+observations, conditions, and limitations are curated — the runtime never invents them.
+
+Reference values enforced by `tests/unit/experiments.test.ts` are derived from first
+principles in [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md).
+
+## 4. Reference source ids
+
+| Id | Reference |
+| --- | --- |
+| `s1-crc-handbook` | CRC Handbook of Chemistry and Physics (standard atomic weights, physical constants) |
+| `s2-merck-index` | The Merck Index (compound properties) |
+| `s3-rsc-chemedu` | Royal Society of Chemistry educational resources |
+| `s4-iupac-green-book` | IUPAC Green Book (quantities, units, symbols) |
+| `s5-nist-webbook` | NIST Chemistry WebBook (thermochemical data) |
+
+## 5. Code & assets
+
+- Periodic table dataset © Bowserinator contributors, **CC BY-SA 3.0** (above).
+- No stock photos, no third-party icon sets, no external font downloads (system font stack).
+- All diagrams (2D molecular structures, SVG glassware) are original, hand-curated drawings
+  for this project; 3D molecular geometries are idealized/curated coordinates, labeled
+  "conceptual" in the UI.
+- Software dependencies (Next.js, React, Tailwind, three.js, zustand, vitest) are under their
+  respective OSS licenses (MIT / ISC / Apache-2.0 / MIT).

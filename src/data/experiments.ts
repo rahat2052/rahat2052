@@ -1,140 +1,448 @@
-import type { ExperimentDefinition, Reagent } from '../types/chemistry';
-import { getChemical } from './chemicals';
+/**
+ * Experiment library templates — chemistry (initial release).
+ *
+ * The four required demonstration experiments are validated against
+ * balanced equations in tests (see tests/unit/experiments.test.ts).
+ * Physics and biology templates are intentionally absent: those engines
+ * are planned, not implemented.
+ */
+import type { ExperimentTemplate } from "@/domain/types";
 
-const reagent = (chemicalId: string, amount: number, concentration = 0.5): Omit<Reagent, 'uid'> => ({
-  chemicalId, amount, concentration, unit: getChemical(chemicalId).form === 'solid' ? 'g' : 'mL',
-});
-
-export const experiments: ExperimentDefinition[] = [
+export const EXPERIMENTS: ExperimentTemplate[] = [
   {
-    id: 'neutralization', title: 'Neutralization: acid meets base', titleBn: 'প্রশমন: অম্ল ও ক্ষারের বিক্রিয়া',
-    category: 'Neutralization', level: 'Beginner', duration: '8 min', accent: '#2d8c82',
-    objective: 'Use mole ratios to predict the salt, water, pH, and temperature change when HCl reacts with NaOH.',
-    objectiveBn: 'HCl ও NaOH-এর বিক্রিয়ায় মোল অনুপাত ব্যবহার করে লবণ, পানি, pH ও তাপমাত্রা পরিবর্তন নির্ণয় করা।',
-    chemicals: ['hcl', 'naoh'], equipment: ['250 mL beaker', 'Measuring cylinder', 'Thermometer', 'pH meter', 'Glass rod'],
-    procedure: ['Measure 50 mL of 0.50 mol/L HCl into the reaction vessel.', 'Measure 50 mL of 0.50 mol/L NaOH separately.', 'Combine the reagents and observe the temperature and pH.', 'Change either volume and compare the limiting reagent and final pH.'],
-    procedureBn: ['বিক্রিয়া পাত্রে 50 mL 0.50 mol/L HCl নাও।', 'আলাদাভাবে 50 mL 0.50 mol/L NaOH মাপো।', 'বিক্রিয়ক দুটি মিশিয়ে তাপমাত্রা ও pH পর্যবেক্ষণ করো।', 'যেকোনো একটি আয়তন বদলে সীমাবন্ধ বিক্রিয়ক ও চূড়ান্ত pH তুলনা করো।'],
-    observation: 'Equal moles produce NaCl and water with an ideal final pH of 7. The adiabatic model predicts a small temperature rise.',
-    explanation: 'H⁺(aq) + OH⁻(aq) → H₂O(l). Na⁺ and Cl⁻ are spectator ions. One mole of HCl neutralizes one mole of NaOH.',
-    explanationBn: 'H⁺(aq) + OH⁻(aq) → H₂O(l)। Na⁺ ও Cl⁻ দর্শক আয়ন। এক মোল HCl এক মোল NaOH-কে প্রশমিত করে।',
-    safety: 'HCl and NaOH are corrosive in real laboratories. This virtual activity is not a handling procedure.',
-    calculation: 'n(HCl) = 0.050 L × 0.50 mol/L = 0.025 mol; n(NaOH) = 0.025 mol. Both are fully consumed at a 1:1 ratio.',
-    reagents: [reagent('hcl', 50), reagent('naoh', 50)],
-    quiz: { question: 'What is the mole ratio HCl : NaOH in complete neutralization?', questionBn: 'সম্পূর্ণ প্রশমনে HCl : NaOH-এর মোল অনুপাত কত?', options: ['1 : 1', '1 : 2', '2 : 1', '1 : 3'], optionsBn: ['1 : 1', '1 : 2', '2 : 1', '1 : 3'], answer: 0, explanation: 'Both HCl and NaOH supply one reactive ion per formula unit.', explanationBn: 'HCl ও NaOH প্রত্যেকেই প্রতি সূত্র-এককে একটি করে বিক্রিয়াশীল আয়ন সরবরাহ করে।' },
+    id: "exp-hcl-naoh",
+    version: 1,
+    title: "Neutralization: HCl + NaOH",
+    titleBn: "নিউট্রালাইজেশন: HCl + NaOH",
+    discipline: "chemistry",
+    learningObjective:
+      "Understand strong acid–strong base neutralization: see that moles of H⁺ and OH⁻ combine 1:1 to form water, and that the resulting salt solution is neutral (pH 7 at 25 °C) at the equivalence point.",
+    learningObjectiveBn:
+      "শক্ত অম্ল–শক্ত ক্ষারের নিউট্রালাইজেশন বোঝা: H⁺ এবং OH⁻ পরমাণু ১:১ অনুপাতে জল তৈরি করে এবং সমতুল্য বিন্দুতে লবণের দ্রবণ নিউট্রাল (২৫° সে. তাপমাত্রায় pH ৭) হয়।",
+    difficulty: "beginner",
+    requiredChemicals: ["hcl", "naoh"],
+    requiredEquipment: ["beaker", "thermometer", "measuring-cylinder", "stirring-rod"],
+    defaultAmounts: {
+      hcl: { value: 50, unit: "mL" },
+      naoh: { value: 50, unit: "mL" },
+    },
+    // Validated starter input (see tests/unit/experiments.test.ts):
+    // 50 mL × 0.1 M = 0.005 mol each; total volume 100 mL.
+    defaultInput: [
+      {
+        compoundId: "hcl",
+        amount: { value: 0.005, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+      {
+        compoundId: "naoh",
+        amount: { value: 0.005, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+    ],
+    defaultTotalVolumeMl: 100,
+    supportedConditions: [
+      "0.1 M HCl aqueous solution",
+      "0.1 M NaOH aqueous solution",
+      "Initial temperature 25 °C",
+      "Stirred, open beaker at 1 atm",
+    ],
+    steps: [
+      {
+        instruction: "Place the beaker on the bench and add 50 mL of 0.1 M HCl using the measuring cylinder.",
+        instructionBn: "বেঞ্চে বিকার রেখে মাপকাঠি সিলিন্ডার দিয়ে ৫০ মি.লি. ০.১ M HCl যোগ করুন।",
+        expected: "Colorless acidic solution in the beaker; pH meter would read ≈ 1.",
+      },
+      {
+        instruction: "Record the initial temperature with the thermometer.",
+        instructionBn: "থার্মোমিটার দিয়ে প্রাথমিক তাপমাত্রা নির্ণয় করুন।",
+        expected: "≈ 25 °C.",
+      },
+      {
+        instruction: "Add 50 mL of 0.1 M NaOH slowly while stirring.",
+        instructionBn: "নাড়ানোর সাথে সাথে ধীরে ধীরে ৫০ মি.লি. ০.১ M NaOH যোগ করুন।",
+        expected: "No visible change (both solutions and the product are colorless).",
+      },
+      {
+        instruction: "Stir gently and record the final temperature.",
+        instructionBn: "হালকা নাড়িয়ে চূড়ান্ত তাপমাত্রা নির্ণয় করুন।",
+        expected: "Temperature rises by roughly 0.7 °C (adiabatic model); pH ≈ 7.",
+      },
+      {
+        instruction: "Switch to the Analysis view to inspect the balanced equation and calculations.",
+        instructionBn: "সমতুল্র সমীকরণ ও গণনা দেখতে অ্যানালাইসিস ভিউতে যান।",
+      },
+    ],
+    reactionId: "hcl-naoh-neutralization",
+    expectedObservations: [
+      "Solution stays colorless throughout.",
+      "Temperature rises slightly (exothermic neutralization).",
+      "Final pH ≈ 7 at the equivalence point (equal moles mixed).",
+    ],
+    expectedObservationsBn: [
+      "সম্পূর্ণ প্রক্রিয়ায় দ্রবণ বর্ণহীন থাকে।",
+      "তাপমাত্রা সামান্য বাড়ে (এক্সোথার্মিক নিউট্রালাইজেশন)।",
+      "সমতুল্য বিন্দুতে চূড়ান্ত pH ≈ ৭।",
+    ],
+    explanation:
+      "Hydrochloric acid and sodium hydroxide are both strong electrolytes: they fully dissociate in water. Mixing equal moles neutralizes all H⁺ with OH⁻ to give water, leaving Na⁺ and Cl⁻ as spectator ions. The solution is therefore neutral (pH 7 at 25 °C), and the reaction releases 57.1 kJ of heat per mole of water formed.",
+    explanationBn:
+      "হাইড্রোক্লোরিক অ্যাসিড ও সোডিয়াম হাইড্রক্সাইড উভয়ই শক্ত ইলেক্ট্রোলাইট: পানিতে সম্পূর্ণ বিয়োজিত হয়। সমমাত্রার মিশ্রণে সব H⁺ এর সাথে OH⁻ প্রতিক্রিয়া করে জল তৈরি করে, Na⁺ ও Cl⁻ প্রতিযোগী আয়ন হিসেবে থাকে। তাই দ্রবণ নিউট্রাল (২৫° সে.-এ pH ৭) এবং প্রতি মোল জল গঠনে ৫৭.১ কিলোজুল তাপ নিঃসৃত হয়।",
+    safetyNote:
+      "Virtual demonstration only. In a real laboratory, concentrated HCl and NaOH cause severe burns; dilute solutions still require goggles, gloves, and fume awareness.",
+    safetyNoteBn:
+      "শুধুমাত্র ভার্চুয়াল প্রদর্শন। বাস্তব ল্যাবে ঘন HCl ও NaOH মারাত্মক ক্ষয় ঘটায়; পাতলা দ্রবণেও চশমা ও দস্তানা বাধ্যতামূলক।",
+    modelLimitations: [
+      "Temperature rise assumes adiabatic mixing (no heat loss to beaker/air).",
+      "Reaction kinetics are not modeled.",
+      "Activity coefficients ignored (valid ≲ 0.1 M).",
+      "pH computed at 25 °C only (Kw temperature dependence ignored).",
+    ],
+    sources: ["s1-crc-handbook", "s2-iupac-goldbook", "s3-rsc-chemedu"],
+    quiz: [
+      {
+        question: "At the equivalence point of 0.1 M HCl mixed with 0.1 M NaOH (equal volumes), what is the pH at 25 °C?",
+        questionBn: "০.১ M HCl এবং ০.১ M NaOH (সমান আয়তন) মিশ্রণের সমতুল্য বিন্দুতে ২৫° সে.-এ pH কত?",
+        options: ["≈ 1", "≈ 7", "≈ 13", "≈ 0"],
+        optionsBn: ["≈ ১", "≈ ৭", "≈ ১৩", "≈ ০"],
+        answerIndex: 1,
+        explanation:
+          "Equal moles of strong acid and strong base fully neutralize each other, leaving a neutral NaCl solution: pH 7 at 25 °C.",
+        explanationBn:
+          "সমমাত্রার শক্ত অম্ল ও শক্ত ক্ষার পরস্পরকে পুরোপুরি নিউট্রালাইজ করে, নিউট্রাল NaCl দ্রবণ থাকে: ২৫° সে.-এ pH ৭।",
+      },
+      {
+        question: "Which ions are spectator ions in this reaction?",
+        questionBn: "এই প্রতিক্রিয়ায় কোন আয়নগুলো প্রতিযোগী (spectator) আয়ন?",
+        options: ["H⁺ and OH⁻", "Na⁺ and Cl⁻", "H⁺ and Cl⁻", "Na⁺ and OH⁻"],
+        optionsBn: ["H⁺ ও OH⁻", "Na⁺ ও Cl⁻", "H⁺ ও Cl⁻", "Na⁺ ও OH⁻"],
+        answerIndex: 1,
+        explanation:
+          "Na⁺ and Cl⁻ appear unchanged on both sides of the net ionic equation; they do not participate in bond making/breaking.",
+        explanationBn:
+          "নেট আয়নিক সমীকরণের উভয় পাশে Na⁺ ও Cl⁻ অপরিবর্তিত থাকে; তারা বন্ধন তৈরি/ভাঙনে অংশ নেয় না।",
+      },
+    ],
   },
   {
-    id: 'sulfuric-stoichiometry', title: 'Sulfuric acid stoichiometry', titleBn: 'সালফিউরিক অম্লের স্টয়কিওমিতি',
-    category: 'Stoichiometry', level: 'Intermediate', duration: '12 min', accent: '#7a6fc0',
-    objective: 'Investigate stepwise diprotic neutralization and derive the overall 1:2 H₂SO₄:NaOH equation.',
-    objectiveBn: 'দ্বিপ্রোটিক সালফিউরিক অম্লের ধাপভিত্তিক প্রশমন এবং সামগ্রিক 1:2 H₂SO₄:NaOH সমীকরণ পর্যবেক্ষণ করা।',
-    chemicals: ['h2so4', 'naoh'], equipment: ['250 mL conical flask', 'Measuring cylinder', 'pH meter', 'Thermometer'],
-    procedure: ['Add 25 mL of 0.25 mol/L H₂SO₄.', 'Add 50 mL of 0.25 mol/L NaOH for complete neutralization.', 'Run the simulation and inspect both steps plus the overall equation.', 'Reduce NaOH to 25 mL and compare the hydrogen-sulfate product.'],
-    observation: 'With two equivalents of NaOH, both steps have equal extent and sulfate is the final sulfur-containing product.',
-    explanation: 'The first step forms NaHSO₄; the second forms Na₂SO₄. Their sum is H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O.',
-    safety: 'Sulfuric acid and NaOH are highly corrosive. The simulation discloses equilibrium and temperature approximations.',
-    calculation: 'n(H₂SO₄) = 0.025 L × 0.25 = 0.00625 mol. Complete neutralization requires 2 × 0.00625 = 0.0125 mol NaOH.',
-    reagents: [reagent('h2so4', 25, 0.25), reagent('naoh', 50, 0.25)],
-    quiz: { question: 'How many moles of NaOH neutralize 1 mole of H₂SO₄ completely?', questionBn: '1 মোল H₂SO₄ সম্পূর্ণভাবে প্রশমিত করতে কত মোল NaOH লাগে?', options: ['1 mol', '2 mol', '3 mol', '0.5 mol'], optionsBn: ['1 মোল', '2 মোল', '3 মোল', '0.5 মোল'], answer: 1, explanation: 'Sulfuric acid is diprotic, so complete neutralization needs two hydroxide ions per acid formula unit.', explanationBn: 'সালফিউরিক অম্ল দ্বিপ্ৰোটিক, তাই সম্পূর্ণ প্রশমনে প্রতি অম্ল-এককে দুটি হাইড্রক্সাইড আয়ন লাগে।' },
+    id: "exp-h2so4-naoh",
+    version: 1,
+    title: "Neutralization: H₂SO₄ + NaOH",
+    titleBn: "নিউট্রালাইজেশন: H₂SO₄ + NaOH",
+    discipline: "chemistry",
+    learningObjective:
+      "Apply stoichiometry to a diprotic acid: one mole of H₂SO₄ neutralizes two moles of NaOH, producing two moles of water.",
+    learningObjectiveBn:
+      "দ্বিমুখী অম্লের স্টোয়িওমিট্রি প্রয়োগ: এক মোল H₂SO₄ দুই মোল NaOH নিউট্রালাইজ করে দুই মোল জল তৈরি করে।",
+    difficulty: "beginner",
+    requiredChemicals: ["h2so4", "naoh"],
+    requiredEquipment: ["conical-flask", "measuring-cylinder", "thermometer", "dropper"],
+    defaultAmounts: {
+      h2so4: { value: 25, unit: "mL" },
+      naoh: { value: 50, unit: "mL" },
+    },
+    // Validated starter input: 25 mL × 0.1 M = 0.0025 mol H2SO4;
+    // 50 mL × 0.1 M = 0.005 mol NaOH; total volume 75 mL.
+    defaultInput: [
+      {
+        compoundId: "h2so4",
+        amount: { value: 0.0025, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+      {
+        compoundId: "naoh",
+        amount: { value: 0.005, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+    ],
+    defaultTotalVolumeMl: 75,
+    supportedConditions: [
+      "0.1 M H2SO4 aqueous solution",
+      "0.1 M NaOH aqueous solution",
+      "Initial temperature 25 °C",
+      "Stirred, open flask at 1 atm",
+    ],
+    steps: [
+      {
+        instruction: "Add 25 mL of 0.1 M H2SO4 to the conical flask.",
+        instructionBn: "কোনাল ফ্লাস্কে ২৫ মি.লি. ০.১ M H₂SO₄ যোগ করুন।",
+        expected: "Colorless solution.",
+      },
+      {
+        instruction: "Record the initial temperature.",
+        instructionBn: "প্রাথমিক তাপমাত্রা নির্ণয় করুন।",
+        expected: "≈ 25 °C.",
+      },
+      {
+        instruction: "Add 50 mL of 0.1 M NaOH dropwise while swirling.",
+        instructionBn: "ঘোরানোর সাথে ড্রপ ড্রপ ৫০ মি.লি. ০.১ M NaOH যোগ করুন।",
+        expected: "Two moles of NaOH are needed per mole of H₂SO₄ — volumes are in2:1 ratio.",
+      },
+      {
+        instruction: "Record the final temperature and check the Analysis view.",
+        instructionBn: "চূড়ান্ত তাপমাত্রা নির্ণয় করে অ্যানালাইসিস ভিউ দেখুন।",
+        expected: "≈ 0.0025 mol H2SO4 releases 0.286 kJ → temperature rises ≈ 0.9 °C (75 g solution); pH ≈ 7 at equivalence.",
+      },
+    ],
+    reactionId: "h2so4-naoh-neutralization",
+    expectedObservations: [
+      "Solution remains colorless.",
+      "Temperature rises (exothermic; twice the water formed per mole of acid vs. monoprotic case).",
+      "Final pH ≈ 7 at the equivalence point.",
+    ],
+    expectedObservationsBn: [
+      "দ্রবণ বর্ণহীন থাকে।",
+      "তাপমাত্রা বাড়ে (এক্সোথার্মিক; অম্লের প্রতি মোল জল তৈরি হয় দ্বিগুণ)।",
+      "সমতুল্য বিন্দুতে চূড়ান্ত pH ≈ ৭।",
+    ],
+    explanation:
+      "Sulfuric acid is diprotic: each molecule donates two protons. The balanced equation H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O shows a 1:2 molar ratio. At equivalence all acid protons are neutralized, leaving neutral sodium sulfate solution.",
+    explanationBn:
+      "সালফিউরিক অ্যাসিড দ্বিমুখী: প্রতিটি অণু দুটি প্রোটন দান করে। সমতুল্র সমীকরণ H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O মোলার অনুপাত ১:২ নির্দেশ করে। সমতুল্য বিন্দুতে সব অম্লীয় প্রোটন নিউট্রাল হয়ে নিউট্রাল সোডিয়াম সালফেট দ্রবণ থাকে।",
+    safetyNote:
+      "Virtual demonstration only. Real sulfuric acid is highly corrosive; always add acid to water, never the reverse.",
+    safetyNoteBn:
+      "শুধুমাত্র ভার্চুয়াল প্রদর্শন। বাস্তবে সালফিউরিক অ্যাসিড অত্যন্ত ক্ষয়কারী; সর্বদা পানিতে অম্ল যোগ করুন, বিপরীতে নয়।",
+    modelLimitations: [
+      "Both dissociation steps of H₂SO₄ treated as complete (valid for dilute solutions).",
+      "Adiabatic mixing assumed for temperature rise.",
+      "Activity effects ignored above ~0.1 M.",
+    ],
+    sources: ["s1-crc-handbook", "s2-iupac-goldbook", "s3-rsc-chemedu"],
+    quiz: [
+      {
+        question: "How many moles of NaOH neutralize 1 mole of H₂SO₄?",
+        questionBn: "১ মোল H₂SO₄ নিউট্রালাইজ করতে কত মোল NaOH লাগে?",
+        options: ["1 mole", "2 moles", "0.5 mole", "3 moles"],
+        optionsBn: ["১ মোল", "২ মোল", "০.৫ মোল", "৩ মোল"],
+        answerIndex: 1,
+        explanation:
+          "H₂SO₄ is diprotic — the balanced equation shows a 1:2 molar ratio.",
+        explanationBn:
+          "H₂SO₄ দ্বিমুখী — সমতুল্র সমীকরণ ১:২ মোলার অনুপাত দেখায়।",
+      },
+    ],
   },
   {
-    id: 'zinc-hydrogen', title: 'Zinc & hydrogen gas', titleBn: 'দস্তা ও হাইড্রোজেন গ্যাস',
-    category: 'Gas preparation', level: 'Beginner', duration: '10 min', accent: '#d38b38',
-    objective: 'Identify the limiting reagent in Zn + 2HCl and calculate the ideal volume of hydrogen produced.',
-    objectiveBn: 'Zn + 2HCl বিক্রিয়ায় সীমাবন্ধ বিক্রিয়ক শনাক্ত করে উৎপন্ন হাইড্রোজেনের আদর্শ আয়তন নির্ণয় করা।',
-    chemicals: ['zn', 'hcl'], equipment: ['Conical flask', 'Measuring cylinder', 'Thermometer', 'Gas bubble observation'],
-    procedure: ['Add 3.00 g of zinc to the flask.', 'Add 50 mL of 0.50 mol/L HCl.', 'Run the reaction and observe bubbles and temperature.', 'Inspect the limiting reagent and ideal-gas volume in the data panel.'],
-    observation: 'Bubbles represent H₂. HCl is limiting for the preset quantities, so some zinc remains.',
-    explanation: 'Zn is oxidized to Zn²⁺ and H⁺ is reduced to H₂: Zn + 2HCl → ZnCl₂ + H₂.',
-    safety: 'Hydrogen is flammable and HCl is corrosive. Real generation requires ventilation, ignition control, and supervision.',
-    calculation: 'n(HCl) = 0.025 mol, so maximum extent = 0.025/2 = 0.0125 mol. n(H₂) = 0.0125 mol; V = nRT/P.',
-    reagents: [reagent('zn', 3), reagent('hcl', 50)],
-    quiz: { question: 'Which reagent is limiting in the preset experiment?', questionBn: 'নির্ধারিত পরীক্ষায় কোন বিক্রিয়কটি সীমাবন্ধ?', options: ['Zn', 'HCl', 'ZnCl₂', 'H₂'], optionsBn: ['Zn', 'HCl', 'ZnCl₂', 'H₂'], answer: 1, explanation: '0.025 mol HCl can react with only 0.0125 mol Zn, less than the approximately 0.0459 mol supplied.', explanationBn: '0.025 মোল HCl মাত্র 0.0125 মোল Zn-এর সাথে বিক্রিয়া করতে পারে, অথচ প্রায় 0.0459 মোল Zn দেওয়া হয়েছে।' },
+    id: "exp-agno3-nacl",
+    version: 1,
+    title: "Precipitation: AgNO₃ + NaCl",
+    titleBn: "অবক্ষেপণ: AgNO₃ + NaCl",
+    discipline: "chemistry",
+    learningObjective:
+      "Observe a double-displacement precipitation reaction and relate the white precipitate to the low solubility of AgCl (Ksp ≈ 1.8×10⁻¹⁰ at 25 °C).",
+    learningObjectiveBn:
+      "একটি দ্বিবিনিময় অবক্ষেপণ প্রতিক্রিয়া পর্যবেক্ষণ করা এবং সাদা অবক্ষেপকে AgCl-এর নিম্ন দ্রাব্যতার (২৫° সে.-এ Ksp ≈ ১.৮×১০⁻¹⁦) সাথে সম্পর্কিত করা।",
+    difficulty: "beginner",
+    requiredChemicals: ["agno3", "nacl"],
+    requiredEquipment: ["test-tube", "dropper", "stirring-rod"],
+    defaultAmounts: {
+      agno3: { value: 10, unit: "mL" },
+      nacl: { value: 10, unit: "mL" },
+    },
+    // Validated starter input: 10 mL × 0.1 M = 0.001 mol each;
+    // total volume 20 mL.
+    defaultInput: [
+      {
+        compoundId: "agno3",
+        amount: { value: 0.001, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+      {
+        compoundId: "nacl",
+        amount: { value: 0.001, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+    ],
+    defaultTotalVolumeMl: 20,
+    supportedConditions: [
+      "0.1 M AgNO3 aqueous solution",
+      "0.1 M NaCl aqueous solution",
+      "Initial temperature 25 °C",
+      "Protected from strong light (real lab: AgCl darkens)",
+    ],
+    steps: [
+      {
+        instruction: "Pour 10 mL of 0.1 M AgNO3 into the test tube.",
+        instructionBn: "টেস্ট টিউবে ১০ মি.লি. ০.১ M AgNO₃ ঢালুন।",
+        expected: "Colorless solution.",
+      },
+      {
+        instruction: "Add 10 mL of 0.1 M NaCl using the dropper, then stir.",
+        instructionBn: "ড্রপার দিয়ে ১০ মি.লি. ০.১ M NaCl যোগ করে নাড়ুন।",
+        expected: "A white curdy precipitate of AgCl forms immediately.",
+      },
+      {
+        instruction: "Switch to the Molecular view to inspect the net ionic equation.",
+        instructionBn: "নেট আয়নিক সমীকরণ দেখতে মলিকিউলার ভিউতে যান।",
+        expected: "Ag⁺ + Cl⁻ → AgCl(s) — spectator ions Na⁺ and NO₃⁻ remain dissolved.",
+      },
+      {
+        instruction: "Open the Analysis view to read the calculated precipitate mass.",
+        instructionBn: "গণনা করা অবক্ষেপকের ভর দেখতে অ্যানালাইসিস ভিউ খুলুন।",
+        expected: "0.001 mol AgCl = 0.143 g for 10 mL of 0.1 M each.",
+      },
+    ],
+    reactionId: "agno3-nacl-precipitation",
+    expectedObservations: [
+      "White curdy precipitate forms immediately on mixing.",
+      "Solution remains colorless (precipitate is white).",
+      "Precipitate mass computed stoichiometrically ≈ 0.143 g at 0.1 M × 10 mL each (0.001 mol).",
+    ],
+    expectedObservationsBn: [
+      "মিশ্রণের সাথে সাথে সাদা পাতলা অবক্ষেপ তৈরি হয়।",
+      "দ্রবণ বর্ণহীন থাকে (অবক্ষেপ সাদা)।",
+      "০.১ M × ১০ মি.লি. প্রতিটির জন্য ভর-নির্ভর গণনায় অবক্ষেপ ≈ ০.১৪৩ গ্রাম (০.০০১ মোল)।",
+    ],
+    explanation:
+      "Silver nitrate and sodium chloride both dissociate completely. When mixed, Ag⁺ and Cl⁻ ions encounter each other and form silver chloride, which is extremely insoluble (Ksp ≈ 1.8×10⁻¹⁰). The solid separates as a white precipitate while Na⁺ and NO₃⁻ stay in solution as spectators.",
+    explanationBn:
+      "সিলভার নাইট্রেট ও সোডিয়াম ক্লোরাইড উভয়ই সম্পূর্ণ বিয়োজিত হয়। মিশ্রিত হলে Ag⁺ ও Cl⁻ আয়ন একে অপরের সাথে মিলিত হয়ে সিলভার ক্লোরাইড তৈরি করে, যা অত্যন্ত অদ্রব্য (Ksp ≈ ১.৮×১০⁻¹⁦)। কঠিন পদার্থ সাদা অবক্ষেপ হিসেবে আলাদা হয় এবং Na⁺ ও NO₃⁻ প্রতিযোগী আয়ন হিসেবে দ্রবণে থাকে।",
+    safetyNote:
+      "Virtual demonstration only. Silver nitrate stains skin and is environmentally hazardous; never perform this outside a supervised lab.",
+    safetyNoteBn:
+      "শুধুমাত্র ভার্চুয়াল প্রদর্শন। সিলভার নাইট্রেট ত্বকে দাগ ফেলে এবং পরিবেশের জন্য ক্ষতিকর; তত্ত্বাবধান ছাড়া বাস্তবে কখনো করবেন না।",
+    modelLimitations: [
+      "Precipitate amount from stoichiometry (complete precipitation); residual solubility not solved in the visual.",
+      "Particle size, settling, and light-induced darkening not modeled.",
+    ],
+    sources: ["s1-crc-handbook", "s4-solubility-products", "s3-rsc-chemedu"],
+    quiz: [
+      {
+        question: "Why does a white precipitate form when AgNO₃ and NaCl solutions are mixed?",
+        questionBn: "AgNO₃ ও NaCl দ্রবণ মিশালে কেন সাদা অবক্ষেপ তৈরি হয়?",
+        options: [
+          "A gas is produced",
+          "AgCl is insoluble and separates as a solid",
+          "The water evaporates",
+          "NaNO3 decomposes",
+        ],
+        optionsBn: [
+          "গ্যাস উৎপন্ন হয়",
+          "AgCl অদ্রব্য এবং কঠিন পদার্থ হিসেবে আলাদা হয়",
+          "পানি বাষ্পীভূত হয়",
+          "NaNO₃ বিয়োজিত হয়",
+        ],
+        answerIndex: 1,
+        explanation:
+          "AgCl has a very small Ksp, so Ag⁺ and Cl⁻ ions precipitate out as solid AgCl.",
+        explanationBn:
+          "AgCl-এর Ksp অত্যন্ত ক্ষুদ্র, তাই Ag⁺ ও Cl⁻ আয়ন কঠিন AgCl হিসেবে অবক্ষেপিত হয়।",
+      },
+    ],
   },
   {
-    id: 'silver-chloride', title: 'Silver chloride precipitation', titleBn: 'সিলভার ক্লোরাইডের অধঃক্ষেপণ',
-    category: 'Precipitation', level: 'Intermediate', duration: '10 min', accent: '#6c8ebf',
-    objective: 'Relate limiting reagent calculations to the mass of insoluble AgCl formed.',
-    objectiveBn: 'সীমাবন্ধ বিক্রিয়কের হিসাবকে অদ্রবণীয় AgCl-এর ভরের সাথে সম্পর্কযুক্ত করা।',
-    chemicals: ['agno3', 'nacl'], equipment: ['Beaker', 'Measuring cylinder', 'Glass rod', 'Filter funnel (reference)'],
-    procedure: ['Measure 25 mL of 0.20 mol/L AgNO₃.', 'Measure 50 mL of 0.50 mol/L NaCl.', 'Mix and observe the white precipitate.', 'Open Calculations to compare AgCl moles and mass.'],
-    observation: 'A white AgCl solid forms. AgNO₃ is limiting and NaCl remains in excess.',
-    explanation: 'Ag⁺ + Cl⁻ → AgCl(s). The ion product exceeds Ksp; Na⁺ and NO₃⁻ remain dissolved as spectators.',
-    safety: 'Silver compounds stain and persist in the environment. Real waste requires heavy-metal collection.',
-    calculation: 'n(AgNO₃) = 0.025 L × 0.20 = 0.0050 mol. Therefore n(AgCl) = 0.0050 mol and m ≈ 0.717 g.',
-    reagents: [reagent('agno3', 25, 0.2), reagent('nacl', 50)],
-    quiz: { question: 'Which ions are spectators in the AgNO₃/NaCl reaction?', questionBn: 'AgNO₃/NaCl বিক্রিয়ায় কোন আয়নগুলো দর্শক?', options: ['Ag⁺ and Cl⁻', 'Na⁺ and NO₃⁻', 'Ag⁺ and Na⁺', 'Cl⁻ and NO₃⁻'], optionsBn: ['Ag⁺ ও Cl⁻', 'Na⁺ ও NO₃⁻', 'Ag⁺ ও Na⁺', 'Cl⁻ ও NO₃⁻'], answer: 1, explanation: 'Na⁺ and NO₃⁻ remain dissolved while Ag⁺ and Cl⁻ form the solid.', explanationBn: 'Na⁺ ও NO₃⁻ দ্রবণে থাকে, আর Ag⁺ ও Cl⁻ কঠিন পদার্থ গঠন করে।' },
-  },
-  {
-    id: 'copper-displacement', title: 'Iron displaces copper', titleBn: 'লোহা কর্তৃক তামার প্রতিস্থাপন',
-    category: 'Displacement', level: 'Intermediate', duration: '9 min', accent: '#bf7457',
-    objective: 'Use the activity series to predict and observe a metal-displacement redox reaction.',
-    objectiveBn: 'সক্রিয়তা সিরিজ ব্যবহার করে ধাতু-প্রতিস্থাপন জারণ-বিজারণ বিক্রিয়া অনুমান ও পর্যবেক্ষণ করা।',
-    chemicals: ['fe', 'cuso4'], equipment: ['Beaker', 'Measuring cylinder', 'Glass rod', 'Balance'],
-    procedure: ['Add 3.00 g of iron to the vessel.', 'Add 50 mL of 0.20 mol/L CuSO₄ solution.', 'Run the reaction and observe colour and surface deposition.', 'Compare the final FeSO₄ and Cu amounts.'],
-    observation: 'Blue colour fades toward pale green and reddish copper deposits on the iron surface.',
-    explanation: 'Fe + CuSO₄ → FeSO₄ + Cu. Iron is oxidized; copper(II) ions are reduced.',
-    safety: 'Metal salts must not be released to drains. The model does not simulate reaction rate or passivation.',
-    calculation: 'n(CuSO₄) = 0.050 L × 0.20 = 0.010 mol. The 1:1 rule forms 0.010 mol Cu when copper sulfate is limiting.',
-    reagents: [reagent('fe', 3), reagent('cuso4', 50, 0.2)],
-    quiz: { question: 'Why can iron displace copper from CuSO₄?', questionBn: 'কেন লোহা CuSO₄ থেকে তামাকে প্রতিস্থাপিত করতে পারে?', options: ['Iron is more active than copper', 'Iron is less active than copper', 'CuSO₄ is insoluble', 'No electron transfer occurs'], optionsBn: ['লোহা তামার চেয়ে বেশি সক্রিয়', 'লোহা তামার চেয়ে কম সক্রিয়', 'CuSO₄ অদ্রবণীয়', 'ইলেকট্রন স্থানান্তর হয় না'], answer: 0, explanation: 'A more active metal can reduce the ions of a less active metal.', explanationBn: 'অধিক সক্রিয় ধাতু কম সক্রিয় ধাতুর আয়নকে বিজারিত করতে পারে।' },
-  },
-  {
-    id: 'carbonate-fizz', title: 'Carbonate & acid: gas stoichiometry', titleBn: 'কার্বনেট ও অম্ল: গ্যাসের স্টয়কিওমিতি',
-    category: 'Gas preparation', level: 'Beginner', duration: '8 min', accent: '#4b9b88',
-    objective: 'Connect observable CO₂ bubbling to mole and ideal-gas calculations.',
-    objectiveBn: 'দৃশ্যমান CO₂ বুদবুদকে মোল ও আদর্শ-গ্যাস হিসাবের সাথে সম্পর্কিত করা।',
-    chemicals: ['nahco3', 'hcl'], equipment: ['Conical flask', 'Balance', 'Measuring cylinder', 'Thermometer'],
-    procedure: ['Measure 2.00 g of NaHCO₃.', 'Add 50 mL of 0.50 mol/L HCl.', 'Run the reaction and observe gas bubbles.', 'Inspect CO₂ moles and volume; then vary the solid mass.'],
-    observation: 'CO₂ bubbles form as bicarbonate is converted to sodium chloride, water, and carbon dioxide.',
-    explanation: 'NaHCO₃ + HCl → NaCl + H₂O + CO₂. The 1:1 stoichiometry links acid and gas amounts.',
-    safety: 'Use ventilation for real gas generation. HCl is corrosive; CO₂ can displace oxygen in confined spaces.',
-    calculation: 'n(NaHCO₃) = 2.00/84.007 ≈ 0.0238 mol; n(HCl) = 0.0250 mol. Bicarbonate is slightly limiting.',
-    reagents: [reagent('nahco3', 2), reagent('hcl', 50)],
-    quiz: { question: 'What gas forms when HCl reacts with NaHCO₃?', questionBn: 'HCl ও NaHCO₃-এর বিক্রিয়ায় কোন গ্যাস উৎপন্ন হয়?', options: ['O₂', 'H₂', 'CO₂', 'Cl₂'], optionsBn: ['O₂', 'H₂', 'CO₂', 'Cl₂'], answer: 2, explanation: 'Hydrogencarbonate reacts with acid to produce carbon dioxide and water.', explanationBn: 'হাইড্রোজেনকার্বনেট অম্লের সাথে বিক্রিয়া করে কার্বন ডাইঅক্সাইড ও পানি উৎপন্ন করে।' },
-  },
-  {
-    id: 'copper-hydroxide', title: 'Blue copper hydroxide', titleBn: 'নীল কপার হাইড্রক্সাইড',
-    category: 'Precipitation', level: 'Intermediate', duration: '10 min', accent: '#3c8fb7',
-    objective: 'Predict a colored precipitate and determine the 1:2 CuSO₄:NaOH stoichiometry.',
-    objectiveBn: 'রঙিন অধঃক্ষেপ অনুমান করে 1:2 CuSO₄:NaOH স্টয়কিওমিতি নির্ণয় করা।',
-    chemicals: ['cuso4', 'naoh'], equipment: ['Beaker', 'Measuring cylinder', 'Glass rod', 'pH meter'],
-    procedure: ['Add 50 mL of 0.20 mol/L CuSO₄.', 'Add 40 mL of 0.50 mol/L NaOH.', 'Mix and observe the blue solid.', 'Increase NaOH and inspect the excess-base pH.'],
-    observation: 'Blue Cu(OH)₂ forms. The preset quantities are stoichiometric; extra NaOH leaves the solution strongly alkaline.',
-    explanation: 'CuSO₄ + 2NaOH → Cu(OH)₂(s) + Na₂SO₄(aq). Two hydroxide ions are required per Cu²⁺.',
-    safety: 'NaOH is corrosive and copper waste is environmentally hazardous.',
-    calculation: 'n(CuSO₄) = 0.010 mol and n(NaOH) = 0.040 L × 0.50 = 0.020 mol: exactly a 1:2 ratio.',
-    reagents: [reagent('cuso4', 50, 0.2), reagent('naoh', 40)],
-    quiz: { question: 'What color is the Cu(OH)₂ precipitate?', questionBn: 'Cu(OH)₂ অধঃক্ষেপের রঙ কী?', options: ['White', 'Blue', 'Reddish brown', 'Yellow'], optionsBn: ['সাদা', 'নীল', 'লালচে বাদামি', 'হলুদ'], answer: 1, explanation: 'Copper(II) hydroxide is characteristically blue.', explanationBn: 'কপার(II) হাইড্রক্সাইড বৈশিষ্ট্যগতভাবে নীল।' },
-  },
-  {
-    id: 'indicator-buffer', title: 'Indicators & acetate buffer', titleBn: 'নির্দেশক ও অ্যাসিটেট বাফার',
-    category: 'Acid–base', level: 'Advanced', duration: '15 min', accent: '#b05c8a',
-    objective: 'Explore weak-acid neutralization, buffer pH, and indicator colours as base is added.',
-    objectiveBn: 'ক্ষার যোগ করার সাথে দুর্বল-অম্ল প্রশমন, বাফার pH ও নির্দেশকের রঙ পর্যবেক্ষণ করা।',
-    chemicals: ['acetic-acid', 'naoh'], equipment: ['Conical flask', 'Dropper', 'pH meter', 'Universal indicator', 'Phenolphthalein'],
-    procedure: ['Add 50 mL of 0.50 mol/L acetic acid.', 'Add 25 mL of 0.50 mol/L NaOH to make equal acid/acetate amounts.', 'Run the reaction and test each indicator.', 'Increase NaOH to 50 mL and compare the equivalence-point colour.'],
-    observation: 'The preset buffer has pH ≈ pKa = 4.745. At equivalence, acetate hydrolysis gives pH ≈ 9.07 and phenolphthalein turns pink.',
-    explanation: 'CH₃COOH + OH⁻ → CH₃COO⁻ + H₂O. A weak acid/conjugate-base pair resists pH change through Henderson–Hasselbalch equilibrium.',
-    safety: 'NaOH is corrosive. Indicator dyes are for virtual demonstration; do not taste or ingest laboratory materials.',
-    calculation: 'For the preset buffer, pH = pKa + log(n acetate/n acetic acid) = 4.745 + log(1) = 4.745.',
-    reagents: [reagent('acetic-acid', 50), reagent('naoh', 25)],
-    quiz: { question: 'What happens to phenolphthalein at the acetate equivalence point?', questionBn: 'অ্যাসিটেটের সমতুল বিন্দুতে ফেনলফথ্যালিনের কী হয়?', options: ['It turns pink', 'It turns red', 'It stays colorless', 'It turns yellow'], optionsBn: ['গোলাপি হয়', 'লাল হয়', 'বর্ণহীন থাকে', 'হলুদ হয়'], answer: 0, explanation: 'The equivalence solution is basic (about pH 9.07), above phenolphthalein’s colourless range.', explanationBn: 'সমতুল দ্রবণ ক্ষারীয় (প্রায় pH 9.07), যা ফেনলফথ্যালিনের বর্ণহীন সীমার উপরে।' },
-  },
-  {
-    id: 'ammonia-buffer', title: 'Ammonia–ammonium buffer', titleBn: 'অ্যামোনিয়া–অ্যামোনিয়াম বাফার',
-    category: 'Acid–base', level: 'Advanced', duration: '12 min', accent: '#5c8f6d',
-    objective: 'Form NH₄Cl and use the ammonium/ammonia ratio to estimate buffer pH.',
-    objectiveBn: 'NH₄Cl গঠন করে অ্যামোনিয়াম/অ্যামোনিয়া অনুপাত থেকে বাফার pH নির্ণয় করা।',
-    chemicals: ['nh3', 'hcl'], equipment: ['Conical flask', 'Measuring cylinder', 'pH meter', 'Thermometer'],
-    procedure: ['Add 50 mL of 0.50 mol/L ammonia solution.', 'Add 25 mL of 0.50 mol/L HCl.', 'Run the reaction and inspect NH₃ and NH₄Cl amounts.', 'Test universal indicator and compare the Henderson–Hasselbalch result.'],
-    observation: 'Equal remaining NH₃ and formed NH₄⁺ give pH ≈ pKa(NH₄⁺) = 9.255 in the ideal buffer model.',
-    explanation: 'NH₃ + HCl → NH₄Cl. The NH₄⁺/NH₃ conjugate pair establishes a basic buffer.',
-    safety: 'Ammonia vapour and HCl are respiratory and eye hazards. Real handling requires ventilation and PPE.',
-    calculation: 'Initial NH₃ = 0.025 mol; HCl = 0.0125 mol. After reaction, NH₃ = 0.0125 mol and NH₄⁺ = 0.0125 mol.',
-    reagents: [reagent('nh3', 50), reagent('hcl', 25)],
-    quiz: { question: 'What is the preset buffer pH approximately?', questionBn: 'নির্ধারিত বাফারের pH প্রায় কত?', options: ['4.75', '7.00', '9.26', '12.00'], optionsBn: ['4.75', '7.00', '9.26', '12.00'], answer: 2, explanation: 'Equal ammonium and ammonia concentrations give pH = pKa(NH₄⁺) ≈ 9.255.', explanationBn: 'অ্যামোনিয়াম ও অ্যামোনিয়ার ঘনত্ব সমান হলে pH = pKa(NH₄⁺) ≈ 9.255।' },
+    id: "exp-zn-hcl",
+    version: 1,
+    title: "Metal + Acid: Zn + HCl",
+    titleBn: "ধাতু + অম্ল: Zn + HCl",
+    discipline: "chemistry",
+    learningObjective:
+      "Explore a single-displacement redox reaction: zinc metal reduces H⁺ to H₂ gas while being oxidized to Zn²⁺. Identify the limiting reagent and compute the hydrogen volume produced.",
+    learningObjectiveBn:
+      "একটি একক-স্থানান্তর রডক্স প্রতিক্রিয়া অন্বেষণ: জিংক ধাতু H⁺ কে H₂ গ্যাসে অপচারিত করে এবং নিজে Zn²⁺ তে জারিত হয়। সীমান্ত বিকারক শনাক্ত করে উৎপন্ন H₂ এর আয়তন নির্ণয় করুন।",
+    difficulty: "intermediate",
+    requiredChemicals: ["zn", "hcl"],
+    requiredEquipment: ["beaker", "balance", "measuring-cylinder", "thermometer"],
+    defaultAmounts: {
+      zn: { value: 1, unit: "g" },
+      hcl: { value: 50, unit: "mL" },
+    },
+    // Validated starter input: 1 g Zn (0.015295 mol, limiting);
+    // 50 mL × 1 M = 0.05 mol HCl; total volume 50 mL.
+    defaultInput: [
+      { compoundId: "zn", amount: { value: 1, unit: "g" }, phase: "solid" },
+      {
+        compoundId: "hcl",
+        amount: { value: 0.05, unit: "mol" },
+        concentration: { value: 1, unit: "M" },
+        phase: "aqueous",
+      },
+    ],
+    defaultTotalVolumeMl: 50,
+    supportedConditions: [
+      "1 g zinc granules",
+      "1 M HCl aqueous solution, 50 mL",
+      "Initial temperature 25 °C",
+      "Open beaker at 1 atm (H₂ escapes — never ignite)",
+    ],
+    steps: [
+      {
+        instruction: "Weigh 1 g of zinc granules on the balance and add to the beaker.",
+        instructionBn: "ব্যালেন্সে ১ গ্রাম জিংক গ্র্যানুল ওজন করে বিকারে দিন।",
+        expected: "Silvery-gray solid at the bottom.",
+      },
+      {
+        instruction: "Measure 50 mL of 1 M HCl with the measuring cylinder.",
+        instructionBn: "মাপকাঠি সিলিন্ডার দিয়ে ৫০ মি.লি. ১ M HCl মাপুন।",
+        expected: "Colorless acidic solution.",
+      },
+      {
+        instruction: "Record initial temperature, then add the acid to the beaker.",
+        instructionBn: "প্রাথমিক তাপমাত্রা নির্ণয় করে বিকারে অম্ল যোগ করুন।",
+        expected: "Bubbles of hydrogen form on the zinc surface; the beaker feels warm.",
+      },
+      {
+        instruction: "Wait for the reaction to complete and record the final temperature.",
+        instructionBn: "প্রতিক্রিয়া সম্পন্ন হওয়া পর্যন্ত অপেক্ষা করে চূড়ান্ত তাপমাত্রা নির্ণয় করুন।",
+        expected: "Zinc fully dissolved (Zn is limiting); HCl in excess → pH < 7.",
+      },
+      {
+        instruction: "Open Analysis to identify the limiting reagent and H₂ volume.",
+        instructionBn: "সীমান্ত বিকারক ও H₂ এর আয়তন দেখতে অ্যানালাইসিস খুলুন।",
+        expected: "0.0153 mol Zn needs 0.0306 mol HCl; 0.050 mol supplied → Zn limiting; 0.0153 mol H₂ ≈ 0.387 L at the final temperature (≈36 °C), 1 atm.",
+      },
+    ],
+    reactionId: "zn-hcl-metal-acid",
+    expectedObservations: [
+      "Vigorous bubbling on the zinc surface (H₂ gas).",
+      "Zinc granules dissolve completely (Zn is the limiting reagent).",
+      "Solution warms up (exothermic).",
+      "Final pH < 7 because HCl remains in excess.",
+    ],
+    expectedObservationsBn: [
+      "জিংকের পৃষ্ঠে প্রচণ্ড ফোসকা (H₂ গ্যাস)।",
+      "জিংক গ্র্যানুল সম্পূর্ণ দ্রবীভূত হয় (Zn সীমান্ত বিকারক)।",
+      "দ্রবণ উষ্ণ হয় (এক্সোথার্মিক)।",
+      "HCl অতিরিক্ত থাকায় চূড়ান্ত pH < ৭।",
+    ],
+    explanation:
+      "Zinc is above hydrogen in the activity series, so it displaces H⁺ from HCl. Zinc atoms lose two electrons each (oxidized to Zn²⁺) while H⁺ ions gain electrons (reduced to H₂ gas). Stoichiometry: 1 mol Zn needs 2 mol HCl; with 1 g Zn (0.0153 mol) and 0.050 mol HCl supplied, zinc is limiting and about 0.387 L of H₂ evolves at the final temperature (≈36 °C), 1 atm.",
+    explanationBn:
+      "ক্রিয়া সিরিজে জিংক হাইড্রোজেনের উপরে বলে তা HCl থেকে H⁺ কে সরিয়ে দেয়। জিংক পরমাণু প্রতিটি দুটি ইলেকট্রন হারায় (Zn²⁺ তে জারিত) এবং H⁺ আয়ন ইলেকট্রন গ্রহণ করে (H₂ গ্যাসে অপচারিত)। স্টোয়িওমিট্রি: ১ মোল Zn-এ ২ মোল HCl লাগে; ১ গ্রাম Zn (০.০১৫৩ মোল) ও ০.০৫০ মোল HCl দেওয়া হলে Zn সীমান্ত বিকারক এবং চূড়ান্ত তাপমাত্রায় (≈৩৬° সে.), ১ atm-এ প্রায় ০.৩৮৭ লিটার H₂ উৎপন্ন হয়।",
+    safetyNote:
+      "Virtual demonstration only. Real Zn + HCl produces flammable hydrogen — never near flame; acid burns require immediate flushing and medical attention.",
+    safetyNoteBn:
+      "শুধুমাত্র ভার্চুয়াল প্রদর্শন। বাস্তবে Zn + HCl জ্বালনযোগ্য হাইড্রোজেন তৈরি করে — শিখলের কাছে কখনো নয়; অম্ল ক্ষয়ে দ্রুত পানি দিয়ে ধুয়ে চিকিৎসা নিতে হবে।",
+    modelLimitations: [
+      "Reaction rate NOT modeled (surface area, passivation ignored).",
+      "Temperature rise assumes adiabatic conditions.",
+      "H₂ volume via ideal gas law at final T and 1 atm; collection efficiency not modeled.",
+      "HCl activity effects ignored (dilute solution assumed).",
+    ],
+    sources: ["s1-crc-handbook", "s3-rsc-chemedu", "s5-nist-webbook"],
+    quiz: [
+      {
+        question: "Which reagent is limiting when 1 g Zn (0.0153 mol) reacts with 0.050 mol HCl?",
+        questionBn: "১ গ্রাম Zn (০.০১৫৩ মোল) ০.০৫০ মোল HCl-এর সাথে প্রতিক্রিয়া করলে কোনটি সীমান্ত বিকারক?",
+        options: ["Zn", "HCl", "Both are limiting", "Neither — excess of both"],
+        optionsBn: ["Zn", "HCl", "উভয়ই সীমান্ত", "কোনটিই নয় — উভয়ই অতিরিক্ত"],
+        answerIndex: 0,
+        explanation:
+          "The equation needs 2 mol HCl per mol Zn: 0.0153 mol Zn requires 0.0306 mol HCl. The template supplies 0.050 mol HCl (1 M × 50 mL), so HCl is in excess and Zn is limiting — all the zinc reacts and HCl remains (final pH < 7).",
+        explanationBn:
+          "সমীকরণ অনুযায়ী প্রতি ১ মোল Zn-এ ২ মোল HCl লাগে: ০.০১৫৩ মোল Zn-এ ০.০৩০৬ মোল HCl দরকার। টেমপ্লেটে ০.০৫০ মোল HCl (১ M × ৫০ মি.লি.) দেওয়া হয়, তাই HCl অতিরিক্ত এবং Zn সীমান্ত বিকারক — সব জিংক প্রতিক্রিয়া করে এবং HCl অবশিষ্ট থাকে (চূড়ান্ত pH < ৭)।",
+      },
+    ],
   },
 ];
 
-export const experimentCategories = ['All', ...new Set(experiments.map((experiment) => experiment.category))];
-export const getExperiment = (id?: string) => experiments.find((experiment) => experiment.id === id);
+export const EXPERIMENT_BY_ID: Record<string, ExperimentTemplate> = Object.fromEntries(
+  EXPERIMENTS.map((e) => [e.id, e]),
+);
