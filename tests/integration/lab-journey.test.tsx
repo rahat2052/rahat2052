@@ -286,3 +286,49 @@ describe("journey: tutorial start seeds the open workbench", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("journey: bench tools are functional", () => {
+  it("thermometer reads, balance weighs, burner heats a target container", () => {
+    render(wrap(<LabPage />));
+
+    // Container with a known amount of water: 25 mL ≈ 25 g.
+    const beaker = addEquipment("beaker");
+    selectItem(beaker.instanceId);
+    addChemical({ compoundId: "h2o", mode: "liquid", volume: "25" });
+    expect(useWorkspace.getState().items[0].contents).toHaveLength(1);
+
+    // Thermometer → live reading of the beaker.
+    addEquipment("thermometer");
+    const thermo = useWorkspace.getState().items.find((i) => i.equipmentId === "thermometer")!;
+    selectItem(thermo.instanceId);
+    fireEvent.change(screen.getByTestId("tool-target"), {
+      target: { value: beaker.instanceId },
+    });
+    expect(screen.getByTestId("thermo-reading")).toHaveTextContent("25 °C");
+
+    // Balance → weighs the beaker contents (vessel tared).
+    addEquipment("balance");
+    const bal = useWorkspace.getState().items.find((i) => i.equipmentId === "balance")!;
+    selectItem(bal.instanceId);
+    fireEvent.change(screen.getByTestId("tool-target"), {
+      target: { value: beaker.instanceId },
+    });
+    expect(screen.getByTestId("balance-reading")).toHaveTextContent("25 g");
+
+    // Burner → heats the beaker; the engine recomputes at the new temperature.
+    addEquipment("burner");
+    const burner = useWorkspace.getState().items.find((i) => i.equipmentId === "burner")!;
+    selectItem(burner.instanceId);
+    fireEvent.change(screen.getByTestId("tool-target"), {
+      target: { value: beaker.instanceId },
+    });
+    fireEvent.click(screen.getByTestId("heat-target-btn"));
+    expect(
+      useWorkspace.getState().items.find((i) => i.instanceId === beaker.instanceId)!.temperatureC,
+    ).toBe(35);
+
+    // Thermometer now reads the heated temperature.
+    selectItem(thermo.instanceId);
+    expect(screen.getByTestId("thermo-reading")).toHaveTextContent("35 °C");
+  });
+});

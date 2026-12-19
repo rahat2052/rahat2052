@@ -342,6 +342,7 @@ export default function LabPage() {
             }}
             onSetTemperature={(c) => selected && setTemperature(selected.instanceId, c)}
             onAdjustTemperature={(d) => selected && adjustTemperature(selected.instanceId, d)}
+            onAdjustTemperatureFor={(instanceId, d) => adjustTemperature(instanceId, d)}
             onClearContents={() => selected && clearContents(selected.instanceId)}
             onRemove={() => selected && removeItem(selected.instanceId)}
           />

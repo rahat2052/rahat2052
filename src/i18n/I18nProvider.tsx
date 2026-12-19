@@ -470,3 +470,12 @@ export function useI18n(): I18nContextValue {
   if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
   return ctx;
 }
+
+/**
+ * Inline bilingual helper for component-local strings:
+ * `L("English", "বাংলা")` renders by the active locale (same pattern as pages).
+ */
+export function useL(): (en: string, bn: string) => string {
+  const { locale } = useI18n();
+  return useCallback((en: string, bn: string) => (locale === "bn" ? bn : en), [locale]);
+}

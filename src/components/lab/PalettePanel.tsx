@@ -6,6 +6,7 @@
  * state, safety).
  */
 import { useMemo, useState } from "react";
+import { useI18n, useL } from "@/i18n/I18nProvider";
 import { EQUIPMENT } from "@/data/equipment";
 import { COMPOUNDS, searchCompounds } from "@/data/compounds";
 import type { CompoundRecord, EquipmentId } from "@/domain/types";
@@ -19,6 +20,18 @@ export interface PalettePanelProps {
 }
 
 type Tab = "equipment" | "chemicals";
+
+const CATEGORY_BN: Record<string, string> = {
+  all: "সব",
+  acid: "অ্যাসিড",
+  base: "ভিত্তি",
+  salt: "লবণ",
+  metal: "ধাতু",
+  indicator: "ইঙ্গিতকারী",
+  solvent: "দ্রাবক",
+  reagent: "বিকারক",
+  other: "অন্যান্য",
+};
 
 const CATEGORY_STYLE: Record<string, string> = {
   acid: "bg-rose-500/15 text-rose-300",
@@ -36,6 +49,11 @@ function categoryOf(c: CompoundRecord): string {
 }
 
 export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected }: PalettePanelProps) {
+  const L = useL();
+  const { locale } = useI18n();
+  const eqName = (e: (typeof EQUIPMENT)[number]) =>
+    locale === "bn" && e.nameBn ? e.nameBn : e.name;
+  const chemName = (c: CompoundRecord) => (locale === "bn" && c.nameBn ? c.nameBn : c.name);
   const [tab, setTab] = useState<Tab>("equipment");
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<string>("all");
@@ -63,7 +81,7 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
               tab === t ? "bg-accent/10 text-accent" : "text-text-muted hover:text-text"
             }`}
           >
-            {t === "equipment" ? "Equipment" : "Chemicals"}
+            {t === "equipment" ? L("Equipment", "যন্ত্রপাতি") : L("Chemicals", "রসায়ন")}
           </button>
         ))}
       </div>
@@ -79,9 +97,9 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                   aria-label={`Add ${e.name}`}
                   data-testid={`palette-${e.id}`}
                 >
-                  <span className="block text-xs font-medium text-text leading-tight">{e.name}</span>
+                  <span className="block text-xs font-medium text-text leading-tight">{eqName(e)}</span>
                   <span className="block text-[10px] text-text-faint mt-1">
-                    {e.capacityMl ? `${e.capacityMl} mL` : "tool"}
+                    {e.capacityMl ? `${e.capacityMl} mL` : L("tool", "সরঞ্জাম")}
                   </span>
                 </button>
               </li>
@@ -90,12 +108,12 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
         ) : (
           <div className="flex flex-col gap-3 h-full min-h-0">
             <label className="label" htmlFor="chem-search">
-              Search chemicals
+              {L("Search chemicals", "রসায়ন খুঁজুন")}
             </label>
             <input
               id="chem-search"
               className="input"
-              placeholder="Name, formula, synonym…"
+              placeholder={L("Name, formula, synonym…", "নাম, সংকেত, সমার্থক নাম…")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               data-testid="chem-search"
@@ -111,13 +129,16 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                       : "border-border text-text-muted hover:text-text"
                   }`}
                 >
-                  {c}
+                  {L(c, CATEGORY_BN[c] ?? c)}
                 </button>
               ))}
             </div>
             {!containerSelected && (
               <p className="text-[11px] text-amber-300/90 bg-amber-500/10 rounded-md px-2 py-1.5">
-                Select a container on the bench first — chemicals are added to the selected vessel.
+                {L(
+                  "Select a container on the bench first — chemicals are added to the selected vessel.",
+                  "প্রথমে বেঞ্চ থেকে একটি পাত্র নির্বাচন করুন — নির্বাচিত পাত্রেই রসায়ন যোগ হয়।",
+                )}
               </p>
             )}
             <ul className="flex flex-col gap-1.5 pb-2" aria-label="Chemical list">
@@ -131,7 +152,7 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                     data-testid={`chem-${c.id}`}
                   >
                     <span className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-text truncate">{c.name}</span>
+                      <span className="text-xs font-medium text-text truncate">{chemName(c)}</span>
                       <span
                         className={`px-1.5 py-0.5 rounded text-[9px] capitalize shrink-0 ${CATEGORY_STYLE[categoryOf(c)] ?? CATEGORY_STYLE.other}`}
                       >
@@ -151,7 +172,9 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                 </li>
               ))}
               {chemicals.length === 0 && (
-                <li className="text-xs text-text-faint text-center py-4">No chemicals match.</li>
+                <li className="text-xs text-text-faint text-center py-4">
+                  {L("No chemicals match.", "কোনো মিলে যাওয়া রসায়ন নেই।")}
+                </li>
               )}
             </ul>
           </div>
