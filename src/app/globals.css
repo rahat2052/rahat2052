@@ -98,6 +98,10 @@ body {
   }
 }
 
+/* Component classes live in the components layer so Tailwind
+   utilities (later layer) can override them — e.g. `lg:hidden` on a
+   .btn element. Unlayered CSS would beat every utility. */
+@layer components {
 /* Utility classes */
 .panel {
   background: var(--bg-panel);
@@ -206,6 +210,7 @@ body {
 .badge-muted {
   background: var(--bg-elevated);
   color: var(--text-muted);
+}
 }
 
 /* Animations (disabled under reduced-motion by the global rule) */

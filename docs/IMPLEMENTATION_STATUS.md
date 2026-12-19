@@ -69,6 +69,10 @@ _Last updated: 2026-12-18 · branch `arena/0a31eb73-rahat2052`_
 - `npm test` → **106/106** across 5 files
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
+- Browser journeys (`npm run test:browser`): 11/11 real-Chromium journeys green,
+  zero console/page/request errors — includes save→My Experiments→reopen and
+  Bangla locale persistence (see docs/TESTING.md incident log for the two
+  browser-only bugs these caught).
 
 ### Deployment & release (M12–M13)
 - Vercel project `universal-virtual-science-lab` (hobby) linked to this repo;
@@ -81,5 +85,5 @@ _Last updated: 2026-12-18 · branch `arena/0a31eb73-rahat2052`_
 ## Deferred (documented, not blocking MVP)
 - Physics/Biology engines (registry + UI stubs only, by design).
 - Full Bangla coverage of dynamic engine strings.
-- Browser E2E (no browser binary in sandbox — see TESTING.md).
+- ~~Browser E2E~~ — shipped: `scripts/browser-journeys.mjs` runs 11 journeys in real Chromium (npm-bundled).
 - Kinetics, equilibrium, non-ideal activity models (stated in `limitations`).
