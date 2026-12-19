@@ -70,9 +70,13 @@ _Last updated: 2026-12-18 · branch `arena/0a31eb73-rahat2052`_
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
 
-## In progress
-- M12: deployment via Vercel integration; live URL verification.
-- M13: PR to `main`.
+### Deployment & release (M12–M13)
+- Vercel project `universal-virtual-science-lab` (hobby) linked to this repo;
+  production alias **https://universal-virtual-science-lab.vercel.app** built from this
+  branch and verified live route-by-route (home, lab, periodic table, experiment detail,
+  calculators) — Zn wording fix confirmed on the live page.
+- PR #3 (`arena/0a31eb73-rahat2052` → `main`) **merged**; `main` tree identical to this
+  branch. GitHub Pages (`main` root) serves the README as a project landing page.
 
 ## Deferred (documented, not blocking MVP)
 - Physics/Biology engines (registry + UI stubs only, by design).
