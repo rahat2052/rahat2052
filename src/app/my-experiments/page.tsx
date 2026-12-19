@@ -13,12 +13,14 @@ import {
   deleteSavedExperiment,
 } from "@/services/storage";
 import { useLabStore } from "@/state/lab-store";
+import { useWorkspace } from "@/state/workspace-store";
 import type { SavedExperiment } from "@/domain/types";
 
 export default function MyExperimentsPage() {
   const { t, locale } = useI18n();
   const router = useRouter();
   const restoreSession = useLabStore((s) => s.restoreSession);
+  const loadWorkspace = useWorkspace((s) => s.loadWorkspace);
 
   const [items, setItems] = useState<SavedExperiment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,9 +40,10 @@ export default function MyExperimentsPage() {
   const handleOpen = useCallback(
     (exp: SavedExperiment) => {
       restoreSession(exp);
+      if (exp.workspace) loadWorkspace(exp.workspace);
       router.push("/lab");
     },
-    [restoreSession, router],
+    [restoreSession, loadWorkspace, router],
   );
 
   const handleDelete = useCallback(

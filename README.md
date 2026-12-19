@@ -8,16 +8,27 @@ Physics and Biology are honest "coming later" stubs (no simulated behavior is fa
 
 ## Features
 
-- **Virtual Lab workspace** with three synchronized views over one versioned experiment state:
-  - **Laboratory** — 2D SVG bench (glassware, liquid levels, bubbles, precipitate, thermometer)
-  - **Molecules** — curated 2D structural diagrams + optional 3D ball-and-stick viewer (WebGL)
-  - **Analysis** — balanced equations, quantities with derivations, pH, temperature, warnings,
-    limitations, provenance
-- **Chemistry Engine** (`chem-sim/1.0.0`): exact rational equation balancing, stoichiometry,
-  limiting reagent, pH models, ideal gas law, enthalpy-based temperature rise — every result
-  carries assumptions, validity range, and source provenance. Unsupported combinations are
-  reported as `not-modeled`, never guessed.
-- **Experiment Library** — 4 validated demonstration experiments:
+- **ONE open-ended 2D laboratory workbench** (the whole app is the lab):
+  - Place, select and **drag** 15 reusable equipment items; per-container
+    contents, temperature and volume
+  - **Searchable chemical inventory** (36 compounds: acids, bases, salts,
+    metals, indicators, solvents) with formula, molar mass, state, solubility,
+    safety and model data
+  - **Add** solids (g/mol), solutions (M × mL) or liquids (mL); **pour**
+    between containers; heat/cool; clear/remove; **undo/redo**; save & reopen
+    locally
+  - **Right properties panel** + **bottom analysis panel** (live volume,
+    temperature, pH, color chips + observations, calculated quantities,
+    warnings, limitations); mobile uses collapsible bottom sheets
+- **Chemistry Engine** (`chem-sim/1.0.0`): exact rational equation balancing,
+  stoichiometry, limiting reagent, concentration/dilution, pH models (incl.
+  weak acids/bases and salt hydrolysis), ideal gas law, enthalpy-based
+  temperature rise, Ksp precipitation, acid–base indicator colors — the engine
+  evaluates **actual container contents** (subset matching). Unsupported
+  combinations are reported as `no-reaction`/`not-modeled` with explicit
+  warnings — **never guessed, never fabricated**.
+- **Experiment Library** — 4 validated tutorial experiments (optional
+  guides that seed the workbench, they do not control it):
   1. HCl + NaOH neutralization
   2. H₂SO₄ + 2NaOH neutralization
   3. AgNO₃ + NaCl → AgCl(s) precipitation
@@ -41,7 +52,8 @@ npm run dev        # http://localhost:3000
 Other commands:
 
 ```bash
-npm test           # vitest unit suite (106 scientific + behavior tests)
+npm test           # vitest suite (172 scientific + behavior tests)
+npm run test:browser  # 11 real-Chromium journeys (needs `npm run build` + start)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint
 npm run build      # production build (next build)
@@ -62,8 +74,8 @@ npm run build      # production build (next build)
 
 ## Stack
 
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · zustand ·
-three + @react-three/fiber (optional 3D) · vitest.
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · zustand · vitest
+(puppeteer-core + @sparticuz/chromium for real-browser journeys).
 
 ## License & attribution
 

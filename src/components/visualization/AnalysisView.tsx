@@ -252,7 +252,9 @@ function describeObservation(o: { key: string; params?: Record<string, number | 
     case "temperature-rise":
       return `Solution temperature rises to ${o.params?.temperatureC ?? "—"} °C (exothermic reaction; adiabatic model).`;
     case "precipitate-white":
-      return `White precipitate forms: ${o.params?.massG ?? "—"} g AgCl (${o.params?.moles ?? "—"} mol, stoichiometric).`;
+      return `White precipitate forms: ${o.params?.massG ?? "—"} g ${o.params?.formula ?? ""} (${o.params?.moles ?? "—"} mol, stoichiometric).`.replace("  ", " ");
+    case "precipitate-blue":
+      return `Blue precipitate forms: ${o.params?.massG ?? "—"} g ${o.params?.formula ?? ""} (${o.params?.moles ?? "—"} mol, stoichiometric).`;
     case "gas-evolved":
       return `Colourless gas bubbles evolve (H₂, ${o.params?.moles ?? "—"} mol produced).`;
     case "color-unchanged":
@@ -261,6 +263,8 @@ function describeObservation(o: { key: string; params?: Record<string, number | 
       return `Solid ${o.params?.limiting ?? "reactant"} dissolves completely (it is the limiting reagent).`;
     case "solution-warm":
       return "Solution feels warm to the touch (exothermic reaction).";
+    case "color-change":
+      return "The solution changes color (acid–base indicator or reaction data).";
     default:
       return o.key;
   }

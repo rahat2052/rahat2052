@@ -98,6 +98,33 @@ Observations asserted: `gas-evolved`, `solid-dissolved`, `temperature-rise`.
   model-version mismatch → rejected; aqueous > 100 °C → rejected; determinism (JSON-stripped
   rerun equality); registry coefficient match between templates and reactions.
 
+## Open-ended workbench additions (2026-12-19 redesign)
+
+The registry grew from 4 to **15 curated reactions**; matching is now subset-based
+(all reactants present, spectators allowed, most-specific match wins). New entries are
+textbook reactions with per-reaction limitations; test-verified values:
+
+| Reaction | Type | Key values |
+| --- | --- | --- |
+| KOH + HNO₃ → KNO₃ + H₂O | neutralization | ΔH −57.1 kJ/mol (strong/strong); pH from remaining composition |
+| Ca(OH)₂ + 2HCl → CaCl₂ + 2H₂O | neutralization | n(OH) = 2 per formula unit; ΔH −114.6 kJ/mol |
+| NH₃ + HCl → NH₄Cl | neutralization (weak base) | ΔH −52.2 kJ/mol; NH₄Cl modeled as weak acid Ka 5.6×10⁻⁶ |
+| CH₃COOH + NaOH → CH₃COONa + H₂O | neutralization (weak acid) | Ka 1.8×10⁻⁵; no ΔH sourced → **no ΔT modeled**; acetate Kb = Kw/Ka → basic salt pH |
+| Na₂CO₃ + 2HCl → 2NaCl + H₂O + CO₂ | gas evolution | CO₂ via ideal gas law at solution T, 1 atm; dissolution noted as limitation |
+| NaHCO₃ + HCl → …, CaCO₃ + 2HCl → … | gas evolution | same CO₂ model; excess-carbonate pH honestly not modeled |
+| BaCl₂ + Na₂SO₄ → BaSO₄(s) + 2NaCl | precipitation | Ksp 1×10⁻¹⁰ (Q vs Ksp gate); stoichiometric mass |
+| CuSO₄ + 2NaOH → Cu(OH)₂(s) + Na₂SO₄ | precipitation | Ksp 2.2×10⁻²⁰; blue precipitate observation |
+| Mg + 2HCl → MgCl₂ + H₂ | metal–acid | H₂ via PV=nRT; **no ΔH sourced → no ΔT** (stated) |
+| Fe + CuSO₄ → FeSO₄ + Cu | single displacement | `validated: false` → educational approximation; pH/color not modeled (stated) |
+
+Workbench-level pinned values (integration + browser journeys):
+
+- NaCl + H₂O (no reaction) → `validationStatus: "no-reaction"`, pH **7.00** (neutral-salt
+  approximation), explicit "curated reaction list" warning, **no balanced equation**.
+- 0.1 M NaOH + indicator (51 mL) → pH **12.99**; phenolphthalein → **pink** (transition 8.2–10.0).
+- HCl 0.0025 mol / 25 mL → pH **1.00** (mobile journey).
+- Every dataset molar mass matches the engine parser (36/36 ≤ 0.011 g/mol).
+
 ## What is NOT modeled (stated in-app)
 
 Reaction kinetics, equilibrium constants vs temperature, activity coefficients at high

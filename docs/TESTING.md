@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Scientific unit tests | vitest + jsdom | Engine math, parser edge cases, the 4 required experiments, honesty paths |
 | Persistence tests | vitest + **fake-indexeddb** | Real-IndexedDB behavior (jsdom has none — see the in-line-key incident below) |
-| Interaction tests | vitest + @testing-library/react | Full user journeys in jsdom: start → run → views → save → reopen → report → quiz → free mode → calculators |
+| Interaction tests | vitest + @testing-library/react | Full workbench journeys in jsdom: place → add chemicals → transfer → engine results → honest no-reaction/precipitation/gas/indicator → undo/redo → save → reopen → report → tutorial seeding → calculators |
 | **Browser journeys** | puppeteer-core + @sparticuz/chromium | Hydration, console/page errors, failed requests, and 11 real journeys against the production build, with screenshots |
 | Type safety | `tsc --noEmit` | Domain contracts across engine/store/UI |
 | Lint | eslint (next config) | React hooks rules, unused code, code hygiene |
@@ -15,7 +15,7 @@
 ## Running
 
 ```bash
-npm test           # vitest run tests/  → 131 tests (unit + integration)
+npm test           # vitest run tests/  → 172 tests (unit + integration)
 npm run test:watch # watch mode
 npm run test:browser  # real-browser journeys (needs a running prod server, see below)
 npm run typecheck  # tsc --noEmit
@@ -46,12 +46,13 @@ Notes:
 | `tests/unit/stoichiometry.test.ts` | 17 | Mass↔mol↔particles, C₁V₁=C₂V₂, limiting reagent + ξ, N₂+3H₂→2NH₃, theoretical yield |
 | `tests/unit/ph-gas.test.ts` | 23 | Strong/weak acid/base pH, neutralization, out-of-range flags, ideal-gas solver, STP molar volume |
 | `tests/unit/experiments.test.ts` | 34 | The 4 required experiments vs independently derived reference values; determinism; `not-modeled` honesty; validation |
+| `tests/unit/molar-masses.test.ts` | 36 | Every compound record's molar mass vs the engine's `molarMassValue(formula)` (≤ 0.011 g/mol) |
 | `tests/unit/storage.test.ts` | 5 | **IndexedDB round-trips against fake-indexeddb**: save/list/get/overwrite/delete, newest-first ordering, locale persistence, id uniqueness |
-| `tests/integration/lab-journey.test.tsx` | 6 | Detail → Start → lab → auto-run → Analysis pH 7.00; dropdown flow; amount edits; add substance; save |
-| `tests/integration/views-modes-sweep.test.tsx` | 14 | Crash sweep: Molecules + Analysis for all 4 templates, Zn numbers in UI (0.41 / 36.3 °C), free mode, challenge quiz, save→reopen→report, all 7 calculator tabs |
-| `scripts/browser-journeys.mjs` | 11 journeys | Real Chromium against the production build: home, detail→Start, run→Analysis, molecules, Zn numbers, free lab, periodic (118 cells), calculators, save→My Experiments→Open, mobile viewport (390×844), Bangla locale persistence across reload |
+| `tests/integration/lab-journey.test.tsx` | 10 | Open-ended workbench journeys: two containers → add → pour → pH 7.00 validated; Zn pinned numbers (0.41 / 36.3 °C / H₂ 0.388 L); honest no-reaction; precipitation 0.1433 g; CO₂ gas; indicator pink at pH 12.99; undo/redo/clear; save→clear→reopen; tutorial Start seeds the bench; challenge quiz feedback |
+| `tests/integration/views-modes-sweep.test.tsx` | 15 | Crash sweep: analysis provenance for all 4 tutorial seeds, Zn numbers in UI, palette/search/filters, mobile sheet toggles, quick start, save→My Experiments→reopen→report, all 7 calculator tabs, all 4 detail pages |
+| `scripts/browser-journeys.mjs` | 11 journeys | Real Chromium against the production build: home, tutorial→workbench (pH 7.00), open workbench flow (**drag** + add + pour → pH 7.00), honest no-reaction, precipitation, undo/redo/clear, save→clear→reopen, periodic (118 cells), calculators, **mobile 390×844 bottom sheets** + pH 1.00, Bangla locale persistence (incl. workbench copy) across reload |
 
-**Current status: 131/131 vitest tests passing · browser journeys 11/11 with zero
+**Current status: 172/172 vitest tests passing · browser journeys 11/11 with zero
 console/page/request errors.**
 
 ## Incident log (why each layer exists)
@@ -69,6 +70,15 @@ console/page/request errors.**
    and `w-28`/`sm:w-72` were ignored. Fixed by wrapping component classes in
    `@layer components`. CSS behavior like this is only visible in a real
    browser — hence the journey suite.
+3. **Pointer drag, mobile sheets, and pour flows are browser-only proof (2026-12-19
+   redesign)** — jsdom fires synthetic `click`s but does not exercise real pointer capture,
+   `touch-none` dragging, CSS media queries (`lg:hidden` sheet switching) or native select
+   plumbing in React 19. The redesigned workbench is therefore proven by journeys 03/05/10:
+   a real mouse drag moves a beaker, the pour produces pH 7.00 from the receiving container's
+   contents, and the 390×844 bottom sheets expose palette/properties/analysis.
+4. **React-controlled inputs need native setters (2026-12-19)** — setting `.value` directly
+   on React 19 inputs is silently dropped; journeys use the native value setter +
+   bubbling `input`/`change` events (same pattern the unit tests use via fireEvent).
 
 ## Key regression guards (do not weaken)
 

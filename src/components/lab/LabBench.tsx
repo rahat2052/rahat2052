@@ -1,0 +1,180 @@
+"use client";
+
+/**
+ * Central workbench: absolutely positioned, draggable equipment on a
+ * bench surface. Selection, drag-to-move, and pour-target highlighting
+ * are all driven by workspace state.
+ */
+import { useRef, useState } from "react";
+import type { LabItem } from "@/domain/types";
+import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
+import { VesselGlyph } from "./VesselGlyph";
+
+export interface LabBenchProps {
+  items: LabItem[];
+  selectedId: string | null;
+  /** Visual state per item derived from contents + engine analysis. */
+  visuals: Record<
+    string,
+    {
+      volumeMl: number;
+      color: string;
+      solidG: number;
+      bubbling: boolean;
+      precipitateColor: string | null;
+    }
+  >;
+  /** When set, other containers are highlighted as pour targets. */
+  pourSourceId: string | null;
+  onSelect: (id: string) => void;
+  onMove: (id: string, x: number, y: number) => void;
+  onPourTarget: (id: string) => void;
+}
+
+export function LabBench({
+  items,
+  selectedId,
+  visuals,
+  pourSourceId,
+  onSelect,
+  onMove,
+  onPourTarget,
+}: LabBenchProps) {
+  const benchRef = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
+
+  const onPointerDown = (e: React.PointerEvent, item: LabItem) => {
+    if (pourSourceId && pourSourceId !== item.instanceId && isContainer(item.equipmentId)) {
+      onPourTarget(item.instanceId);
+      return;
+    }
+    const rect = benchRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrag({
+      id: item.instanceId,
+      dx: (e.clientX - rect.left) / rect.width - item.x / 100,
+      dy: (e.clientY - rect.top) / rect.height - item.y / 100,
+      moved: false,
+    });
+    onSelect(item.instanceId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!drag) return;
+    const rect = benchRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const x = ((e.clientX - rect.left) / rect.width - drag.dx) * 100;
+    const y = ((e.clientY - rect.top) / rect.height - drag.dy) * 100;
+    if (!drag.moved) {
+      const item = items.find((i) => i.instanceId === drag.id);
+      if (!item) return;
+      if (Math.abs(x - item.x) < 1 && Math.abs(y - item.y) < 1) return;
+      setDrag({ ...drag, moved: true });
+    }
+    onMove(drag.id, Math.max(1, Math.min(94, x)), Math.max(4, Math.min(90, y)));
+  };
+
+  const endDrag = () => setDrag(null);
+
+  return (
+    <div
+      ref={benchRef}
+      className="relative w-full h-full min-h-[420px] lg:min-h-[520px] rounded-xl border border-border overflow-hidden select-none touch-none"
+      style={{
+        background:
+          "linear-gradient(180deg, #0b1220 0%, #0e1626 62%, #1a2438 62%, #141d30 100%)",
+      }}
+      role="application"
+      aria-label="Laboratory workbench"
+      data-testid="lab-bench"
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+    >
+      {/* bench edge highlight */}
+      <div className="absolute left-0 right-0 pointer-events-none" style={{ top: "62%" }}>
+        <div className="h-px bg-sky-500/30" />
+      </div>
+
+      {items.length === 0 && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 gap-2 pointer-events-none">
+          <p className="font-medium text-text-muted">The bench is empty</p>
+          <p className="text-sm text-text-faint max-w-sm">
+            Add equipment from the panel on the left, then select a container to add chemicals.
+          </p>
+        </div>
+      )}
+
+      {items.map((item) => {
+        const eq = EQUIPMENT_BY_ID[item.equipmentId];
+        const v = visuals[item.instanceId] ?? {
+          volumeMl: 0,
+          color: "rgba(148, 197, 233, 0.45)",
+          solidG: 0,
+          bubbling: false,
+          precipitateColor: null,
+        };
+        const selected = item.instanceId === selectedId;
+        const isPourSource = item.instanceId === pourSourceId;
+        return (
+          <div
+            key={item.instanceId}
+            className="absolute cursor-grab active:cursor-grabbing"
+            style={{
+              left: `${item.x}%`,
+              top: `${item.y}%`,
+              transform: "translate(-50%, -30%)",
+              width: 116,
+              zIndex: selected ? 20 : isPourSource ? 15 : 10,
+            }}
+            onPointerDown={(e) => onPointerDown(e, item)}
+            data-testid={`bench-item-${item.equipmentId}`}
+          >
+            {isPourSource && (
+              <div className="absolute -top-6 left-0 right-0 text-center text-[10px] font-medium text-amber-300">
+                tap destination
+              </div>
+            )}
+            <svg
+              viewBox="0 0 120 160"
+              width={116}
+              height={155}
+              role="button"
+              tabIndex={0}
+              aria-label={`${item.label ?? eq?.name ?? item.equipmentId}, ${Math.round(v.volumeMl)} mL${
+                selected ? ", selected" : ""
+              }`}
+              onClick={() => onSelect(item.instanceId)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelect(item.instanceId);
+                }
+              }}
+            >
+              <VesselGlyph
+                equipmentId={item.equipmentId}
+                capacityMl={eq?.capacityMl ?? null}
+                volumeMl={v.volumeMl}
+                color={v.color}
+                solidG={v.solidG}
+                selected={selected}
+                temperatureC={item.temperatureC}
+                bubbling={v.bubbling}
+                precipitateColor={v.precipitateColor}
+                label={item.label ?? eq?.name ?? item.equipmentId}
+              />
+            </svg>
+            <div
+              className={`text-[10px] text-center truncate ${selected ? "text-sky-300" : "text-text-faint"}`}
+              title={item.label}
+            >
+              {item.label ?? eq?.name}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

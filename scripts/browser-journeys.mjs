@@ -1,9 +1,9 @@
 /**
  * Real-browser journey test (puppeteer-core + @sparticuz/chromium).
- * Walks the exact user journeys, capturing console errors, page errors,
- * failed requests, and screenshots at every step.
+ * Walks the OPEN-ENDED workbench journeys end-to-end in Chromium,
+ * capturing console errors, page errors, failed requests and screenshots.
  *
- *   node scripts/browser-journeys.mjs
+ *   node scripts/browser-journeys.mjs   (needs `next start -p 3100`)
  */
 import chromium from "@sparticuz/chromium";
 import puppeteer from "puppeteer-core";
@@ -86,14 +86,49 @@ const clickButton = (needle) =>
     el.click();
   }, needle);
 
-const clickTab = (needle) =>
-  page.evaluate((n) => {
-    const el = [...document.querySelectorAll('[role="tab"]')].find((b) =>
-      b.textContent.includes(n),
-    );
-    if (!el) throw new Error(`tab not found: ${n}`);
+const clickTestId = (id) =>
+  page.evaluate((i) => {
+    const el = document.querySelector(`[data-testid="${i}"]`);
+    if (!el) throw new Error(`element not found: ${i}`);
     el.click();
-  }, needle);
+  }, id);
+
+/** Set a React-controlled <select> by option text (or value). */
+const selectOption = (testid, optionNeedle) =>
+  page.evaluate(
+    (tid, needle) => {
+      const sel = document.querySelector(`[data-testid="${tid}"]`);
+      if (!sel) throw new Error(`select not found: ${tid}`);
+      const opt = [...sel.options].find(
+        (o) => o.textContent.includes(needle) || o.value === needle,
+      );
+      if (!opt) throw new Error(`option not found: ${needle} in ${tid}`);
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLSelectElement.prototype,
+        "value",
+      ).set;
+      setter.call(sel, opt.value);
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    testid,
+    optionNeedle,
+  );
+
+/** Set a React-controlled text/number input via the native value setter. */
+const setInput = (testid, value) =>
+  page.evaluate(
+    (tid, v) => {
+      const el = document.querySelector(`[data-testid="${tid}"]`);
+      if (!el) throw new Error(`input not found: ${tid}`);
+      const proto = el.tagName === "SELECT" ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value").set;
+      setter.call(el, v);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    testid,
+    value,
+  );
 
 async function step(name, fn) {
   try {
@@ -111,47 +146,169 @@ await step("01-home", async () => {
   await waitText("Run real chemistry");
 });
 
-await step("02-experiment-detail", async () => {
+await step("02-tutorial-seeds-workbench", async () => {
   await page.goto(`${BASE}/experiments/exp-hcl-naoh`, { waitUntil: "networkidle0" });
   await waitText("Learning objective");
   await clickButton("Start in lab");
   await page.waitForFunction(() => location.pathname === "/lab", { timeout: 10000 });
-  await waitText("Virtual Laboratory");
-  if (!(await page.evaluate(() => document.body.innerText.includes("Beaker (250 mL)"))))
-    throw new Error("bench not prefilled after Start");
+  // Seeded workbench computes pH from the actual container contents.
+  await waitText("pH = 7.00");
+  await waitText("validated");
+  await waitText("HCl + NaOH");
 });
 
-await step("03-run-to-analysis", async () => {
-  await clickButton("Run experiment");
-  await waitText("7.00");
-});
-
-await step("04-molecules-view", async () => {
-  await clickTab("Molecules");
-  await waitText("net:");
-});
-
-await step("05-analysis-zn", async () => {
+await step("03-open-workbench-flow", async () => {
   await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
-  await page.evaluate(() => {
-    const sel = [...document.querySelectorAll("select")].find((s) =>
-      [...s.options].some((o) => o.value === "exp-zn-hcl"),
-    );
-    sel.value = "exp-zn-hcl";
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  await waitText("The bench is empty");
+  await clickButton("Quick start"); // seeds two labelled beakers
+  await waitText("Beaker A");
+
+  // Drag beaker A to a new position (proves draggable equipment).
+  const box = await page.evaluate(() => {
+    const items = document.querySelectorAll('[data-testid="bench-item-beaker"]');
+    const r = items[0].getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + 30, before: getComputedStyle(items[0]).left };
   });
-  await waitText("Beaker (250 mL)");
-  await clickButton("Run experiment");
-  await waitText("0.41");
-  await waitText("36.3");
+  await page.mouse.move(box.x, box.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, box.y + 40, { steps: 6 });
+  await page.mouse.up();
+  const after = await page.evaluate(() => {
+    const items = document.querySelectorAll('[data-testid="bench-item-beaker"]');
+    return getComputedStyle(items[0]).left;
+  });
+  if (after === box.before) throw new Error(`drag did not move the beaker (left stayed ${after})`);
+
+  // Re-select beaker A (click its SVG).
+  await page.evaluate(() => {
+    const svgs = document.querySelectorAll('[data-testid="bench-item-beaker"] svg');
+    svgs[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+
+  // Add 0.1 M HCl 50 mL to A.
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "50");
+  await clickTestId("add-substance");
+  await waitText("Added Hydrochloric acid");
+
+  // Select beaker B, add 0.1 M NaOH 50 mL.
+  await page.evaluate(() => {
+    const svgs = document.querySelectorAll('[data-testid="bench-item-beaker"] svg');
+    svgs[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await selectOption("add-chem-select", "naoh");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "50");
+  await clickTestId("add-substance");
+  await waitText("Added Sodium hydroxide");
+
+  // Pour A → B and read the engine's result from B's actual contents.
+  await page.evaluate(() => {
+    const svgs = document.querySelectorAll('[data-testid="bench-item-beaker"] svg');
+    svgs[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await selectOption("transfer-target", "Beaker B");
+  await clickTestId("transfer-btn");
+  await waitText("Poured");
+  // Select the receiving beaker — the engine reads ITS actual contents.
+  await page.evaluate(() => {
+    const svgs = document.querySelectorAll('[data-testid="bench-item-beaker"] svg');
+    svgs[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await waitText("pH = 7.00");
+  await waitText("validated");
 });
 
-await step("06-direct-lab-free", async () => {
+await step("04-honest-no-reaction", async () => {
   await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
-  await waitText("Nothing on the bench yet");
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+  await selectOption("add-chem-select", "nacl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "50");
+  await clickTestId("add-substance");
+  await waitText("no reaction — properties only");
+  await waitText("curated reaction list");
+  const hasEquation = await page.evaluate(() =>
+    document.body.innerText.includes("→ NaCl"),
+  );
+  if (hasEquation) throw new Error("a balanced equation was invented for a non-reaction");
 });
 
-await step("07-periodic", async () => {
+await step("05-precipitation", async () => {
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+  await selectOption("add-chem-select", "agno3");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await selectOption("add-chem-select", "nacl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await waitText("White precipitate forms");
+  await waitText("0.1433 g");
+  await waitText("validated");
+});
+
+await step("06-undo-redo-clear", async () => {
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+  await clickTestId("palette-test-tube");
+  await waitText("Test tube");
+  await clickTestId("undo-btn");
+  const benchCount = await page.evaluate(
+    () => document.querySelectorAll('[data-testid="bench-item-test-tube"]').length,
+  );
+  if (benchCount !== 0) throw new Error("undo did not remove the test tube from the bench");
+  await clickTestId("redo-btn");
+  await waitText("Test tube (30 mL)");
+  await clickTestId("clear-lab");
+  await waitText("The bench is empty");
+});
+
+await step("07-save-open-roundtrip", async () => {
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "30");
+  await clickTestId("add-substance");
+  await waitText("Added Hydrochloric acid");
+
+  const name = `Browser save ${Date.now()}`;
+  await clickTestId("save-lab");
+  await setInput("save-name", name);
+  await clickTestId("save-confirm");
+  await waitText("Saved locally");
+
+  await clickTestId("clear-lab");
+  await waitText("The bench is empty");
+
+  await clickTestId("open-lab");
+  await waitText(name);
+  await page.evaluate((n) => {
+    const el = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent.includes(n),
+    );
+    if (!el) throw new Error("saved entry not found");
+    el.click();
+  }, name);
+  await waitText("Beaker A");
+  await waitText("pH ="); // restored container re-analyzes
+});
+
+await step("08-periodic", async () => {
   await page.goto(`${BASE}/periodic-table`, { waitUntil: "networkidle0" });
   await waitText("118 elements");
   const cells = await page.evaluate(
@@ -160,50 +317,46 @@ await step("07-periodic", async () => {
   if (cells < 100) throw new Error(`only ${cells} element cells rendered`);
 });
 
-await step("08-calculators", async () => {
+await step("09-calculators", async () => {
   await page.goto(`${BASE}/calculators`, { waitUntil: "networkidle0" });
   await clickButton("Calculate");
   await waitText("18.015");
 });
 
-await step("09-save-and-my-experiments", async () => {
-  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
-  await page.evaluate(() => {
-    const sel = [...document.querySelectorAll("select")].find((s) =>
-      [...s.options].some((o) => o.value === "exp-agno3-nacl"),
-    );
-    sel.value = "exp-agno3-nacl";
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  await waitText("Run:");
-  await clickButton("Save session");
-  await waitText("Saved as");
-  await page.goto(`${BASE}/my-experiments`, { waitUntil: "networkidle0" });
-  await waitText("Open");
-  await page.evaluate(() => {
-    const el = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent.trim() === "Open",
-    );
-    if (!el) throw new Error("card Open button not found");
-    el.click();
-  });
-  await page.waitForFunction(() => location.pathname === "/lab", { timeout: 10000 });
-  await waitText("Opened saved session");
-});
-
-await step("10-mobile-lab", async () => {
+await step("10-mobile-workbench", async () => {
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
-  await page.evaluate(() => {
-    const sel = [...document.querySelectorAll("select")].find((s) =>
-      [...s.options].some((o) => o.value === "exp-hcl-naoh"),
-    );
-    sel.value = "exp-hcl-naoh";
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  await waitText("The bench is empty");
+  // Bottom sheets: equipment & chemicals → add a beaker.
+  await clickTestId("sheet-palette");
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-testid="palette-beaker"]');
+      return el && el.getBoundingClientRect().width > 0;
+    },
+    { timeout: 5000 },
+  );
+  await clickTestId("palette-beaker");
   await waitText("Beaker (250 mL)");
-  await clickButton("Run experiment");
-  await waitText("7.00");
+  // Properties sheet shows the selected container.
+  await clickTestId("sheet-properties");
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-testid="props-title"]');
+      return el && el.getBoundingClientRect().width > 0;
+    },
+    { timeout: 5000 },
+  );
+  // Add HCl from the properties sheet, then read analysis in its sheet.
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "25");
+  await clickTestId("add-substance");
+  await waitText("Added Hydrochloric acid");
+  await clickTestId("sheet-analysis");
+  await waitText("pH = 1.00"); // 0.0025 mol / 0.025 L = 0.1 M strong acid
+  await page.setViewport({ width: 1280, height: 900 });
 });
 
 await step("11-locale-persists", async () => {
@@ -223,9 +376,19 @@ await step("11-locale-persists", async () => {
   await page.waitForFunction(() => document.documentElement.lang === "bn", { timeout: 5000 });
   const home = await page.evaluate(() => document.body.innerText);
   if (!home.includes("হোম") && !home.includes("ল্যাব")) {
-    // fall back: lang attr alone proves prefs reloaded; text proves dictionary switch
     throw new Error("bn dictionary not applied after reload");
   }
+  // Bangla workbench: open /lab and confirm bilingual inline copy renders.
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await waitText("একটি উন্মুক্ত ওয়ার্কবেঞ্চ");
+  // back to English for later runs
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
+  await page.evaluate(() => {
+    const el = [...document.querySelectorAll("button, a")].find((b) =>
+      b.textContent.trim() === "English",
+    );
+    if (el) el.click();
+  });
 });
 
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));

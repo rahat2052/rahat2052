@@ -1,666 +1,427 @@
 "use client";
 
 /**
- * Virtual Lab workspace — three synchronized views (Laboratory /
- * Molecules / Analysis) driven by one versioned LabState + one
- * SimulationResult from the Chemistry Engine. No chemistry logic here.
+ * Universal Virtual Science Lab — ONE persistent open-ended 2D workbench.
+ *
+ * Place equipment, add chemicals with real quantities, transfer/combine,
+ * heat/cool; the centralized chemistry engine computes outcomes from the
+ * actual contents of each container (never from predefined scripts).
+ * Predefined experiments live in the Experiment Library as tutorials.
  */
 import { useCallback, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { useLabStore, type BenchEquipment } from "@/state/lab-store";
-import { EXPERIMENTS, EXPERIMENT_BY_ID } from "@/data/experiments";
-import { EQUIPMENT, EQUIPMENT_BY_ID } from "@/data/equipment";
-import { COMPOUNDS, COMPOUND_BY_ID } from "@/data/compounds";
-import { useI18n, type TranslationKey } from "@/i18n/I18nProvider";
+import type { CompoundRecord, EquipmentId, SimulationResult } from "@/domain/types";
+import { runSimulation } from "@/engines/chemistry/simulate";
+import { isContainer } from "@/data/equipment";
+import { COMPOUND_BY_ID } from "@/data/compounds";
+import { useI18n } from "@/i18n/I18nProvider";
+import { useWorkspace, buildWorkspaceInput, liquidVolumeMl } from "@/state/workspace-store";
 import {
-  LaboratoryScene,
-  type BenchVisualEquipment,
-  type BenchVisualSubstance,
-} from "@/components/laboratory/LaboratoryScene";
-import { AnalysisView } from "@/components/visualization/AnalysisView";
-import { MolecularView } from "@/components/visualization/MolecularView";
-import { createLabReport, createSavedExperiment } from "@/services/reports";
-import { saveExperiment } from "@/services/storage";
-import type { EquipmentId, SubstancePhase } from "@/domain/types";
+  listSavedExperiments,
+  saveExperiment,
+  newId,
+} from "@/services/storage";
+import { LabBench } from "@/components/lab/LabBench";
+import { PalettePanel } from "@/components/lab/PalettePanel";
+import { PropertiesPanel } from "@/components/lab/PropertiesPanel";
+import { AnalysisPanel } from "@/components/lab/AnalysisPanel";
+import type { AddSubstancePayload } from "@/state/workspace-store";
 
-type ViewMode = "laboratory" | "molecular" | "analysis";
+type Sheet = "palette" | "properties" | "analysis" | null;
 
-const PHASE_COLOR: Record<SubstancePhase, string> = {
-  solid: "#cbd5e1",
-  liquid: "#38bdf8",
-  aqueous: "#7dd3fc",
-  gas: "#a7f3d0",
+const PRECIPITATE_HEX: Record<string, string> = {
+  "precipitate-white": "#f2f2f2",
+  "precipitate-blue": "#4aa3c7",
 };
-
-/** Approximate display volume (mL) of a bench substance for the 2D scene. */
-function substanceVolumeMl(c: BenchEquipment["contents"][number]): number {
-  if (c.phase === "solid" || c.phase === "gas") return 0;
-  const { value, unit } = c.amount;
-  if (unit === "mL") return value;
-  if (unit === "L") return value * 1000;
-  if (unit === "mol" || unit === "mmol") {
-    const moles = unit === "mmol" ? value / 1000 : value;
-    const concM = c.concentration?.unit === "mM" ? c.concentration.value / 1000 : c.concentration?.value;
-    if (concM && concM > 0) return (moles / concM) * 1000;
-    return 0;
-  }
-  return 0;
-}
 
 export default function LabPage() {
   const { t, locale } = useI18n();
-  const router = useRouter();
+  const L = useCallback((en: string, bn: string) => (locale === "bn" ? bn : en), [locale]);
 
-  const templateId = useLabStore((s) => s.templateId);
-  const mode = useLabStore((s) => s.mode);
-  const view = useLabStore((s) => s.view);
-  const equipment = useLabStore((s) => s.equipment);
-  const selectedInstanceId = useLabStore((s) => s.selectedInstanceId);
-  const temperatureC = useLabStore((s) => s.temperatureC);
-  const totalVolumeMl = useLabStore((s) => s.totalVolumeMl);
-  const result = useLabStore((s) => s.result);
-  const log = useLabStore((s) => s.log);
-  const quizAnswers = useLabStore((s) => s.quizAnswers);
+  const items = useWorkspace((s) => s.items);
+  const selectedId = useWorkspace((s) => s.selectedId);
+  const canUndo = useWorkspace((s) => s.past.length > 0);
+  const canRedo = useWorkspace((s) => s.future.length > 0);
+  const addEquipment = useWorkspace((s) => s.addEquipment);
+  const select = useWorkspace((s) => s.select);
+  const moveItem = useWorkspace((s) => s.moveItem);
+  const addSubstanceStore = useWorkspace((s) => s.addSubstance);
+  const transfer = useWorkspace((s) => s.transfer);
+  const setTemperature = useWorkspace((s) => s.setTemperature);
+  const adjustTemperature = useWorkspace((s) => s.adjustTemperature);
+  const clearContents = useWorkspace((s) => s.clearContents);
+  const removeItem = useWorkspace((s) => s.removeItem);
+  const clearWorkspace = useWorkspace((s) => s.clearWorkspace);
+  const undo = useWorkspace((s) => s.undo);
+  const redo = useWorkspace((s) => s.redo);
+  const loadWorkspace = useWorkspace((s) => s.loadWorkspace);
+  const tutorialSeed = useWorkspace((s) => s.tutorialSeed);
+  const getSnapshot = useWorkspace((s) => s.getSnapshot);
 
-  const startFromTemplate = useLabStore((s) => s.startFromTemplate);
-  const resetSession = useLabStore((s) => s.resetSession);
-  const setMode = useLabStore((s) => s.setMode);
-  const setView = useLabStore((s) => s.setView);
-  const setTemperature = useLabStore((s) => s.setTemperature);
-  const setTotalVolume = useLabStore((s) => s.setTotalVolume);
-  const setSubstanceAmount = useLabStore((s) => s.setSubstanceAmount);
-  const addSubstance = useLabStore((s) => s.addSubstance);
-  const addEquipment = useLabStore((s) => s.addEquipment);
-  const removeEquipment = useLabStore((s) => s.removeEquipment);
-  const selectEquipment = useLabStore((s) => s.selectEquipment);
-  const clearContents = useLabStore((s) => s.clearContents);
-  const runExperiment = useLabStore((s) => s.runExperiment);
-  const answerQuiz = useLabStore((s) => s.answerQuiz);
+  const [pendingChemical, setPendingChemical] = useState<CompoundRecord | null>(null);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [openOpen, setOpenOpen] = useState(false);
+  const [saveName, setSaveName] = useState("");
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [savedList, setSavedList] = useState<Awaited<ReturnType<typeof listSavedExperiments>>>([]);
+  const [openMsg, setOpenMsg] = useState<string | null>(null);
 
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [savedId, setSavedId] = useState<string | null>(null);
-
-  const template = templateId ? EXPERIMENT_BY_ID[templateId] : undefined;
-
-  const handleTemplateChange = useCallback(
-    (id: string) => {
-      setError(null);
-      setSavedId(null);
-      if (id) startFromTemplate(id, mode);
-      else resetSession();
-    },
-    [startFromTemplate, resetSession, mode],
+  const selected = useMemo(
+    () => items.find((i) => i.instanceId === selectedId) ?? null,
+    [items, selectedId],
   );
 
-  const handleRun = useCallback(() => {
-    setError(null);
-    setSavedId(null);
-    try {
-      runExperiment();
-      setView("analysis");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+  /** Engine analysis for every container (deterministic, from contents). */
+  const analyses = useMemo(() => {
+    const out: Record<string, SimulationResult> = {};
+    for (const item of items) {
+      if (!isContainer(item.equipmentId)) continue;
+      if (item.contents.length === 0) continue;
+      const input = buildWorkspaceInput(item);
+      if (input.substances.length === 0) continue;
+      out[item.instanceId] = runSimulation(input);
     }
-  }, [runExperiment, setView]);
+    return out;
+  }, [items]);
 
-  const handleSave = useCallback(async () => {
-    if (!result) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const saved = createSavedExperiment({
-        result,
-        templateId: templateId ?? undefined,
-        templateTitle: template?.title ?? result.balancedEquation ?? "Free experiment",
-        locale,
-        notes: log.slice(-10).map((l) => l.message),
-      });
-      await saveExperiment(saved);
-      setSavedId(saved.id);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
+  const selectedAnalysis = selected ? analyses[selected.instanceId] ?? null : null;
+
+  /** Visuals per bench item derived from contents + engine results. */
+  const visuals = useMemo(() => {
+    const out: Record<
+      string,
+      { volumeMl: number; color: string; solidG: number; bubbling: boolean; precipitateColor: string | null }
+    > = {};
+    for (const item of items) {
+      const res = analyses[item.instanceId];
+      const liquid = item.contents.filter((c) => c.phase !== "solid");
+      const tinted = liquid
+        .map((c) => COMPOUND_BY_ID[c.compoundId]?.colorHex)
+        .find((h) => !!h);
+      const color = res?.solutionColor?.hex ?? tinted ?? "rgba(148, 197, 233, 0.45)";
+      const precipKey = res?.observations.find((o) => PRECIPITATE_HEX[o.key])?.key;
+      out[item.instanceId] = {
+        volumeMl: liquidVolumeMl(item),
+        color,
+        solidG: item.contents
+          .filter((c) => c.phase === "solid")
+          .reduce((a, c) => {
+            const rec = COMPOUND_BY_ID[c.compoundId];
+            const mol = c.amount.unit === "mol" ? c.amount.value : c.amount.value / (rec?.molarMassGmol || 1);
+            return a + mol * (rec?.molarMassGmol || 0);
+          }, 0),
+        bubbling: !!res?.observations.some((o) => o.key === "gas-evolved"),
+        precipitateColor: precipKey ? PRECIPITATE_HEX[precipKey] : null,
+      };
     }
-  }, [result, templateId, template, locale, log]);
+    return out;
+  }, [items, analyses]);
 
-  const handleReport = useCallback(async () => {
-    if (!result) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const saved = createSavedExperiment({
-        result,
-        templateId: templateId ?? undefined,
-        templateTitle: template?.title ?? result.balancedEquation ?? "Free experiment",
-        locale,
-        notes: log.slice(-10).map((l) => l.message),
-      });
-      await saveExperiment(saved);
-      // Report page reads the saved record and builds the printable report.
-      createLabReport(saved, locale);
-      router.push(`/report/${saved.id}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
-  }, [result, templateId, template, locale, log, router]);
+  const otherContainers = useMemo(
+    () => items.filter((i) => i.instanceId !== selectedId && isContainer(i.equipmentId)),
+    [items, selectedId],
+  );
 
-  /* Visual equipment derived from state + result (engine facts only). */
-  const visualEquipment: BenchVisualEquipment[] = useMemo(() => {
-    const bubbling = result?.observations.some((o) => o.key === "gas-evolved") ?? false;
-    const precipitate = result?.observations.some((o) => o.key === "precipitate-white") ?? false;
-    return equipment.map((inst) => {
-      const eq = EQUIPMENT_BY_ID[inst.equipmentId];
-      const contents: BenchVisualSubstance[] = inst.contents.map((c) => {
-        const record = COMPOUND_BY_ID[c.compoundId];
+  const containerSelected = !!selected && isContainer(selected.equipmentId);
+
+  /* ---------------- save / open ---------------- */
+  const doSave = useCallback(async () => {
+    const name = saveName.trim() || L("Workbench session", "ওয়ার্কবেঞ্চ সেশন");
+    const now = new Date().toISOString();
+    const input = selected
+      ? buildWorkspaceInput(selected)
+      : { substances: [], temperatureC: 25, totalVolumeMl: 0, modelVersion: "chem-sim/1.0.0" };
+    await saveExperiment({
+      id: newId("ws"),
+      name,
+      createdAt: now,
+      updatedAt: now,
+      input,
+      workspace: getSnapshot(),
+      notes: [],
+    });
+    setSaveMsg(L("Saved locally.", "স্থানীয়ভাবে সংরক্ষিত হয়েছে।"));
+    setSaveName("");
+  }, [saveName, selected, getSnapshot, L]);
+
+  const refreshSaved = useCallback(async () => {
+    const list = await listSavedExperiments();
+    setSavedList(list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+  }, []);
+
+  const doOpen = useCallback(
+    async (id: string) => {
+      const exp = savedList.find((s) => s.id === id);
+      if (!exp) return;
+      if (exp.workspace && exp.workspace.items) {
+        loadWorkspace(exp.workspace);
+        setOpenMsg(null);
+        setOpenOpen(false);
+        return;
+      }
+      // Legacy template save: rebuild a single beaker from its input.
+      const contents = exp.input.substances.map((s) => {
+        const conc = s.concentration?.unit === "M" ? s.concentration.value : undefined;
+        const moles = s.amount.unit === "mol" ? s.amount.value : undefined;
         return {
-          compoundId: c.compoundId,
-          formula: record?.formula ?? c.compoundId,
-          color: PHASE_COLOR[c.phase],
-          phase: c.phase,
-          volumeMl: substanceVolumeMl(c),
-          solidMassG: c.phase === "solid" && c.amount.unit === "g" ? c.amount.value : undefined,
+          compoundId: s.compoundId,
+          amount: s.amount,
+          concentration: s.concentration,
+          phase: s.phase,
+          volumeMl: conc && moles ? (moles / conc) * 1000 : s.phase !== "solid" ? (exp.input.totalVolumeMl ?? 0) / Math.max(1, exp.input.substances.length) : 0,
         };
       });
-      const selected = inst.instanceId === selectedInstanceId;
-      return {
-        instanceId: inst.instanceId,
-        equipmentId: inst.equipmentId,
-        label: eq?.name ?? inst.equipmentId,
-        capacityMl: eq?.capacityMl ?? null,
-        contents,
-        selected,
-        temperatureC,
-        bubbling: bubbling && selected,
-        precipitate: precipitate && selected,
-      };
-    });
-  }, [equipment, selectedInstanceId, result, temperatureC]);
-
-  const tabs: Array<{ id: ViewMode; key: TranslationKey }> = [
-    { id: "laboratory", key: "lab.viewLaboratory" },
-    { id: "molecular", key: "lab.viewMolecular" },
-    { id: "analysis", key: "lab.viewAnalysis" },
-  ];
-
-  const selectedVessel = equipment.find((e) => e.instanceId === selectedInstanceId);
-
-  return (
-    <div className="space-y-4 pb-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black">{t("lab.title")}</h1>
-          <p className="text-sm text-text-muted mt-1">{t("lab.synchronizedViews")}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={handleRun} className="btn btn-primary">
-            {t("lab.run")}
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!result || saving}
-            className="btn btn-secondary"
-          >
-            {saving ? t("common.saving") : t("lab.save")}
-          </button>
-          <button
-            type="button"
-            onClick={handleReport}
-            disabled={!result || saving}
-            className="btn btn-secondary"
-          >
-            {t("common.generateReport")}
-          </button>
-          <button type="button" onClick={resetSession} className="btn btn-ghost">
-            {t("lab.reset")}
-          </button>
-        </div>
-      </div>
-
-      {savedId && (
-        <p className="text-sm text-success panel p-3" role="status">
-          {t("lab.savedAs")} <span className="font-mono">{savedId}</span>{" "}
-          <button
-            type="button"
-            className="underline ml-2"
-            onClick={() => router.push("/my-experiments")}
-          >
-            {t("nav.myExperiments")} →
-          </button>
-        </p>
-      )}
-      {error && (
-        <p className="text-sm text-danger panel p-3" role="alert">
-          {error}
-        </p>
-      )}
-
-      {/* Controls */}
-      <div className="panel p-4 flex flex-wrap gap-4 items-end">
-        <label className="flex flex-col gap-1 text-sm min-w-[240px] flex-1">
-          <span className="label !mb-0">{t("lab.chooseExperiment")}</span>
-          <select
-            className="input"
-            value={templateId ?? ""}
-            onChange={(e) => handleTemplateChange(e.target.value)}
-          >
-            <option value="">{t("lab.pleaseChoose")}</option>
-            {EXPERIMENTS.map((e) => (
-              <option key={e.id} value={e.id}>
-                {locale === "bn" && e.titleBn ? e.titleBn : e.title}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="flex gap-2" role="group" aria-label={t("lab.mode")}>
-          {(
-            [
-              ["guided", "lab.modeGuided"],
-              ["free", "lab.modeFree"],
-              ["challenge", "lab.modeChallenge"],
-            ] as const
-          ).map(([m, key]) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setMode(m)}
-              aria-pressed={mode === m}
-              className={mode === m ? "btn btn-primary !min-h-9" : "btn btn-ghost !min-h-9"}
-            >
-              {t(key)}
-            </button>
-          ))}
-        </div>
-
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="label !mb-0">{t("lab.temperature")} (°C)</span>
-          <input
-            type="number"
-            className="input w-28"
-            min={0}
-            max={100}
-            value={temperatureC}
-            onChange={(e) => setTemperature(Number(e.target.value))}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="label !mb-0">{t("lab.totalVolume")} (mL)</span>
-          <input
-            type="number"
-            className="input w-28"
-            min={0}
-            value={totalVolumeMl}
-            onChange={(e) => setTotalVolume(Number(e.target.value))}
-          />
-        </label>
-
-        {template && (
-          <p className="text-xs text-text-muted max-w-sm">
-            <span className="badge badge-accent mr-1">{t("lab.template")}</span>
-            {template.difficulty}
-          </p>
-        )}
-      </div>
-
-      {/* View tabs */}
-      <div role="tablist" aria-label={t("lab.results")} className="flex gap-1 border-b border-border">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            role="tab"
-            type="button"
-            aria-selected={view === tab.id}
-            onClick={() => setView(tab.id)}
-            className={`px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors ${
-              view === tab.id
-                ? "border-accent text-accent"
-                : "border-transparent text-text-muted hover:text-text"
-            }`}
-          >
-            {t(tab.key)}
-          </button>
-        ))}
-      </div>
-
-      {/* Workspace grid */}
-      <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-        {/* Left: inventory + equipment */}
-        <aside className="space-y-4" aria-label={t("lab.inventory")}>
-          {/* Bench contents / add substance */}
-          <div className="panel p-4">
-            <h2 className="label">{t("lab.inventory")}</h2>
-
-            {selectedVessel ? (
-              <div className="mt-2 space-y-3">
-                <p className="text-xs text-text-muted">
-                  {t("lab.selected")}:{" "}
-                  <span className="font-semibold">
-                    {EQUIPMENT_BY_ID[selectedVessel.equipmentId]?.name}
-                  </span>
-                </p>
-
-                {selectedVessel.contents.length > 0 && (
-                  <ul className="space-y-2">
-                    {selectedVessel.contents.map((c) => {
-                      const record = COMPOUND_BY_ID[c.compoundId];
-                      return (
-                        <li
-                          key={c.compoundId}
-                          className="rounded-md bg-bg-input border border-border p-2.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-sm font-semibold">
-                              {record?.formula ?? c.compoundId}
-                            </span>
-                            <span className={`badge ${c.phase === "solid" ? "badge-muted" : "badge-accent"}`}>
-                              {c.phase}
-                            </span>
-                          </div>
-                          <label className="mt-2 flex items-center gap-2 text-xs">
-                            <span className="text-text-muted">{t("lab.amount")}:</span>
-                            <input
-                              type="number"
-                              className="input !min-h-8 !py-1 w-24 text-xs"
-                              min={0}
-                              step={c.amount.unit === "mol" ? 0.001 : 0.1}
-                              value={c.amount.value}
-                              onChange={(e) =>
-                                setSubstanceAmount(
-                                  selectedVessel.instanceId,
-                                  c.compoundId,
-                                  Number(e.target.value),
-                                )
-                              }
-                            />
-                            <span className="text-text-faint">{c.amount.unit}</span>
-                          </label>
-                          {c.concentration && (
-                            <p className="mt-1 text-[11px] text-text-faint">
-                              {t("lab.concentration")}: {c.concentration.value}{" "}
-                              {c.concentration.unit}
-                            </p>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-
-                {selectedVessel.contents.length === 0 && (
-                  <p className="text-sm text-text-faint">{t("lab.emptyHint")}</p>
-                )}
-
-                <AddSubstanceForm
-                  onAdd={(substance) =>
-                    addSubstance(selectedVessel.instanceId, substance)
-                  }
-                />
-
-                {selectedVessel.contents.length > 0 && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost w-full !min-h-9"
-                    onClick={() => clearContents(selectedVessel.instanceId)}
-                  >
-                    {t("lab.remove")} contents
-                  </button>
-                )}
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-text-faint">{t("lab.noSelection")}</p>
-            )}
-          </div>
-
-          {/* Equipment */}
-          <div className="panel p-4">
-            <h2 className="label">{t("lab.equipment")}</h2>
-            <ul className="mt-2 space-y-1.5">
-              {equipment.map((inst) => {
-                const eq = EQUIPMENT_BY_ID[inst.equipmentId];
-                const isSel = inst.instanceId === selectedInstanceId;
-                return (
-                  <li
-                    key={inst.instanceId}
-                    className={`flex items-center gap-2 rounded-md border p-2 text-sm ${
-                      isSel ? "border-accent bg-accent/10" : "border-border bg-bg-input"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => selectEquipment(inst.instanceId)}
-                      className="flex-1 text-left font-medium hover:text-accent"
-                      aria-pressed={isSel}
-                    >
-                      {eq?.name ?? inst.equipmentId}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeEquipment(inst.instanceId)}
-                      className="text-text-faint hover:text-danger text-xs"
-                      aria-label={`Remove ${eq?.name ?? inst.equipmentId}`}
-                    >
-                      ✕
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="mt-3 flex gap-2">
-              <select
-                className="input flex-1"
-                value=""
-                onChange={(e) => {
-                  if (e.target.value) addEquipment(e.target.value as EquipmentId);
-                }}
-              >
-                <option value="">{t("lab.place")}</option>
-                {EQUIPMENT.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </aside>
-
-        {/* Center: active view */}
-        <section aria-live="polite" className="min-w-0">
-          <div className="panel p-4 min-h-[420px]">
-            {view === "laboratory" && (
-              <LaboratoryScene equipment={visualEquipment} onSelect={selectEquipment} text={t} />
-            )}
-            {view === "molecular" && <MolecularView result={result} />}
-            {view === "analysis" && <AnalysisView result={result} />}
-          </div>
-
-          {/* Guided steps */}
-          {mode !== "free" && template && (
-            <div className="panel p-4 mt-4">
-              <h2 className="label">{t("lab.guide")}</h2>
-              <ol className="mt-2 space-y-2 text-sm text-text-muted list-decimal pl-5">
-                {template.steps.map((s, i) => (
-                  <li key={i}>
-                    {(locale === "bn" && s.instructionBn) || s.instruction}
-                    {s.expected && (
-                      <span className="block text-xs text-text-faint mt-0.5">
-                        → {s.expected}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-
-          {/* Challenge quiz */}
-          {mode === "challenge" && template && (
-            <div className="panel p-4 mt-4">
-              <h2 className="label">{t("lab.quiz")}</h2>
-              <ul className="mt-3 space-y-5">
-                {template.quiz.map((q, qi) => {
-                  const chosen = quizAnswers[String(qi)];
-                  const answered = chosen !== undefined;
-                  return (
-                    <li key={qi}>
-                      <p className="text-sm font-medium">
-                        {qi + 1}. {(locale === "bn" && q.questionBn) || q.question}
-                      </p>
-                      <div className="mt-2 grid gap-1.5">
-                        {q.options.map((opt, oi) => {
-                          const isChosen = chosen === oi;
-                          const isCorrect = oi === q.answerIndex;
-                          let cls = "border-border bg-bg-input";
-                          if (answered && isCorrect) cls = "border-success bg-success/10";
-                          else if (answered && isChosen && !isCorrect)
-                            cls = "border-danger bg-danger/10";
-                          else if (isChosen) cls = "border-accent bg-accent/10";
-                          return (
-                            <button
-                              key={oi}
-                              type="button"
-                              onClick={() => answerQuiz(qi, oi)}
-                              className={`rounded-md border px-3 py-2 text-left text-sm transition-colors ${cls}`}
-                            >
-                              {(locale === "bn" && q.optionsBn?.[oi]) || opt}
-                              {answered && isCorrect && " ✓"}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {answered && (
-                        <p className="mt-1.5 text-xs text-text-muted">
-                          {chosen === q.answerIndex ? "✓ " : "✗ "}
-                          {(locale === "bn" && q.explanationBn) || q.explanation}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          {/* Log */}
-          <div className="panel p-4 mt-4" aria-label={t("lab.log")}>
-            <h2 className="label mb-2">{t("lab.log")}</h2>
-            {log.length === 0 ? (
-              <p className="text-sm text-text-faint">{t("lab.empty")}</p>
-            ) : (
-              <ul className="space-y-1 text-xs font-mono max-h-48 overflow-y-auto">
-                {log.map((entry, i) => (
-                  <li key={i} className="text-text-muted">
-                    [{entry.at.slice(11, 19)}] {entry.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-      </div>
-
-      <p className="text-xs text-text-faint border-l-2 border-border pl-3">
-        {t("app.virtualBanner")}
-      </p>
-    </div>
+      loadWorkspace({
+        version: 1,
+        items: [
+          {
+            instanceId: newId("item"),
+            equipmentId: "beaker",
+            x: 40,
+            y: 45,
+            contents,
+            temperatureC: exp.input.temperatureC,
+            label: exp.name,
+          },
+        ],
+      });
+      setOpenOpen(false);
+    },
+    [savedList, loadWorkspace],
   );
-}
 
-/* ---------------- add-substance form (free / guided tweaks) ---------------- */
-
-function AddSubstanceForm({
-  onAdd,
-}: {
-  onAdd: (s: {
-    compoundId: string;
-    amount: { value: number; unit: "mol" | "g" | "mL" };
-    concentration?: { value: number; unit: "M" | "mM" };
-    phase: SubstancePhase;
-  }) => boolean;
-}) {
-  const { t } = useI18n();
-  const [compoundId, setCompoundId] = useState("");
-  const [value, setValue] = useState(0.01);
-  const [unit, setUnit] = useState<"mol" | "g" | "mL">("mol");
-  const [conc, setConc] = useState<number>(0.1);
-  const [msg, setMsg] = useState<string | null>(null);
-
-  const record = compoundId ? COMPOUND_BY_ID[compoundId] : undefined;
-  const phase: SubstancePhase =
-    unit === "g" ? "solid" : record?.phase === "gas" ? "gas" : "aqueous";
+  /* ---------------- panel wrappers (mobile sheets) ---------------- */
+  const sheetClasses = (which: Sheet) =>
+    sheet === which
+      ? "fixed inset-x-0 bottom-0 z-40 max-h-[72vh] overflow-hidden p-2 pb-16 animate-[slideUp_.2s_ease-out]"
+      : "hidden lg:flex lg:flex-col lg:min-h-0";
 
   return (
-    <div className="rounded-lg border border-dashed border-border p-3 space-y-2">
-      <p className="label !mb-1">{t("lab.addSubstance")}</p>
-      <select className="input" value={compoundId} onChange={(e) => setCompoundId(e.target.value)}>
-        <option value="">{t("lab.pleaseChoose")}</option>
-        {COMPOUNDS.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.formula} — {c.name}
-          </option>
+    <div className="mx-auto max-w-[1500px] px-3 sm:px-4 py-4 flex flex-col gap-3 min-h-[calc(100vh-8rem)]">
+      {/* toolbar */}
+      <header className="flex flex-wrap items-center gap-2">
+        <div className="mr-auto">
+          <h1 className="text-lg font-semibold text-text">{t("lab.title")}</h1>
+          <p className="text-xs text-text-faint">
+            {L(
+              "One open-ended bench — outcomes are computed from actual container contents.",
+              "একটি উন্মুক্ত ওয়ার্কবেঞ্চ — ফলাফল পাত্রের প্রকৃত উপাদান থেকে গণনা করা হয়।",
+            )}
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            onClick={undo}
+            disabled={!canUndo}
+            className="btn px-2.5"
+            aria-label={L("Undo", "পূর্বাবস্থা")}
+            title={L("Undo", "পূর্বাবস্থা")}
+            data-testid="undo-btn"
+          >
+            ↶
+          </button>
+          <button
+            onClick={redo}
+            disabled={!canRedo}
+            className="btn px-2.5"
+            aria-label={L("Redo", "পুনরাবৃত্তি")}
+            title={L("Redo", "পুনরাবৃত্তি")}
+            data-testid="redo-btn"
+          >
+            ↷
+          </button>
+          <button
+            onClick={() => {
+              if (items.length === 0) tutorialSeed();
+              else clearWorkspace();
+            }}
+            className="btn"
+            data-testid="clear-lab"
+          >
+            {items.length === 0
+              ? L("Quick start", "দ্রুত শুরু")
+              : L("Clear bench", "বেঞ্চ পরিষ্কার")}
+          </button>
+          <button onClick={() => { setSaveMsg(null); setSaveOpen(true); }} className="btn btn-primary" data-testid="save-lab">
+            {t("common.save")}
+          </button>
+          <button
+            onClick={() => {
+              setOpenMsg(null);
+              setOpenOpen(true);
+              void refreshSaved();
+            }}
+            className="btn"
+            data-testid="open-lab"
+          >
+            {t("common.open")}
+          </button>
+        </div>
+      </header>
+
+      {/* mobile sheet switcher */}
+      <div className="flex gap-2 lg:hidden" role="group" aria-label="Panels">
+        {(
+          [
+            ["palette", L("Equipment & chemicals", "সরঞ্জাজাদি ও রসায়ন")],
+            ["properties", L("Properties", "বৈশিষ্ট্য")],
+            ["analysis", L("Analysis", "বিশ্লেষণ")],
+          ] as Array<[Sheet, string]>
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setSheet(sheet === key ? null : key)}
+            className={`btn flex-1 ${sheet === key ? "btn-primary" : ""}`}
+            data-testid={`sheet-${key}`}
+          >
+            {label}
+          </button>
         ))}
-      </select>
-      <div className="flex gap-2">
-        <input
-          type="number"
-          className="input flex-1"
-          min={0}
-          step="any"
-          value={value}
-          onChange={(e) => setValue(Number(e.target.value))}
-          aria-label={t("lab.amount")}
-        />
-        <select
-          className="input w-24"
-          value={unit}
-          onChange={(e) => setUnit(e.target.value as "mol" | "g" | "mL")}
-          aria-label="unit"
-        >
-          <option value="mol">mol</option>
-          <option value="g">g</option>
-          <option value="mL">mL</option>
-        </select>
       </div>
-      {unit !== "g" && (
-        <div className="flex gap-2 items-center">
-          <span className="text-xs text-text-muted shrink-0">
-            {t("lab.concentration")} (M)
-          </span>
-          <input
-            type="number"
-            className="input flex-1"
-            min={0}
-            step="any"
-            value={conc}
-            onChange={(e) => setConc(Number(e.target.value))}
+
+      {/* main grid */}
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)_320px] gap-3 min-h-0">
+        {/* left palette */}
+        <div className={sheetClasses("palette")}>
+          <PalettePanel
+            onAddEquipment={(id: EquipmentId) => addEquipment(id)}
+            onPickChemical={(rec) => {
+              setPendingChemical(rec);
+              if (!containerSelected) {
+                // Auto-select first container for smoother flow.
+                const first = items.find((i) => isContainer(i.equipmentId));
+                if (first) select(first.instanceId);
+              }
+              setSheet("properties");
+            }}
+            containerSelected={containerSelected}
           />
         </div>
+
+        {/* bench */}
+        <div className="flex flex-col gap-3 min-h-0">
+          <div className="relative flex-1 min-h-[420px] lg:min-h-[520px]">
+            <LabBench
+              items={items}
+              selectedId={selectedId}
+              visuals={visuals}
+              pourSourceId={null}
+              onSelect={select}
+              onMove={moveItem}
+              onPourTarget={() => undefined}
+            />
+          </div>
+
+          {/* analysis — bottom panel (desktop) / sheet (mobile) */}
+          <div
+            className={
+              sheet === "analysis"
+                ? "fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto bg-surface border-t border-border p-3 pb-16"
+                : "hidden lg:block"
+            }
+            data-testid="analysis-wrap"
+          >
+            <AnalysisPanel item={selected} analysis={selectedAnalysis} />
+          </div>
+        </div>
+
+        {/* right properties */}
+        <div className={sheetClasses("properties")}>
+          <PropertiesPanel
+            item={selected}
+            analysis={selectedAnalysis}
+            otherContainers={otherContainers}
+            pendingChemical={pendingChemical}
+            onAddSubstance={(payload: AddSubstancePayload) => {
+              if (!selected) return { ok: false, error: "Select a container first." };
+              return addSubstanceStore(selected.instanceId, payload);
+            }}
+            onTransfer={(toId) => {
+              if (!selected) return { ok: false, error: "Nothing selected." };
+              return transfer(selected.instanceId, toId);
+            }}
+            onSetTemperature={(c) => selected && setTemperature(selected.instanceId, c)}
+            onAdjustTemperature={(d) => selected && adjustTemperature(selected.instanceId, d)}
+            onClearContents={() => selected && clearContents(selected.instanceId)}
+            onRemove={() => selected && removeItem(selected.instanceId)}
+          />
+        </div>
+      </div>
+
+      {/* sheet close bar */}
+      {sheet && (
+        <button
+          onClick={() => setSheet(null)}
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          aria-label={L("Close panel", "প্যানেল বন্ধ")}
+        />
       )}
-      <button
-        type="button"
-        className="btn btn-secondary w-full !min-h-9"
-        disabled={!compoundId}
-        onClick={() => {
-          if (!compoundId) return;
-          const ok = onAdd({
-            compoundId,
-            amount: { value, unit },
-            concentration: unit !== "g" && conc > 0 ? { value: conc, unit: "M" } : undefined,
-            phase,
-          });
-          setMsg(ok ? null : t("lab.capacityFull"));
-        }}
-      >
-        + {t("lab.add")}
-      </button>
-      {msg && <p className="text-xs text-caution">{msg}</p>}
-      <p className="text-[11px] text-text-faint">{t("lab.freeHint")}</p>
+
+      {/* save dialog */}
+      {saveOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={L("Save session", "সেশন সংরক্ষণ")}>
+          <div className="panel p-5 w-full max-w-sm flex flex-col gap-3">
+            <h2 className="font-semibold text-text">{t("common.save")}</h2>
+            <label className="label" htmlFor="save-name">
+              {L("Session name", "সেশনের নাম")}
+            </label>
+            <input
+              id="save-name"
+              className="input"
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+              placeholder={L("My workbench", "আমার ওয়ার্কবেঞ্চ")}
+              data-testid="save-name"
+            />
+            {saveMsg && <p className="text-xs text-emerald-300" role="status">{saveMsg}</p>}
+            <div className="flex gap-2 justify-end">
+              <button className="btn" onClick={() => setSaveOpen(false)}>
+                {t("common.cancel")}
+              </button>
+              <button className="btn btn-primary" onClick={() => void doSave()} data-testid="save-confirm">
+                {t("common.save")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* open dialog */}
+      {openOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={L("Open session", "সেশন খোলা")}>
+          <div className="panel p-5 w-full max-w-md flex flex-col gap-3 max-h-[80vh] overflow-y-auto">
+            <h2 className="font-semibold text-text">{t("common.open")}</h2>
+            {openMsg && <p className="text-xs text-rose-300" role="alert">{openMsg}</p>}
+            {savedList.length === 0 && (
+              <p className="text-sm text-text-faint">{L("No saved sessions yet.", "কোনো সংরক্ষিত সেশন নেই।")}</p>
+            )}
+            <ul className="flex flex-col gap-2">
+              {savedList.map((s) => (
+                <li key={s.id}>
+                  <button
+                    className="w-full rounded-lg border border-border bg-bg/60 px-3 py-2 text-left hover:border-accent/60"
+                    onClick={() => void doOpen(s.id)}
+                    data-testid={`saved-${s.id}`}
+                  >
+                    <span className="block text-sm text-text">{s.name}</span>
+                    <span className="block text-[11px] text-text-faint">
+                      {new Date(s.updatedAt).toLocaleString()} ·{" "}
+                      {s.workspace
+                        ? L(`${s.workspace.items.length} items`, `${s.workspace.items.length} টি আইটেম`)
+                        : L("template input", "টেমপ্লেট ইনপুট")}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex justify-end">
+              <button className="btn" onClick={() => setOpenOpen(false)}>
+                {t("common.cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
