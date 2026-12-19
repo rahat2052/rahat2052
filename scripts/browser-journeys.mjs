@@ -381,14 +381,136 @@ await step("11-locale-persists", async () => {
   // Bangla workbench: open /lab and confirm bilingual inline copy renders.
   await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
   await waitText("একটি উন্মুক্ত ওয়ার্কবেঞ্চ");
-  // back to English for later runs
+  // Panels (palette, properties, analysis) all render Bangla copy.
+  await waitText("যন্ত্রপাতি"); // equipment tab
+  await clickTestId("palette-beaker"); // places + auto-selects (bn name via nameBn)
+  await waitText("বিকার (২৫০ মিলি)"); // equipment nameBn in the palette card
+  await waitText("বৈশিষ্ট্য"); // properties heading
+  await waitText("ফলাফলের জন্য পরীক্ষণ চালান।"); // analysis empty state (lab.noResult)
+  // back to English for later runs (header toggle shows "EN" / "বাংলা")
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   await page.evaluate(() => {
-    const el = [...document.querySelectorAll("button, a")].find((b) =>
-      b.textContent.trim() === "English",
+    const el = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent.trim() === "EN",
     );
-    if (el) el.click();
+    if (!el) throw new Error("EN language toggle not found");
+    el.click();
   });
+  await page.waitForFunction(() => document.documentElement.lang === "en", { timeout: 5000 });
+});
+
+await step("12-tools-measure-heat", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await waitText("The bench is empty");
+  // Beaker with 25 mL water.
+  await clickTestId("palette-beaker");
+  await waitText("Beaker (250 mL)");
+  await page.evaluate(() => {
+    document
+      .querySelector('[data-testid="bench-item-beaker"] svg')
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await selectOption("add-chem-select", "Water");
+  await selectOption("add-mode", "liquid");
+  await setInput("volume-value", "25");
+  await clickTestId("add-substance");
+  await waitText("Added Water");
+
+  // Thermometer → live reading of the beaker (25 °C).
+  await clickTestId("palette-thermometer");
+  await page.waitForFunction(
+    () => !!document.querySelector('[data-testid="bench-item-thermometer"] svg'),
+    { timeout: 5000 },
+  );
+  await page.evaluate(() => {
+    document
+      .querySelector('[data-testid="bench-item-thermometer"] svg')
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await selectOption("tool-target", "Beaker (250 mL)");
+  const thermo1 = await page.evaluate(
+    () => document.querySelector('[data-testid="thermo-reading"]')?.innerText ?? "",
+  );
+  if (!thermo1.includes("25 °C")) throw new Error(`thermometer reading wrong: "${thermo1}"`);
+
+  // Balance → weighs the beaker contents (25 mL ≈ 25 g, vessel tared).
+  await clickTestId("palette-balance");
+  await page.waitForFunction(
+    () => !!document.querySelector('[data-testid="bench-item-balance"] svg'),
+    { timeout: 5000 },
+  );
+  await page.evaluate(() => {
+    document
+      .querySelector('[data-testid="bench-item-balance"] svg')
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await selectOption("tool-target", "Beaker (250 mL)");
+  const weigh = await page.evaluate(
+    () => document.querySelector('[data-testid="balance-reading"]')?.innerText ?? "",
+  );
+  if (!weigh.includes("25 g")) throw new Error(`balance reading wrong: "${weigh}"`);
+
+  // Burner → heats the target; thermometer shows the new temperature.
+  await clickTestId("palette-burner");
+  await page.waitForFunction(
+    () => !!document.querySelector('[data-testid="bench-item-burner"] svg'),
+    { timeout: 5000 },
+  );
+  await page.evaluate(() => {
+    document
+      .querySelector('[data-testid="bench-item-burner"] svg')
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await selectOption("tool-target", "Beaker (250 mL)");
+  await clickTestId("heat-target-btn");
+  await page.evaluate(() => {
+    document
+      .querySelector('[data-testid="bench-item-thermometer"] svg')
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  const thermo2 = await page.evaluate(
+    () => document.querySelector('[data-testid="thermo-reading"]')?.innerText ?? "",
+  );
+  if (!thermo2.includes("35 °C")) throw new Error(`post-heat reading wrong: "${thermo2}"`);
+});
+
+await step("13-tablet-workbench", async () => {
+  await page.setViewport({ width: 768, height: 1024, isMobile: true, hasTouch: true });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await waitText("The bench is empty");
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  if (overflow > 1) throw new Error(`horizontal overflow: ${overflow}px`);
+  // Sheets work at tablet width: place a beaker, add HCl, read pH.
+  await clickTestId("sheet-palette");
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-testid="palette-beaker"]');
+      return el && el.getBoundingClientRect().width > 0;
+    },
+    { timeout: 5000 },
+  );
+  await clickTestId("palette-beaker");
+  await waitText("Beaker (250 mL)");
+  await clickTestId("sheet-properties");
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-testid="props-title"]');
+      return el && el.getBoundingClientRect().width > 0;
+    },
+    { timeout: 5000 },
+  );
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "25");
+  await clickTestId("add-substance");
+  await waitText("Added Hydrochloric acid");
+  await clickTestId("sheet-analysis");
+  await waitText("pH = 1.00"); // 0.0025 mol / 0.025 L = 0.1 M
+  await page.setViewport({ width: 1280, height: 900 });
 });
 
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));

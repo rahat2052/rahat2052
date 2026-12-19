@@ -21,9 +21,19 @@ Format loosely follows Keep a Changelog.
   warning when multiple reactions apply.
 
 ### Added
+- **Functional bench tools**: thermometer (live reading of a target
+  container), balance (weighs contents, vessel tared), Bunsen burner
+  (heats a target — engine recomputes at the new temperature), stirrer /
+  stirring rod (mix action with honest model note), funnel (pour guidance).
+- **Full Bangla for workbench panels**: palette, properties, analysis and
+  observation copy render in Bangla (`useL()` inline bilingual helper),
+  equipment/chemical names use their `nameBn`, plus `EQUIPMENT_BN`
+  descriptions & instructions; journey 11 now proves the bn panels.
 - `src/state/workspace-store.ts` — centralized workbench state: per-container
   contents (ID, quantities, concentrations, temperature, volume), transfer
   math, undo/redo history, snapshots for save/load, tutorial seeding.
+- Browser journeys 12 (tools measure/weigh/heat) and 13 (tablet 768×1024:
+  no horizontal overflow, sheets, pH 1.00).
 - Workbench UI modules: `LabBench` (pointer-drag), `VesselGlyph` (all 15
   equipment SVGs with fill/precipitate/bubbles/temperature),
   `PalettePanel` (equipment + searchable chemical inventory with categories),

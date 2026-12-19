@@ -7,7 +7,8 @@
  */
 import { useState } from "react";
 import type { CompoundRecord, LabItem, SimulationResult } from "@/domain/types";
-import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
+import { useI18n, useL } from "@/i18n/I18nProvider";
+import { EQUIPMENT_BY_ID, EQUIPMENT_BN, isContainer } from "@/data/equipment";
 import { COMPOUNDS, COMPOUND_BY_ID } from "@/data/compounds";
 import { capacityOf, liquidVolumeMl, massG } from "@/state/workspace-store";
 
@@ -31,6 +32,8 @@ export interface PropertiesPanelProps {
   onTransfer: (toId: string) => { ok: boolean; error?: string; movedMl?: number };
   onSetTemperature: (c: number) => void;
   onAdjustTemperature: (d: number) => void;
+  /** Bench-tool action: heat a specific container (burner → target). */
+  onAdjustTemperatureFor: (instanceId: string, deltaC: number) => void;
   onClearContents: () => void;
   onRemove: () => void;
 }
@@ -46,9 +49,12 @@ export function PropertiesPanel({
   onTransfer,
   onSetTemperature,
   onAdjustTemperature,
+  onAdjustTemperatureFor,
   onClearContents,
   onRemove,
 }: PropertiesPanelProps) {
+  const L = useL();
+  const { locale } = useI18n();
   const [chemId, setChemId] = useState<string>("");
   const [mode, setMode] = useState<Mode>("solid");
   const [solidValue, setSolidValue] = useState("1");
@@ -58,6 +64,7 @@ export function PropertiesPanel({
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [transferTo, setTransferTo] = useState("");
+  const [toolTarget, setToolTarget] = useState("");
 
   // Palette pre-pick → adopt the chemical during render (no effect).
   const [seenPending, setSeenPending] = useState<string | null>(null);
@@ -76,9 +83,12 @@ export function PropertiesPanel({
   if (!item) {
     return (
       <div className="panel p-4 h-full">
-        <h2 className="label mb-2">Properties</h2>
+        <h2 className="label mb-2">{L("Properties", "বৈশিষ্ট্য")}</h2>
         <p className="text-sm text-text-faint">
-          Select an item on the bench to inspect and manipulate it.
+          {L(
+            "Select an item on the bench to inspect and manipulate it.",
+            "পরীক্ষা ও পরিবর্তনের জন্য বেঞ্চ থেকে একটি আইটেম নির্বাচন করুন।",
+          )}
         </p>
       </div>
     );
@@ -90,12 +100,26 @@ export function PropertiesPanel({
   const mass = massG(item);
   const container = isContainer(item.equipmentId);
   const chem = chemId ? COMPOUND_BY_ID[chemId] : null;
+  const toolTargetItem = container
+    ? null
+    : (otherContainers.find((c) => c.instanceId === toolTarget) ?? null);
+  const dispName = (it: LabItem) => {
+    const rec = EQUIPMENT_BY_ID[it.equipmentId];
+    // Custom/seed labels ("Beaker A") stay as-is; auto labels localise.
+    if (it.label && it.label !== rec?.name) return it.label;
+    return locale === "bn" && rec?.nameBn ? rec.nameBn : rec?.name ?? it.equipmentId;
+  };
+  const chemName = (r: CompoundRecord) => (locale === "bn" && r.nameBn ? r.nameBn : r.name);
+  const eqDesc =
+    locale === "bn" ? EQUIPMENT_BN[item.equipmentId]?.description ?? eq?.description : eq?.description;
+  const eqInstr =
+    locale === "bn" ? EQUIPMENT_BN[item.equipmentId]?.instructions ?? eq?.instructions : eq?.instructions;
 
   const submitAdd = () => {
     setError(null);
     setInfo(null);
     if (!chem) {
-      setError("Choose a chemical first.");
+      setError(L("Choose a chemical first.", "প্রথমে রসায়ন বেছে নিন।"));
       return;
     }
     const res = onAddSubstance({
@@ -106,62 +130,62 @@ export function PropertiesPanel({
       concentrationM: Number(conc),
       volumeMl: Number(vol),
     });
-    if (!res.ok) setError(res.error ?? "Could not add.");
-    else setInfo(`Added ${chem.name} (${mode}).`);
+    if (!res.ok) setError(res.error ?? L("Could not add.", "যোগ করা যায়নি।"));
+    else setInfo(L(`Added ${chem.name} (${mode}).`, `${chemName(chem)} যোগ হয়েছে।`));
   };
 
   const submitTransfer = () => {
     setError(null);
     setInfo(null);
     if (!transferTo) {
-      setError("Choose a receiving container.");
+      setError(L("Choose a receiving container.", "গ্রহণকারী পাত্র বেছে নিন।"));
       return;
     }
     const res = onTransfer(transferTo);
-    if (!res.ok) setError(res.error ?? "Transfer failed.");
-    else setInfo(`Poured ${res.movedMl} mL.`);
+    if (!res.ok) setError(res.error ?? L("Transfer failed.", "স্থানান্তর ব্যর্থ।"));
+    else setInfo(L(`Poured ${res.movedMl} mL.`, `${res.movedMl} mL ঢালা হয়েছে।`));
   };
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-surface border border-border rounded-xl overflow-hidden">
       <div className="px-4 py-3 border-b border-border bg-bg/50">
-        <h2 className="label mb-1">Properties</h2>
+        <h2 className="label mb-1">{L("Properties", "বৈশিষ্ট্য")}</h2>
         <p className="text-sm font-medium text-text truncate" data-testid="props-title">
-          {item.label ?? eq?.name}
+          {dispName(item)}
         </p>
-        <p className="text-[11px] text-text-faint">{eq?.description}</p>
+        <p className="text-[11px] text-text-faint">{eqDesc}</p>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4">
         {/* numeric state */}
         <dl className="grid grid-cols-2 gap-2 text-xs" data-testid="props-state">
           <div className="rounded-lg bg-bg/60 border border-border p-2">
-            <dt className="text-text-faint">Volume</dt>
+            <dt className="text-text-faint">{L("Volume", "আয়তন")}</dt>
             <dd className="font-mono text-text">
               {cap > 0 ? `${Math.round(volNow * 10) / 10} / ${cap} mL` : "—"}
             </dd>
           </div>
           <div className="rounded-lg bg-bg/60 border border-border p-2">
-            <dt className="text-text-faint">Mass</dt>
+            <dt className="text-text-faint">{L("Mass", "ভর")}</dt>
             <dd className="font-mono text-text">{mass} g</dd>
           </div>
           <div className="rounded-lg bg-bg/60 border border-border p-2">
-            <dt className="text-text-faint">Temperature</dt>
+            <dt className="text-text-faint">{L("Temperature", "তাপমাত্রা")}</dt>
             <dd className="font-mono text-amber-300" data-testid="props-temp">
               {item.temperatureC} °C
             </dd>
           </div>
           <div className="rounded-lg bg-bg/60 border border-border p-2">
-            <dt className="text-text-faint">pH (engine)</dt>
+            <dt className="text-text-faint">{L("pH (engine)", "pH (ইঞ্জিন)")}</dt>
             <dd className="font-mono text-sky-300" data-testid="props-ph">
               {analysis?.ph ? analysis.ph.value.toFixed(2) : "—"}
             </dd>
           </div>
         </dl>
 
-        {eq?.instructions && (
+        {eqInstr && (
           <p className="text-[11px] text-text-faint bg-bg/60 border border-border rounded-lg p-2">
-            {eq.instructions}
+            {eqInstr}
           </p>
         )}
 
@@ -169,10 +193,10 @@ export function PropertiesPanel({
         {container && (
           <section aria-labelledby="contents-h">
             <h3 id="contents-h" className="label mb-1.5">
-              Contents
+              {L("Contents", "উপাদান")}
             </h3>
             {item.contents.length === 0 ? (
-              <p className="text-xs text-text-faint">Empty.</p>
+              <p className="text-xs text-text-faint">{L("Empty.", "খালি।")}</p>
             ) : (
               <ul className="flex flex-col gap-1" data-testid="props-contents">
                 {item.contents.map((c) => {
@@ -184,7 +208,9 @@ export function PropertiesPanel({
                     >
                       <span className="truncate">
                         <span className="font-mono text-sky-300">{rec?.formula ?? c.compoundId}</span>{" "}
-                        <span className="text-text-muted">{rec?.name}</span>
+                        <span className="text-text-muted">
+                          {rec && locale === "bn" && rec.nameBn ? rec.nameBn : rec?.name}
+                        </span>
                       </span>
                       <span className="font-mono text-text-faint shrink-0">
                         {c.amount.unit === "g"
@@ -204,11 +230,11 @@ export function PropertiesPanel({
         {container && (
           <section aria-labelledby="add-h" className="rounded-lg border border-border bg-bg/40 p-3">
             <h3 id="add-h" className="label mb-2">
-              Add substance
+              {L("Add substance", "পদার্থ যোগ করুন")}
             </h3>
             <div className="flex flex-col gap-2">
               <label className="label" htmlFor="add-chem">
-                Chemical
+                {L("Chemical", "রসায়ন")}
               </label>
               <select
                 id="add-chem"
@@ -222,16 +248,16 @@ export function PropertiesPanel({
                 }}
                 data-testid="add-chem-select"
               >
-                <option value="">— choose —</option>
+                <option value="">{L("— choose —", "— বেছে নিন —")}</option>
                 {COMPOUNDS.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name} ({c.formula})
+                    {chemName(c)} ({c.formula})
                   </option>
                 ))}
               </select>
 
               <label className="label" htmlFor="add-mode">
-                Mode
+                {L("Mode", "ধরন")}
               </label>
               <select
                 id="add-mode"
@@ -240,15 +266,15 @@ export function PropertiesPanel({
                 onChange={(e) => setMode(e.target.value as Mode)}
                 data-testid="add-mode"
               >
-                <option value="solid">Solid (weigh)</option>
-                <option value="solution">Solution (M × mL)</option>
-                <option value="liquid">Liquid (mL)</option>
+                <option value="solid">{L("Solid (weigh)", "ঘন (ওজন)")}</option>
+                <option value="solution">{L("Solution (M × mL)", "দ্রবণ (M × mL)")}</option>
+                <option value="liquid">{L("Liquid (mL)", "তরল (mL)")}</option>
               </select>
 
               {mode === "solid" && (
                 <div className="flex gap-2">
                   <label className="sr-only" htmlFor="solid-value">
-                    Amount
+                    {L("Amount", "পরিমাণ")}
                   </label>
                   <input
                     id="solid-value"
@@ -278,7 +304,7 @@ export function PropertiesPanel({
               {mode === "solution" && (
                 <div className="flex gap-2">
                   <label className="sr-only" htmlFor="conc">
-                    Concentration
+                    {L("Concentration", "ঘনমাত্রা")}
                   </label>
                   <input
                     id="conc"
@@ -292,7 +318,7 @@ export function PropertiesPanel({
                     data-testid="conc-value"
                   />
                   <label className="sr-only" htmlFor="sol-vol">
-                    Volume mL
+                    {L("Volume mL", "আয়তন mL")}
                   </label>
                   <input
                     id="sol-vol"
@@ -310,7 +336,7 @@ export function PropertiesPanel({
               {mode === "liquid" && (
                 <div>
                   <label className="label" htmlFor="liq-vol">
-                    Volume (mL)
+                    {L("Volume (mL)", "আয়তন (mL)")}
                   </label>
                   <input
                     id="liq-vol"
@@ -326,7 +352,7 @@ export function PropertiesPanel({
               )}
 
               <button onClick={submitAdd} className="btn btn-primary" data-testid="add-substance">
-                Add to container
+                {L("Add to container", "পাত্রে যোগ করুন")}
               </button>
             </div>
           </section>
@@ -336,11 +362,11 @@ export function PropertiesPanel({
         {container && otherContainers.length > 0 && (
           <section aria-labelledby="transfer-h" className="rounded-lg border border-border bg-bg/40 p-3">
             <h3 id="transfer-h" className="label mb-2">
-              Transfer / pour
+              {L("Transfer / pour", "স্থানান্তর / ঢালুন")}
             </h3>
             <div className="flex gap-2">
               <label className="sr-only" htmlFor="transfer-to">
-                Receiving container
+                {L("Receiving container", "গ্রহণকারী পাত্র")}
               </label>
               <select
                 id="transfer-to"
@@ -352,12 +378,12 @@ export function PropertiesPanel({
                 <option value="">— choose —</option>
                 {otherContainers.map((c) => (
                   <option key={c.instanceId} value={c.instanceId}>
-                    {c.label ?? EQUIPMENT_BY_ID[c.equipmentId]?.name}
+                    {dispName(c)}
                   </option>
                 ))}
               </select>
               <button onClick={submitTransfer} className="btn" data-testid="transfer-btn">
-                Pour ▸
+                {L("Pour ▸", "ঢালুন ▸")}
               </button>
             </div>
           </section>
@@ -367,13 +393,13 @@ export function PropertiesPanel({
         {container && (
           <section aria-labelledby="temp-h" className="rounded-lg border border-border bg-bg/40 p-3">
             <h3 id="temp-h" className="label mb-2">
-              Temperature
+              {L("Temperature", "তাপমাত্রা")}
             </h3>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => onAdjustTemperature(-10)}
                 className="btn flex-1"
-                aria-label="Cool by 10 degrees"
+                aria-label={L("Cool by 10 degrees", "১০ ডিগ্রি ঠান্ডা")}
                 data-testid="cool-btn"
               >
                 ❄ −10 °C
@@ -381,7 +407,7 @@ export function PropertiesPanel({
               <button
                 onClick={() => onAdjustTemperature(10)}
                 className="btn flex-1"
-                aria-label="Heat by 10 degrees"
+                aria-label={L("Heat by 10 degrees", "১০ ডিগ্রি উত্তপ্ত")}
                 data-testid="heat-btn"
               >
                 🔥 +10 °C
@@ -389,7 +415,7 @@ export function PropertiesPanel({
             </div>
             <div className="flex gap-2 mt-2">
               <label className="sr-only" htmlFor="temp-input">
-                Set temperature
+                {L("Set temperature", "তাপমাত্রা নির্ধারণ")}
               </label>
               <input
                 id="temp-input"
@@ -401,6 +427,138 @@ export function PropertiesPanel({
               />
               <span className="text-xs text-text-faint self-center">°C</span>
             </div>
+          </section>
+        )}
+
+        {/* bench tools — measure / weigh / heat / stir a target container */}
+        {!container && item.equipmentId === "funnel" && (
+          <p className="text-[11px] text-text-faint bg-bg/60 border border-border rounded-lg p-2">
+            {L(
+              "Select the source container and use Transfer / pour — the funnel guides liquid into narrow necks.",
+              "উৎস পাত্র নির্বাচন করে ‘স্থানান্তর / ঢালুন’ ব্যবহার করুন — ফানেল তরলকে সংকীর্ণ মুখ দিয়ে নামিয়ে দেয়।",
+            )}
+          </p>
+        )}
+        {!container && item.equipmentId !== "funnel" && (
+          <section aria-labelledby="tool-h" className="rounded-lg border border-border bg-bg/40 p-3">
+            <h3 id="tool-h" className="label mb-2">
+              {L("Bench tool", "বেঞ্চ সরঞ্জাম")}
+            </h3>
+            {otherContainers.length === 0 ? (
+              <p className="text-xs text-text-faint">
+                {L("Place a container on the bench first.", "আগে বেঞ্চে একটি পাত্র রাখুন।")}
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <label className="label" htmlFor="tool-target">
+                  {L("Target container", "লক্ষ্য পাত্র")}
+                </label>
+                <select
+                  id="tool-target"
+                  className="input"
+                  value={toolTargetItem?.instanceId ?? ""}
+                  onChange={(e) => setToolTarget(e.target.value)}
+                  data-testid="tool-target"
+                >
+                  <option value="">{L("— choose —", "— বেছে নিন —")}</option>
+                  {otherContainers.map((c) => (
+                    <option key={c.instanceId} value={c.instanceId}>
+                      {dispName(c)}
+                    </option>
+                  ))}
+                </select>
+
+                {toolTargetItem && (
+                  <div className="flex flex-col gap-2">
+                    {item.equipmentId === "thermometer" && (
+                      <div
+                        className="rounded-md bg-bg/60 border border-border px-2 py-2 text-xs"
+                        data-testid="thermo-reading"
+                      >
+                        <span className="text-text-faint">
+                          {L(
+                            `Bulb in ${dispName(toolTargetItem)}: `,
+                            `বাল্ব: ${dispName(toolTargetItem)} — `,
+                          )}
+                        </span>
+                        <span className="font-mono text-amber-300">{toolTargetItem.temperatureC} °C</span>
+                        <span className="block text-[10px] text-text-faint mt-1">
+                          {L(
+                            "Live reading from the container's temperature state.",
+                            "পাত্রের তাপমাত্রার অবস্থা থেকে সরাসরি রিডিং।",
+                          )}
+                        </span>
+                      </div>
+                    )}
+                    {item.equipmentId === "balance" && (
+                      <div
+                        className="rounded-md bg-bg/60 border border-border px-2 py-2 text-xs"
+                        data-testid="balance-reading"
+                      >
+                        <span className="text-text-faint">{L("Contents: ", "উপাদান: ")}</span>
+                        <span className="font-mono text-text">{massG(toolTargetItem)} g</span>
+                        <span className="block text-[10px] text-text-faint mt-1">
+                          {L(
+                            "Vessel tared; aqueous volumes counted at ≈1 g/mL.",
+                            "পাত্র টেয়ার করা; জলীয় আয়তন ≈1 g/mL হিসেব করা হয়।",
+                          )}
+                        </span>
+                      </div>
+                    )}
+                    {item.equipmentId === "burner" && (
+                      <>
+                        <div className="flex gap-2">
+                          <button
+                            className="btn flex-1"
+                            onClick={() => onAdjustTemperatureFor(toolTargetItem.instanceId, 10)}
+                            data-testid="heat-target-btn"
+                          >
+                            🔥 +10 °C
+                          </button>
+                          <button
+                            className="btn flex-1"
+                            onClick={() => onAdjustTemperatureFor(toolTargetItem.instanceId, 25)}
+                            data-testid="heat-target-25"
+                          >
+                            🔥 +25 °C
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-text-faint">
+                          {L(
+                            "Heats the target; engine results recompute at the new temperature.",
+                            "লক্ষ্য পাত্র উত্তপ্ত হয়; নতুন তাপমাত্রায় ইঞ্জিনের ফল আবার গণনা হয়।",
+                          )}
+                        </p>
+                      </>
+                    )}
+                    {(item.equipmentId === "stirrer" || item.equipmentId === "stirring-rod") && (
+                      <>
+                        <button
+                          className="btn"
+                          onClick={() =>
+                            setInfo(
+                              L(
+                                `Stirred ${dispName(toolTargetItem)} — contents are homogeneous in this model, so no numbers change.`,
+                                `${dispName(toolTargetItem)} মেশানো হয়েছে — এই মডেলে উপাদান সমতলভাবে মিশ্রিত, তাই সংখ্যা বদলায় না।`,
+                              ),
+                            )
+                          }
+                          data-testid="stir-btn"
+                        >
+                          {L("Stir contents", "উপাদান মেশান")}
+                        </button>
+                        <p className="text-[10px] text-text-faint">
+                          {L(
+                            "Stirring keeps contents evenly mixed in this model.",
+                            "এই মডেলে মেশানে উপাদান সমানভাবে মিশ্রিত থাকে।",
+                          )}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </section>
         )}
 
@@ -417,15 +575,17 @@ export function PropertiesPanel({
       </div>
 
       <div className="p-3 border-t border-border flex gap-2">
-        <button onClick={onClearContents} className="btn flex-1" data-testid="clear-contents">
-          Clear contents
-        </button>
+        {container && (
+          <button onClick={onClearContents} className="btn flex-1" data-testid="clear-contents">
+            {L("Clear contents", "উপাদান মুছুন")}
+          </button>
+        )}
         <button
           onClick={onRemove}
-          className="btn flex-1 text-rose-300 hover:bg-rose-500/10"
+          className={`btn ${container ? "flex-1" : "w-full"} text-rose-300 hover:bg-rose-500/10`}
           data-testid="remove-item"
         >
-          Remove
+          {L("Remove", "সরান")}
         </button>
       </div>
     </div>

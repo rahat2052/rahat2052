@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import type { LabItem } from "@/domain/types";
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { VesselGlyph } from "./VesselGlyph";
+import { useL } from "@/i18n/I18nProvider";
 
 export interface LabBenchProps {
   items: LabItem[];
@@ -40,6 +41,7 @@ export function LabBench({
   onMove,
   onPourTarget,
 }: LabBenchProps) {
+  const L = useL();
   const benchRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
 
@@ -99,9 +101,14 @@ export function LabBench({
 
       {items.length === 0 && (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 gap-2 pointer-events-none">
-          <p className="font-medium text-text-muted">The bench is empty</p>
+          <p className="font-medium text-text-muted">
+            {L("The bench is empty", "বেঞ্চ খালি")}
+          </p>
           <p className="text-sm text-text-faint max-w-sm">
-            Add equipment from the panel on the left, then select a container to add chemicals.
+            {L(
+              "Add equipment from the panel on the left, then select a container to add chemicals.",
+              "বাঁ প্যানেল থেকে যন্ত্রপাতি রাখুন, তারপর রসায়ন যোগের জন্য একটি পাত্র নির্বাচন করুন।",
+            )}
           </p>
         </div>
       )}

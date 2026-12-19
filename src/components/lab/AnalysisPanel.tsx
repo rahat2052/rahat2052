@@ -6,6 +6,7 @@
  * quantities, warnings, limitations) via AnalysisView.
  */
 import type { LabItem, SimulationResult } from "@/domain/types";
+import { useL } from "@/i18n/I18nProvider";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
 import { liquidVolumeMl } from "@/state/workspace-store";
 
@@ -24,12 +25,16 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 export function AnalysisPanel({ item, analysis }: AnalysisPanelProps) {
+  const L = useL();
   if (!item) {
     return (
       <div className="panel p-4">
-        <h2 className="label mb-2">Analysis</h2>
+        <h2 className="label mb-2">{L("Analysis", "বিশ্লেষণ")}</h2>
         <p className="text-sm text-text-faint">
-          Select a container to see live observations and calculated results.
+          {L(
+            "Select a container to see live observations and calculated results.",
+            "পর্যবেক্ষণ ও গণনাফল দেখতে একটি পাত্র নির্বাচন করুন।",
+          )}
         </p>
       </div>
     );
@@ -40,7 +45,10 @@ export function AnalysisPanel({ item, analysis }: AnalysisPanelProps) {
 
   return (
     <div className="flex flex-col gap-3" data-testid="analysis-panel">
-      <div className="flex flex-wrap items-center gap-2" aria-label="Live readings">
+      <div
+        className="flex flex-wrap items-center gap-2"
+        aria-label={L("Live readings", "সরাসরি রিডিং")}
+      >
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-text-muted">
           V = {Math.round(vol * 10) / 10} mL
         </span>
@@ -65,12 +73,12 @@ export function AnalysisPanel({ item, analysis }: AnalysisPanelProps) {
           data-testid="analysis-status"
         >
           {status === "no-reaction"
-            ? "no reaction — properties only"
+            ? L("no reaction — properties only", "কোনো বিক্রিয়া নেশুধু বৈশিষ্ট্য")
             : status === "not-modeled"
-              ? "not modeled"
+              ? L("not modeled", "মডেল করা হয়নি")
               : status === "educational-approximation"
-                ? "educational approximation"
-                : "validated"}
+                ? L("educational approximation", "শিক্ষামূলক আনুমানিক")
+                : L("validated", "যাচাইকৃত")}
         </span>
       </div>
 

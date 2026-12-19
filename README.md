@@ -52,8 +52,8 @@ npm run dev        # http://localhost:3000
 Other commands:
 
 ```bash
-npm test           # vitest suite (172 scientific + behavior tests)
-npm run test:browser  # 11 real-Chromium journeys (needs `npm run build` + start)
+npm test           # vitest suite (173 scientific + behavior tests)
+npm run test:browser  # 13 real-Chromium journeys (needs `npm run build` + start)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint
 npm run build      # production build (next build)

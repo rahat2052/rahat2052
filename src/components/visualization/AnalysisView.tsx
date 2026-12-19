@@ -6,7 +6,7 @@
  * chemistry logic of its own.
  */
 import type { SimulationResult } from "@/domain/types";
-import { useI18n } from "@/i18n/I18nProvider";
+import { useI18n, useL } from "@/i18n/I18nProvider";
 
 function fmt(v: number): string {
   if (v === 0) return "0";
@@ -17,6 +17,7 @@ function fmt(v: number): string {
 
 export function AnalysisView({ result }: { result: SimulationResult | null }) {
   const { t } = useI18n();
+  const L = useL();
 
   if (!result) {
     return (
@@ -53,8 +54,10 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
         </div>
         {notModeled && (
           <p className="mt-2 text-sm text-text-muted">
-            This combination is outside the curated reaction set. The engine does not guess
-            outcomes — see warnings below.
+            {L(
+              "This combination is outside the curated reaction set. The engine does not guess outcomes — see warnings below.",
+              "এই সমন্বয়টি সুনির্ধারিত বিক্রিয়া তালিকার বাইরে। ইঞ্জিন ফলাফল অনুমান করে না — নিচের সতর্কতা দেখুন।",
+            )}
           </p>
         )}
       </div>
@@ -119,9 +122,9 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
           <table className="w-full text-sm min-w-[420px]">
             <thead>
               <tr className="text-left text-text-faint border-b border-border">
-                <th className="py-1.5 pr-3 font-semibold">Quantity</th>
-                <th className="py-1.5 pr-3 font-semibold">Value</th>
-                <th className="py-1.5 font-semibold">Derivation</th>
+                <th className="py-1.5 pr-3 font-semibold">{L("Quantity", "রাশি")}</th>
+                <th className="py-1.5 pr-3 font-semibold">{L("Value", "মান")}</th>
+                <th className="py-1.5 font-semibold">{L("Derivation", "উদ্ভব")}</th>
               </tr>
             </thead>
             <tbody>
@@ -186,7 +189,7 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
             {result.observations.map((o, i) => (
               <li key={i} className="flex gap-2 items-start">
                 <span aria-hidden className="mt-1 h-1.5 w-1.5 rounded-full bg-accent shrink-0" />
-                <span className="text-text-muted">{describeObservation(o)}</span>
+                <span className="text-text-muted">{describeObservation(o, L)}</span>
               </li>
             ))}
           </ul>
@@ -247,24 +250,52 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
   );
 }
 
-function describeObservation(o: { key: string; params?: Record<string, number | string> }): string {
+function describeObservation(
+  o: { key: string; params?: Record<string, number | string> },
+  L: (en: string, bn: string) => string,
+): string {
+  const p = o.params ?? {};
   switch (o.key) {
     case "temperature-rise":
-      return `Solution temperature rises to ${o.params?.temperatureC ?? "—"} °C (exothermic reaction; adiabatic model).`;
+      return L(
+        `Solution temperature rises to ${p.temperatureC ?? "—"} °C (exothermic reaction; adiabatic model).`,
+        `দ্রবণের তাপমাত্রা ${p.temperatureC ?? "—"} °C-এ ওঠে (উত্তাপজনক বিক্রিয়া; অ্যাডিয়াবেটিক মডেল)।`,
+      );
     case "precipitate-white":
-      return `White precipitate forms: ${o.params?.massG ?? "—"} g ${o.params?.formula ?? ""} (${o.params?.moles ?? "—"} mol, stoichiometric).`.replace("  ", " ");
+      return L(
+        `White precipitate forms: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, stoichiometric).`.replace("  ", " "),
+        `সাদা অবক্ষেপ তৈরি হয়: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, স্টোয়িচিওমেট্রিক)।`,
+      );
     case "precipitate-blue":
-      return `Blue precipitate forms: ${o.params?.massG ?? "—"} g ${o.params?.formula ?? ""} (${o.params?.moles ?? "—"} mol, stoichiometric).`;
+      return L(
+        `Blue precipitate forms: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, stoichiometric).`,
+        `নীল অবক্ষেপ তৈরি হয়: ${p.massG ?? "—"} g ${p.formula ?? ""} (${p.moles ?? "—"} mol, স্টোয়িচিওমেট্রিক)।`,
+      );
     case "gas-evolved":
-      return `Colourless gas bubbles evolve (H₂, ${o.params?.moles ?? "—"} mol produced).`;
+      return L(
+        `Colourless gas bubbles evolve (H₂, ${p.moles ?? "—"} mol produced).`,
+        `রঙহীন গ্যাসের বুদবুদ উৎপন্ন হয় (H₂, ${p.moles ?? "—"} mol উৎপাদিত)।`,
+      );
     case "color-unchanged":
-      return "Solution remains colourless — all dissolved species are colourless at these concentrations.";
+      return L(
+        "Solution remains colourless — all dissolved species are colourless at these concentrations.",
+        "দ্রবণ রঙহীন থাকে — এই ঘনত্বে দ্রবিত সব উপাদান রঙহীন।",
+      );
     case "solid-dissolved":
-      return `Solid ${o.params?.limiting ?? "reactant"} dissolves completely (it is the limiting reagent).`;
+      return L(
+        `Solid ${p.limiting ?? "reactant"} dissolves completely (it is the limiting reagent).`,
+        `ঘন ${p.limiting ?? "বিকারক"} সম্পূর্ণ দ্রবীভূত হয় (এটিই সীমান্ত বিকারক)।`,
+      );
     case "solution-warm":
-      return "Solution feels warm to the touch (exothermic reaction).";
+      return L(
+        "Solution feels warm to the touch (exothermic reaction).",
+        "দ্রবণ স্পর্শে উষ্ণ বোধায় (উত্তাপজনক বিক্রিয়া)।",
+      );
     case "color-change":
-      return "The solution changes color (acid–base indicator or reaction data).";
+      return L(
+        "The solution changes color (acid–base indicator or reaction data).",
+        "দ্রবণের রং বদলায় (অ্যাসিড-ভিত্তি ইঙ্গিতকারী বা বিক্রিয়ার তথ্য)।",
+      );
     default:
       return o.key;
   }
