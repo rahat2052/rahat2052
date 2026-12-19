@@ -82,11 +82,7 @@ export function LabBench({
   return (
     <div
       ref={benchRef}
-      className="relative w-full h-full min-h-[420px] lg:min-h-[520px] rounded-xl border border-border overflow-hidden select-none touch-none"
-      style={{
-        background:
-          "linear-gradient(180deg, #0b1220 0%, #0e1626 62%, #1a2438 62%, #141d30 100%)",
-      }}
+      className="lab-bench-surface relative w-full h-full min-h-[420px] lg:min-h-[520px] rounded-xl border border-border overflow-hidden select-none touch-none"
       role="application"
       aria-label="Laboratory workbench"
       data-testid="lab-bench"
@@ -101,6 +97,21 @@ export function LabBench({
 
       {items.length === 0 && (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 gap-2 pointer-events-none">
+          {/* decorative glassware silhouettes (2D, state-free ambience) */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 240 72"
+            className="w-52 h-16 mb-1 text-sky-400/25"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+          >
+            <rect x="16" y="14" width="46" height="50" rx="5" />
+            <path d="M16 26 h46" strokeOpacity="0.5" />
+            <path d="M112 14 v18 l-18 32 h56 l-18 -32 v-18 z" />
+            <rect x="186" y="10" width="20" height="54" rx="10" />
+            <path d="M186 24 h20" strokeOpacity="0.5" />
+          </svg>
           <p className="font-medium text-text-muted">
             {L("The bench is empty", "বেঞ্চ খালি")}
           </p>
@@ -127,7 +138,9 @@ export function LabBench({
         return (
           <div
             key={item.instanceId}
-            className="absolute cursor-grab active:cursor-grabbing"
+            className={`absolute cursor-grab active:cursor-grabbing${
+              item.temperatureC >= 60 ? " lab-hot" : ""
+            }`}
             style={{
               left: `${item.x}%`,
               top: `${item.y}%`,
@@ -140,7 +153,7 @@ export function LabBench({
           >
             {isPourSource && (
               <div className="absolute -top-6 left-0 right-0 text-center text-[10px] font-medium text-amber-300">
-                tap destination
+                {L("tap destination", "গন্তব্য ট্যাপ করুন")}
               </div>
             )}
             <svg
