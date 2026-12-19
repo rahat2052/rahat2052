@@ -146,7 +146,10 @@ export function parseFormula(input: string): ParsedFormula {
     throw new FormulaParseError("Unbalanced parentheses", input);
   }
   for (const [k, v] of Object.entries(groups)) add(k, v);
-  if (hydrateWater > 0) add("O", hydrateWater), add("H", hydrateWater * 2);
+  if (hydrateWater > 0) {
+    add("O", hydrateWater);
+    add("H", hydrateWater * 2);
+  }
 
   // Sanity: composition must be non-empty and only letters keys
   if (Object.keys(composition).length === 0) {

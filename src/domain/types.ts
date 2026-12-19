@@ -257,6 +257,14 @@ export interface ExperimentTemplate {
   requiredEquipment: string[];
   /** Suggested default amounts keyed by compound id (display values). */
   defaultAmounts: Record<string, { value: number; unit: Unit }>;
+  /**
+   * Engine-ready starter contents (validated by the experiment test
+   * suite). When present, starting the template places these in the
+   * main vessel so Run produces a supported, tested result.
+   */
+  defaultInput?: SimulationSubstance[];
+  /** Total solution volume (mL) paired with `defaultInput`. */
+  defaultTotalVolumeMl?: number;
   /** Supported conditions, e.g. "25 °C", "aqueous, dilute". */
   supportedConditions: string[];
   /** Guided-mode steps. */

@@ -26,6 +26,23 @@ export const EXPERIMENTS: ExperimentTemplate[] = [
       hcl: { value: 50, unit: "mL" },
       naoh: { value: 50, unit: "mL" },
     },
+    // Validated starter input (see tests/unit/experiments.test.ts):
+    // 50 mL × 0.1 M = 0.005 mol each; total volume 100 mL.
+    defaultInput: [
+      {
+        compoundId: "hcl",
+        amount: { value: 0.005, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+      {
+        compoundId: "naoh",
+        amount: { value: 0.005, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+    ],
+    defaultTotalVolumeMl: 100,
     supportedConditions: [
       "0.1 M HCl aqueous solution",
       "0.1 M NaOH aqueous solution",
@@ -126,6 +143,23 @@ export const EXPERIMENTS: ExperimentTemplate[] = [
       h2so4: { value: 25, unit: "mL" },
       naoh: { value: 50, unit: "mL" },
     },
+    // Validated starter input: 25 mL × 0.1 M = 0.0025 mol H2SO4;
+    // 50 mL × 0.1 M = 0.005 mol NaOH; total volume 75 mL.
+    defaultInput: [
+      {
+        compoundId: "h2so4",
+        amount: { value: 0.0025, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+      {
+        compoundId: "naoh",
+        amount: { value: 0.005, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+    ],
+    defaultTotalVolumeMl: 75,
     supportedConditions: [
       "0.1 M H2SO4 aqueous solution",
       "0.1 M NaOH aqueous solution",
@@ -210,6 +244,23 @@ export const EXPERIMENTS: ExperimentTemplate[] = [
       agno3: { value: 10, unit: "mL" },
       nacl: { value: 10, unit: "mL" },
     },
+    // Validated starter input: 10 mL × 0.1 M = 0.001 mol each;
+    // total volume 20 mL.
+    defaultInput: [
+      {
+        compoundId: "agno3",
+        amount: { value: 0.001, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+      {
+        compoundId: "nacl",
+        amount: { value: 0.001, unit: "mol" },
+        concentration: { value: 0.1, unit: "M" },
+        phase: "aqueous",
+      },
+    ],
+    defaultTotalVolumeMl: 20,
     supportedConditions: [
       "0.1 M AgNO3 aqueous solution",
       "0.1 M NaCl aqueous solution",
@@ -303,6 +354,18 @@ export const EXPERIMENTS: ExperimentTemplate[] = [
       zn: { value: 1, unit: "g" },
       hcl: { value: 50, unit: "mL" },
     },
+    // Validated starter input: 1 g Zn (0.015295 mol, limiting);
+    // 50 mL × 1 M = 0.05 mol HCl; total volume 50 mL.
+    defaultInput: [
+      { compoundId: "zn", amount: { value: 1, unit: "g" }, phase: "solid" },
+      {
+        compoundId: "hcl",
+        amount: { value: 0.05, unit: "mol" },
+        concentration: { value: 1, unit: "M" },
+        phase: "aqueous",
+      },
+    ],
+    defaultTotalVolumeMl: 50,
     supportedConditions: [
       "1 g zinc granules",
       "1 M HCl aqueous solution, 50 mL",

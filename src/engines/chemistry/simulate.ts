@@ -268,10 +268,6 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
 
   /* ---------------- reaction-specific physics ---------------- */
 
-  // Moles of water formed (for neutralization enthalpy & pH)
-  const waterProduced =
-    products.find((p) => p.formula === "H2O")?.moles ?? 0;
-
   let ph: SimulationResult["ph"];
   let temperatureC: SimulationResult["temperatureC"];
 

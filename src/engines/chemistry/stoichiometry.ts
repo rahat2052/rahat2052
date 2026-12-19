@@ -122,7 +122,7 @@ export function limitingReagent(
       excessFormula: ratios.find((r) => r.formula !== zero.formula)?.formula ?? zero.formula,
       excessMoles: 0,
       extentOfReaction: 0,
-      productMoles: parsed.products.map((p, i) => ({
+      productMoles: parsed.products.map((p) => ({
         formula: p.formula,
         moles: 0,
       })),

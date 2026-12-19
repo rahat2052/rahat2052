@@ -1,69 +1,126 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import Link from "next/link";
+import { useI18n } from "@/i18n/I18nProvider";
+import { EXPERIMENTS } from "@/data/experiments";
+
+const STEPS = [
+  { n: 1, titleKey: "home.step1", bodyKey: "home.step1Body" },
+  { n: 2, titleKey: "home.step2", bodyKey: "home.step2Body" },
+  { n: 3, titleKey: "home.step3", bodyKey: "home.step3Body" },
+  { n: 4, titleKey: "home.step4", bodyKey: "home.step4Body" },
+] as const;
+
+export default function HomePage() {
+  const { t } = useI18n();
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="space-y-10 pb-6">
+      {/* Hero */}
+      <section className="relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-bg-panel via-bg-elevated to-bg-panel p-6 sm:p-10">
+        <div
+          aria-hidden
+          className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-accent/10 blur-3xl"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+        <div className="relative max-w-2xl">
+          <span className="badge badge-accent">Chemistry · MVP live</span>
+          <h1 className="mt-3 text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight">
+            {t("home.heroTitle")}
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="mt-4 text-text-muted text-base sm:text-lg leading-relaxed">
+            {t("home.heroBody")}
           </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link href="/lab" className="btn btn-primary">
+              {t("home.ctaLab")}
+            </Link>
+            <Link href="/experiments" className="btn btn-secondary">
+              {t("home.ctaExperiments")}
+            </Link>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </section>
+
+      {/* How it works */}
+      <section aria-labelledby="how-title">
+        <h2 id="how-title" className="text-xl font-bold mb-4">
+          {t("home.howTitle")}
+        </h2>
+        <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {STEPS.map((s) => (
+            <li key={s.n} className="panel p-4">
+              <span
+                aria-hidden
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-accent/15 text-accent font-bold text-sm"
+              >
+                {s.n}
+              </span>
+              <h3 className="mt-3 font-semibold text-sm">{t(s.titleKey)}</h3>
+              <p className="mt-1.5 text-sm text-text-muted leading-relaxed">{t(s.bodyKey)}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* Disciplines */}
+      <section aria-labelledby="disc-title">
+        <h2 id="disc-title" className="text-xl font-bold mb-4">
+          {t("home.disciplinesTitle")}
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <article className="panel p-5 border-l-4 border-l-success">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold">Chemistry</h3>
+              <span className="badge badge-success">{t("home.chemistryStatus")}</span>
+            </div>
+            <p className="mt-2 text-sm text-text-muted">
+              4 validated demonstration experiments, periodic table with 118 elements, chemical
+              explorer, 7 scientific calculators.
+            </p>
+            <ul className="mt-3 space-y-1.5 text-sm">
+              {EXPERIMENTS.map((e) => (
+                <li key={e.id}>
+                  <Link href={`/experiments/${e.id}`} className="text-accent hover:underline">
+                    {e.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </article>
+          <article className="panel p-5 opacity-70">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold">Physics</h3>
+              <span className="badge badge-muted">{t("home.physicsStatus")}</span>
+            </div>
+            <p className="mt-2 text-sm text-text-muted">
+              Extension points reserved for kinematics, mechanics, waves, optics, electricity,
+              thermodynamics, and fluids. No runnable engine yet — nothing is faked.
+            </p>
+          </article>
+          <article className="panel p-5 opacity-70">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold">Biology</h3>
+              <span className="badge badge-muted">{t("home.biologyStatus")}</span>
+            </div>
+            <p className="mt-2 text-sm text-text-muted">
+              Extension points reserved for cells, genetics, DNA, anatomy, and ecology. Planned as
+              educational visualizations — not deterministic simulations.
+            </p>
+          </article>
         </div>
-      </main>
+      </section>
+
+      {/* Safety */}
+      <section
+        aria-labelledby="safety-title"
+        className="panel p-5 border-l-4 border-l-caution"
+      >
+        <h2 id="safety-title" className="font-bold flex items-center gap-2">
+          <span className="badge badge-caution">Safety</span>
+          {t("home.safetyTitle")}
+        </h2>
+        <p className="mt-2 text-sm text-text-muted leading-relaxed">{t("home.safetyBody")}</p>
+      </section>
     </div>
   );
 }
