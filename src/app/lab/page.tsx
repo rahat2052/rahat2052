@@ -12,9 +12,8 @@ import { useCallback, useMemo, useState } from "react";
 import type { CompoundRecord, EquipmentId, SimulationResult } from "@/domain/types";
 import { runSimulation } from "@/engines/chemistry/simulate";
 import { isContainer } from "@/data/equipment";
-import { COMPOUND_BY_ID } from "@/data/compounds";
 import { useI18n } from "@/i18n/I18nProvider";
-import { useWorkspace, buildWorkspaceInput, liquidVolumeMl } from "@/state/workspace-store";
+import { useWorkspace, buildWorkspaceInput } from "@/state/workspace-store";
 import {
   listSavedExperiments,
   saveExperiment,
@@ -24,17 +23,10 @@ import { LabBench } from "@/components/lab/LabBench";
 import { PalettePanel } from "@/components/lab/PalettePanel";
 import { PropertiesPanel } from "@/components/lab/PropertiesPanel";
 import { AnalysisPanel } from "@/components/lab/AnalysisPanel";
+import { deriveVisuals } from "@/components/lab/visuals";
 import type { AddSubstancePayload } from "@/state/workspace-store";
 
 type Sheet = "palette" | "properties" | "analysis" | null;
-
-const PRECIPITATE_HEX: Record<string, string> = {
-  "precipitate-white": "#f2f2f2",
-  "precipitate-blue": "#4aa3c7",
-  "precipitate-brown": "#9c6b3f",
-  "precipitate-yellow": "#e6c453",
-  "precipitate-green": "#74b58a",
-};
 
 export default function LabPage() {
   const { t, locale } = useI18n();
@@ -89,36 +81,8 @@ export default function LabPage() {
 
   const selectedAnalysis = selected ? analyses[selected.instanceId] ?? null : null;
 
-  /** Visuals per bench item derived from contents + engine results. */
-  const visuals = useMemo(() => {
-    const out: Record<
-      string,
-      { volumeMl: number; color: string; solidG: number; bubbling: boolean; precipitateColor: string | null }
-    > = {};
-    for (const item of items) {
-      const res = analyses[item.instanceId];
-      const liquid = item.contents.filter((c) => c.phase !== "solid");
-      const tinted = liquid
-        .map((c) => COMPOUND_BY_ID[c.compoundId]?.colorHex)
-        .find((h) => !!h);
-      const color = res?.solutionColor?.hex ?? tinted ?? "rgba(148, 197, 233, 0.45)";
-      const precipKey = res?.observations.find((o) => PRECIPITATE_HEX[o.key])?.key;
-      out[item.instanceId] = {
-        volumeMl: liquidVolumeMl(item),
-        color,
-        solidG: item.contents
-          .filter((c) => c.phase === "solid")
-          .reduce((a, c) => {
-            const rec = COMPOUND_BY_ID[c.compoundId];
-            const mol = c.amount.unit === "mol" ? c.amount.value : c.amount.value / (rec?.molarMassGmol || 1);
-            return a + mol * (rec?.molarMassGmol || 0);
-          }, 0),
-        bubbling: !!res?.observations.some((o) => o.key === "gas-evolved"),
-        precipitateColor: precipKey ? PRECIPITATE_HEX[precipKey] : null,
-      };
-    }
-    return out;
-  }, [items, analyses]);
+  /** Visuals per bench item — engine numbers only (Phase 3). */
+  const visuals = useMemo(() => deriveVisuals(items, analyses), [items, analyses]);
 
   const otherContainers = useMemo(
     () => items.filter((i) => i.instanceId !== selectedId && isContainer(i.equipmentId)),

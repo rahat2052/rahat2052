@@ -299,6 +299,10 @@ body {
 .lab-bench-surface [data-testid^="bench-item-"] svg {
   filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.5));
 }
+/* Warm container (engine-computed ΔT above ambient, or exothermic ΔH): soft halo. */
+.lab-warm {
+  filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.35));
+}
 /* Hot container (real temperature ≥ 60 °C): amber glow + rising vapour. */
 .lab-hot {
   filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.55));

@@ -3,6 +3,35 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
+## [Unreleased] — 2026-12-18 (Phase 3: rich 2D visual feedback)
+
+### Added
+
+- **Engine-derived bench visuals** (`src/components/lab/visuals.ts`): bubble
+  count/rate ∝ engine gas moles (0 → none, 14 max), precipitate layer height
+  ∝ √grams (4–24 px, clean settling), bench pieces cleared on the engine's
+  `solid-dissolved`, solution colour straight from `result.solutionColor`.
+- **Exothermic −ΔH badge** + soft `.lab-warm` halo when the engine computed a
+  temperature rise (`Heat released` / `Temperature rise ΔT`); `.lab-hot` glow
+  remains for ≥ 60 °C.
+- **pH gradient strip** in the analysis panel: marker = engine pH (0–14), same
+  `result.ph` as the pH chip.
+
+### Changed
+
+- `LabBench` visuals are a typed `VesselVisual` built by `deriveVisuals` from
+  the same per-container `SimulationResult` the analysis panel renders (the
+  lab page no longer owns visual constants).
+
+### Tests
+
+- `tests/unit/visuals.test.tsx` (26): formula pins, **engine↔visual parity**,
+  **all 11 observation keys → visual coverage**, glyph + strip render asserts →
+  **258 passing**. Journey 16 extended with live bubble-count + `ph-strip`
+  assertions (16/16, zero issues).
+- Item 5 (titration curve graph) stays deferred to Phase 4; particle mini-view
+  remains optional/deferred.
+
 ## [Unreleased] — 2026-12-19 (open-ended workbench redesign)
 
 ### Added

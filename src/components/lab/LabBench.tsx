@@ -9,22 +9,14 @@ import { useRef, useState } from "react";
 import type { LabItem } from "@/domain/types";
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { VesselGlyph } from "./VesselGlyph";
+import type { VesselVisual } from "./visuals";
 import { useL } from "@/i18n/I18nProvider";
 
 export interface LabBenchProps {
   items: LabItem[];
   selectedId: string | null;
   /** Visual state per item derived from contents + engine analysis. */
-  visuals: Record<
-    string,
-    {
-      volumeMl: number;
-      color: string;
-      solidG: number;
-      bubbling: boolean;
-      precipitateColor: string | null;
-    }
-  >;
+  visuals: Record<string, VesselVisual>;
   /** When set, other containers are highlighted as pour targets. */
   pourSourceId: string | null;
   onSelect: (id: string) => void;
@@ -131,7 +123,10 @@ export function LabBench({
           color: "rgba(148, 197, 233, 0.45)",
           solidG: 0,
           bubbling: false,
+          gasMoles: 0,
           precipitateColor: null,
+          precipitateG: 0,
+          exothermic: false,
         };
         const selected = item.instanceId === selectedId;
         const isPourSource = item.instanceId === pourSourceId;
@@ -139,7 +134,11 @@ export function LabBench({
           <div
             key={item.instanceId}
             className={`absolute cursor-grab active:cursor-grabbing${
-              item.temperatureC >= 60 ? " lab-hot" : ""
+              item.temperatureC >= 60
+                ? " lab-hot"
+                : item.temperatureC > 26 || v.exothermic
+                  ? " lab-warm"
+                  : ""
             }`}
             style={{
               left: `${item.x}%`,
@@ -181,8 +180,10 @@ export function LabBench({
                 solidG={v.solidG}
                 selected={selected}
                 temperatureC={item.temperatureC}
-                bubbling={v.bubbling}
+                gasMoles={v.gasMoles}
                 precipitateColor={v.precipitateColor}
+                precipitateG={v.precipitateG}
+                exothermic={v.exothermic}
                 label={item.label ?? eq?.name ?? item.equipmentId}
               />
             </svg>

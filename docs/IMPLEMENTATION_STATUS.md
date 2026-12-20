@@ -81,7 +81,7 @@ _Last updated: 2026-12-19 · branch `arena/5628d832-rahat2052` (open-ended workb
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npm test` → **232/232** across 11 files (206 unit + 26 integration)
+- `npm test` → **258/258** across 12 files (232 unit + 26 integration)
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
 - Browser journeys (`npm run test:browser`): 16/16 real-Chromium journeys green,

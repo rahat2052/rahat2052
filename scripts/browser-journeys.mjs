@@ -604,6 +604,15 @@ await step("16-kitchen-sink-bench", async () => {
   await waitText("CO₂");
   await waitText("validated");
 
+  // Phase-3 visual: bubble count comes from the engine's gas moles.
+  const bubbleCount = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="vessel-bubbles"]');
+    return el ? Number(el.getAttribute("data-bubble-count")) : 0;
+  });
+  if (bubbleCount < 3) {
+    throw new Error(`expected engine-driven bubbles on beaker B, got ${bubbleCount}`);
+  }
+
   // Test tube — metal + acid → H2 with a temperature rise.
   await clickTestId("palette-test-tube");
   await waitText("Test tube");
@@ -626,6 +635,11 @@ await step("16-kitchen-sink-bench", async () => {
   const aText = await page.evaluate(
     () => document.querySelector('[data-testid="analysis-panel"]')?.innerText ?? "",
   );
+  // Phase-3 visual: pH strip marker position = engine pH (7 → centre).
+  const phStrip = await page.evaluate(
+    () => document.querySelector('[data-testid="ph-strip"]')?.getAttribute("data-ph") ?? null,
+  );
+  if (phStrip !== "7") throw new Error(`pH strip missing or wrong: ${phStrip}`);
   if (aText.includes("Na2CO3")) {
     throw new Error(`beaker A analysis leaks another vessel's chemistry: ${aText.slice(0, 300)}`);
   }
