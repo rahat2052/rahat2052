@@ -3,7 +3,8 @@
 This document records the equations, assumptions, and independently computed reference
 values that the test suite enforces. Nothing in the app is asserted without a derivation.
 
-**Engine version:** `chem-sim/1.0.0` · **Tests:** `tests/unit/` (106 assertions, all passing)
+**Engine version:** `chem-sim/1.0.0` · **Tests:** 230 vitest assertions + a pinned
+1,891-pair coverage matrix (`tests/unit/coverage-matrix.snapshot.tsv`), all passing
 
 ## Global assumptions (surfaced in every result)
 
@@ -123,11 +124,89 @@ Workbench-level pinned values (integration + browser journeys):
   approximation), explicit "curated reaction list" warning, **no balanced equation**.
 - 0.1 M NaOH + indicator (51 mL) → pH **12.99**; phenolphthalein → **pink** (transition 8.2–10.0).
 - HCl 0.0025 mol / 25 mL → pH **1.00** (mobile journey).
-- Every dataset molar mass matches the engine parser (36/36 ≤ 0.011 g/mol).
+- Every dataset molar mass matches the engine parser (62/62 ≤ 0.011 g/mol).
+
+## Phase-1 rule engine (2026-12-19)
+
+After the curated registry, a deterministic rule chain classifies any remaining pair
+(`src/engines/chemistry/rules/`). Priority order, first match wins:
+
+1. **Curated reactions** (15, subset matching) — unchanged, always on top.
+2. **Not-modeled guards** — alkali metal (Na/K/Ca… from `metal` records) in an aqueous
+   medium, or an oxidising acid (HNO₃) + any metal → explicit `not-modeled` (en/bn)
+   instead of a guessed pathway (NOₓ / violent water chemistry are out of scope).
+3. **Gas evolution** — carbonate/bicarbonate (CO₃/HCO₃ anion) × acid
+   {HCl, HBr, H₂SO₄, HNO₃, CH₃COOH, HF, H₃PO₄} → salt + H₂O + CO₂; CO₂ via ideal gas
+   law at solution T (sources: s1, s3). No ΔH sourced → no ΔT (stated).
+4. **Precipitation** — both ion pairings present and **Q > Ksp** with proper exponents
+   (Q = [cation]^catExp × [anion]^anExp). Ksp table (18 entries, source s4
+   solubility products + s1 CRC): AgCl 1.8×10⁻¹⁰, PbCl₂ 1.7×10⁻⁵, AgBr 5.0×10⁻¹³,
+   AgI 8.5×10⁻¹⁷, Ag₂CO₃ 8.5×10⁻¹², PbI₂ 9.8×10⁻⁹, BaSO₄ 1.1×10⁻¹⁰, PbSO₄ 1.6×10⁻⁸,
+   CaCO₃ 3.3×10⁻⁹, BaCO₃ 5.1×10⁻⁹, Fe(OH)₃ 4×10⁻³⁸, Fe(OH)₂ 4.9×10⁻¹⁷,
+   Mg(OH)₂ 1.8×10⁻¹¹, Al(OH)₃ 1.3×10⁻³³, Ni(OH)₂ 5.5×10⁻¹⁶, Ca(OH)₂ 5.5×10⁻⁶,
+   Cu(OH)₂ 2.2×10⁻²⁰, Pb(OH)₂ 1.2×10⁻¹⁵ (25 °C). Below Ksp → no rule fires → honest
+   `no-reaction` (tested: dilute KI + Pb(NO₃)₂, Q = 1×10⁻⁹ < 9.8×10⁻⁹).
+   Mass is stoichiometric (complete precipitation); residual solubility is not solved
+   (stated limitation). Valid temperature for the observation: 15–35 °C.
+5. **Metal + cold water** — Na/Ca only: `2Na + 2H2O → 2NaOH + H2`
+   ΔH = −183.3 kJ/mol Na (−366.6 per event, s1 CRC) → exothermic ΔT modeled;
+   `Ca + 2H2O → Ca(OH)2 + H2` — no ΔH sourced → no ΔT (stated).
+6. **Metal + dilute acid** — non-alkali metal with E° < 0 × acid
+   {HCl, HBr, H₂SO₄, CH₃COOH} → salt + H₂ (activity series, s1 CRC).
+   **ΔH = ΔHf°(aqueous ion) × metal coefficient** (s1 CRC: Al −531, Mg −466.9,
+   Ca −542.8, Zn −153.9, Fe −89.1, Ni −54.0, Sn −8.8, Pb −1.7, Na −240.1 kJ/mol);
+   e.g. 2Al + 6HBr → ΔH = 2 × −531 = −1062 kJ per event. Kinetics/rate not modeled.
+7. **Single displacement** — metal A (Mg, Al, Zn, Fe, Ni, Sn, Pb, Cu) + dissolved
+   cation B (inventory salts, excluding alkali metals and the metal itself) when
+   E°(B) > E°(A) → A-salt + B. Marked `validated: false` → status
+   `educational-approximation`; pH and colour not modeled (stated). FeCl₃ excluded
+   as a target (Fe³⁺ would oxidise the metal — out of scope).
+8. **Acid–base neutralisation** — any real acid × any real base → charge-LCM salt
+   builder (Ca²⁺×Cl⁻ → CaCl₂, Al³⁺×SO₄²⁻ → Al₂(SO₄)₃, Zn²⁺×CH₃COO⁻ → Zn(CH₃COO)₂)
+   + H₂O (N = anion-charge × acid protons per OH,0 when the base is an amine).
+   Strong×strong → ΔH = −57.1 kJ per mol H₂O (s1 CRC); any weak partner → no ΔH
+   sourced → no ΔT (stated). NH₄⁺ salt + OH⁻ base → salt + H₂O + NH₃(aq) (amine
+   kept aqueous so the pH model sees the weak base).
+9. **Fallback** — nothing matched → `no-reaction` (properties only, pH from actual
+   remaining composition) or `not-modeled` — never an invented product.
+
+**Hydrolysis additions** (pH of generated salt solutions; pedagogical approximations,
+noted as assumptions in-app): Al³⁺ salts Ka 1.4×10⁻⁵ (per Al), Fe³⁺ 6.3×10⁻³,
+CuSO₄ ~1×10⁻⁸, Zn²⁺/Fe²⁺/Ni²⁺ ~1×10⁻¹⁰ (approx), NaF Kb 1.5×10⁻¹⁰,
+Na₃PO₄ Kb 0.0208 (Kw/Ka₃), NaHCO₃ amphoteric pKa 6.35/10.33 → pH 8.34 at 0.01 M.
+Neutral salts (NaCl, KNO₃…) → pH 7 with "hydrolysis ignored" stated.
+
+**Data fixes applied with Phase 1** (no test pinned the old values): NH₄Cl
+Ka 5.6×10⁻¹⁰ (was 5.6×10⁻⁶), CH₃COONa Kb 5.6×10⁻¹⁰ (was 5.6×10⁻⁵ — both derived
+as Kw/counterpart), H₂SO₄ nProtons 2 (was 1), Na₂CO₃ nHydroxides removed (ions
+carry OH-free carbonate), HNO₃ marked oxidising.
+
+## Coverage matrix (Phase 2)
+
+`tests/unit/coverage-matrix.test.ts` pins **every pair** of the 62 inventory
+chemicals (1,891 pairs) under one canonical input — 0.01 mol each, 25 °C, 100 mL —
+to `tests/unit/coverage-matrix.snapshot.tsv` (one line per pair:
+`a+b|status|equation|pH|T|precipG|gasMol|reason`). Current distribution:
+
+| Classification | Pairs |
+| --- | --- |
+| validated | 246 |
+| educational-approximation | 49 |
+| not-modeled (alkali/oxidising trigger recorded) | 60 |
+| no-reaction | 1,536 |
+| **total** | **1,891 (100 % classified, none throw)** |
+
+Regenerate after intentional changes:
+`UPDATE_MATRIX=1 npx vitest run tests/unit/coverage-matrix.test.ts`.
+A determinism test rebuilds the matrix twice and requires byte-identical output.
 
 ## What is NOT modeled (stated in-app)
 
 Reaction kinetics, equilibrium constants vs temperature, activity coefficients at high
-concentration, viscous/mixed solvents, side reactions, non-ideal gas behavior. When a
-chemical combination is outside the curated registry, the result is `not-modeled` with an
-explanation — never a guessed outcome.
+concentration, viscous/mixed solvents, side reactions, non-ideal gas behavior.
+Redox couples outside the activity-series pathway (e.g. Cu²⁺ + I⁻ → CuI + I₂) and
+amphoteric hydroxide redissolution (Zn(OH)₂ in excess base) are deliberately not
+modeled — they return `no-reaction`/`not-modeled` rather than a guessed outcome.
+When a chemical combination is outside the curated registry **and** no rule applies,
+the result is `not-modeled` or `no-reaction` with an explanation — never a guessed
+outcome.
