@@ -6,6 +6,20 @@ Format loosely follows Keep a Changelog.
 ## [Unreleased] — 2026-12-19 (open-ended workbench redesign)
 
 ### Added
+- **Phase 2 — coverage matrix & scientific validation** (roadmap): a pinned
+  **pairwise coverage matrix** (`tests/unit/coverage-matrix.test.ts` +
+  `coverage-matrix.snapshot.tsv`) binds the classification of **all 1,891
+  chemical pairs** (246 validated · 49 educational-approximation · 60
+  not-modeled with recorded reason · 1,536 no-reaction) under one canonical
+  input, plus a byte-level determinism check; `SCIENTIFIC_VALIDATION.md`
+  documents every Phase-1 rule with sources, valid ranges and limitations
+  (Ksp table, activity series, ΔHf°(aq), hydrolysis approximations, data
+  fixes); a new **kitchen-sink browser journey** (16th) drives one bench with
+  three simultaneous mixtures — acid+base → pH 7.00, carbonate+acid → CO₂,
+  Zn+HCl → H₂ — and proves each vessel's analysis stays isolated.
+  Tests: 232/232 · journeys 16/16.
+
+### Added
 - **Phase 1 — rule-based reaction engine + data expansion** (see
   `docs/REACTION_COVERAGE_ROADMAP.md`): inventory grows **36 → 62 chemicals**
   (new acids HBr/HF/H₂SO₃/H₃PO₄/HNO₂, bases Ba(OH)₂/Al(OH)₃/Mg(OH)₂, salts

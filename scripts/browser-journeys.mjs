@@ -555,6 +555,85 @@ await step("15-not-modeled-alkali-metal", async () => {
   await waitText("Alkali-metal chemistry is not modeled");
 });
 
+await step("16-kitchen-sink-bench", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+
+  const selectVessel = (testid, index) =>
+    page.evaluate(
+      (tid, i) => {
+        const svgs = document.querySelectorAll(`[data-testid="${tid}"] svg`);
+        if (!svgs[i]) throw new Error(`vessel ${tid}[${i}] not found`);
+        svgs[i].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      },
+      testid,
+      index,
+    );
+
+  // Beaker A — acid + base → neutral salt (rule engine / curated).
+  await selectVessel("bench-item-beaker", 0);
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await selectOption("add-chem-select", "naoh");
+  await selectOption("add-mode", "solution"); // solid chemical auto-switched the mode
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await waitText("HCl + NaOH → NaCl + H2O");
+  await waitText("pH = 7.00");
+  await waitText("validated");
+
+  // Beaker B — carbonate + acid → CO2 gas.
+  await selectVessel("bench-item-beaker", 1);
+  await selectOption("add-chem-select", "na2co3");
+  await selectOption("add-mode", "solution"); // solid chemical auto-switched the mode
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "20");
+  await clickTestId("add-substance");
+  await waitText("Na2CO3 + 2HCl → 2NaCl + H2O + CO2");
+  await waitText("CO₂");
+  await waitText("validated");
+
+  // Test tube — metal + acid → H2 with a temperature rise.
+  await clickTestId("palette-test-tube");
+  await waitText("Test tube");
+  await selectVessel("bench-item-test-tube", 0);
+  await selectOption("add-chem-select", "zn");
+  await selectOption("add-mode", "solid");
+  await setInput("solid-value", "0.13");
+  await clickTestId("add-substance");
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "25");
+  await clickTestId("add-substance");
+  await waitText("Zn + 2HCl → ZnCl2 + H2");
+  await waitText("validated");
+
+  // Isolation: beaker A's analysis reports only ITS mixture.
+  await selectVessel("bench-item-beaker", 0);
+  await waitText("HCl + NaOH → NaCl + H2O");
+  const aText = await page.evaluate(
+    () => document.querySelector('[data-testid="analysis-panel"]')?.innerText ?? "",
+  );
+  if (aText.includes("Na2CO3")) {
+    throw new Error(`beaker A analysis leaks another vessel's chemistry: ${aText.slice(0, 300)}`);
+  }
+  if (aText.includes("Zn + 2HCl")) {
+    throw new Error(`beaker A analysis leaks the test tube's chemistry: ${aText.slice(0, 300)}`);
+  }
+});
+
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));
 const fatal = issues.filter((i) => i.kind === "pageerror" || i.kind === "step");
 console.log(`\nTOTAL ISSUES: ${issues.length} (fatal: ${fatal.length})`);

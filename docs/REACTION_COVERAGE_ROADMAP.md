@@ -2,7 +2,7 @@
 
 **Goal:** প্রতিটি রসায়ন পদার্থ তার **প্রকৃত বৈশিষ্ট্য অনুযায়ী** বিক্রিয়া করবে — কার সাথে মেশালে কী উৎপন্ন হবে, কেমন reaction হবে (কত মোল, কত তাপ, pH কত, কোন অবক্ষেপ/গ্যাস) — সবকিছু **একই ২ডি ওয়ার্কবেঞ্চে** দৃশ্যমান হবে। কোনো ফলাফল ছাড়া আঁকা হবে না, LLM কখনো product/সংখ্যা উদ্ভাবন করবে না।
 
-> অবস্থা (2026-12-19): ওয়ার্কবেঞ্চ, ইঞ্জিন, ৩৬ compounds, ১৫ curated reactions, ১৫ equipment, tools, Bangla panels — সব live (`aeee3bf`)। এই রোডম্যাপ পরবর্তী ধাপের কাজ।
+> অবস্থা (2026-12-19): Phase 1 ✅ + Phase 2 ✅ — ৬২ compounds, rule engine (৬ পরিবার), ১৮৯১-জোড়া coverage matrix, ১৫ curated reactions, ১৫ equipment, ১৬ browser journeys — সব live (`94ad3e6`+)। পরবর্তী: Phase 3 (২ডি ভিজ্যুয়াল)।
 
 ---
 
@@ -54,12 +54,12 @@
 
 ---
 
-## Phase 2 — কভারেজ ম্যাট্রিক্স ও বৈজ্ঞানিক যাচাই
+## Phase 2 — কভারেজ ম্যাট্রিক্স ও বৈজ্ঞানিক যাচাই ✅ DONE (2026-12-19)
 
-1. **Pairwise matrix test:** ৯০ compound → ~৪০০০ জোড়ার প্রতিটি classification snapshot-test হিসেবে বাঁধা (reacts → expected products/mass/pH; না-হলে honest reason)।
-2. **SCIENTIFIC_VALIDATION.md** আপডেট: নতুন rule ও compound-এর source, valid range, limitation।
-3. **Browser journey "kitchen-sink":** একটা বেঞ্চে একাধিক মিশ্রণ (acid+base+carbonate+metal) — প্রতিটির result সঠিক ও স্বচ্ছ।
-4. প্রতিটি rule-এর জন্য একটি করে টিউটোরিয়াল seed (ঐচ্ছিক, control নয়)।
+1. **Pairwise matrix test:** ✅ ৬২ compound → **১,৮৯১ জোড়া** প্রতিটি snapshot-এ বাঁধা (`coverage-matrix.snapshot.tsv` — status/equation/pH/T/mass/gas/reason প্রতি জোড়া এক লাইনে) + determinism টেস্ট।
+2. **SCIENTIFIC_VALIDATION.md** আপডেট: ✅ প্রতিটি rule-এর source, valid range, limitation + Ksp/ΔHf°/hydrolysis টেবিল + ডেটা-ফিক্স।
+3. **Browser journey "kitchen-sink":** ✅ journey ১৬ — এক বেঞ্চে ৩টি মিশ্রণ (beaker A: acid+base → pH 7.00; beaker B: carbonate+acid → CO₂; test tube: Zn+HCl → H₂), প্রতিটির analysis আলাদা ও স্বচ্ছ।
+4. প্রতিটি rule-এর জন্য একটি করে টিউটোরিয়াল seed (ঐচ্ছিক, control নয়) — **deferred** (ঐচ্ছিক আইটেম; Phase 5-এর UI/i18n কাজের সাথে যোগ হবে)।
 
 **Acceptance:** matrix শতভাগ শ্রেণিবদ্ধ; docs আপডেটেড; journeys শুন্য error।
 
