@@ -9,6 +9,7 @@ import type { LabItem, SimulationResult } from "@/domain/types";
 import { useL } from "@/i18n/I18nProvider";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
 import { liquidVolumeMl } from "@/state/workspace-store";
+import { PhStrip } from "./PhStrip";
 
 export interface AnalysisPanelProps {
   item: LabItem | null;
@@ -81,6 +82,12 @@ export function AnalysisPanel({ item, analysis }: AnalysisPanelProps) {
                 : L("validated", "যাচাইকৃত")}
         </span>
       </div>
+
+      {analysis?.ph && (
+        <div className="pt-0.5">
+          <PhStrip ph={analysis.ph.value} />
+        </div>
+      )}
 
       <AnalysisView result={analysis} />
     </div>

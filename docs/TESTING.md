@@ -15,7 +15,7 @@
 ## Running
 
 ```bash
-npm test           # vitest run tests/  → 232 tests (unit + integration)
+npm test           # vitest run tests/  → 258 tests (unit + integration)
 npm run test:watch # watch mode
 npm run test:browser  # real-browser journeys (needs a running prod server, see below)
 npm run typecheck  # tsc --noEmit
@@ -49,13 +49,14 @@ Notes:
 | `tests/unit/molar-masses.test.ts` | 62 | Every compound record's molar mass vs the engine's `molarMassValue(formula)` (≤ 0.011 g/mol) |
 | `tests/unit/rules-engine.test.ts` | 31 | **Phase-1 rule engine**: salt builder (charge LCM, polyatomic parentheses), pinned results per rule (neutralisation, carbonate→CO₂, precipitation Q>Ksp with exponents, metal+acid/metal+water, single displacement), honest not-modeled/no-reaction fallbacks, curated-priority, and a **pairwise sweep of all 62×61/2 chemical pairs** classified without throwing |
 | `tests/unit/coverage-matrix.test.ts` | 2 | **Phase-2 pairwise coverage matrix**: all 1,891 chemical pairs classified under a canonical input (0.01 mol each, 25 °C, 100 mL) and pinned line-by-line to `coverage-matrix.snapshot.tsv` (status, equation, pH, T, precipitate mass, gas moles, not-modeled reason) + byte-level determinism (two builds identical). Regenerate: `UPDATE_MATRIX=1 npx vitest run tests/unit/coverage-matrix.test.ts` |
+| `tests/unit/visuals.test.tsx` | 26 | **Phase-3 engine→visual parity**: bubble-count/precipitate-height formulas pinned to engine moles/grams; observation-key → visual coverage for all 11 keys; VesselGlyph + pH-strip render asserts; **the same SimulationResult's precipitate mass / gas moles / pH feed both the analysis numbers and the visuals** |
 | `tests/unit/storage.test.ts` | 5 | **IndexedDB round-trips against fake-indexeddb**: save/list/get/overwrite/delete, newest-first ordering, locale persistence, id uniqueness |
 | `tests/integration/lab-journey.test.tsx` | 11 | Open-ended workbench journeys: two containers → add → pour → pH 7.00 validated; Zn pinned numbers (0.41 / 36.3 °C / H₂ 0.388 L); honest no-reaction; precipitation 0.1433 g; CO₂ gas; indicator pink at pH 12.99; undo/redo/clear; save→clear→reopen; tutorial Start seeds the bench; challenge quiz feedback; **bench tools** (thermometer reads 25→35 °C, balance weighs, burner heats a target) |
 | `tests/integration/views-modes-sweep.test.tsx` | 15 | Crash sweep: analysis provenance for all 4 tutorial seeds, Zn numbers in UI, palette/search/filters, mobile sheet toggles, quick start, save→My Experiments→reopen→report, all 7 calculator tabs, all 4 detail pages |
 | `scripts/browser-journeys.mjs` | 16 journeys | Real Chromium against the production build: home, tutorial→workbench (pH 7.00), open workbench flow (**drag** + add + pour → pH 7.00), honest no-reaction, precipitation, undo/redo/clear, save→clear→reopen, periodic (118 cells), calculators, **mobile 390×844 bottom sheets** + pH 1.00, Bangla locale persistence (incl. workbench copy) across reload, **bench tools measure/weigh/heat**, **tablet 768×1024** (no overflow, sheets + pH 1.00), **rule-engine KI+Pb(NO₃)₂ → yellow PbI₂ (validated)**, **Na + HCl → honest not-modeled**,
   **kitchen-sink bench** (acid+base → pH 7.00 in beaker A, carbonate+acid → CO₂ in beaker B, Zn+HCl → H₂ in a test tube — each vessel's analysis isolated) |
 
-**Current status: 232/232 vitest tests passing · browser journeys 16/16 with zero
+**Current status: 258/258 vitest tests passing · browser journeys 16/16 with zero
 console/page/request errors.**
 
 ## Incident log (why each layer exists)

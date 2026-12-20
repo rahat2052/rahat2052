@@ -6,6 +6,7 @@
  * precipitate layer, gas bubbles, temperature reading.
  */
 import type { ReactNode } from "react";
+import { bubbleCount, precipitateHeightPx } from "./visuals";
 
 const GLASS = "#7dd3fc";
 const GLASS_DIM = "rgba(125, 211, 252, 0.35)";
@@ -23,10 +24,14 @@ export interface VesselGlyphProps {
   selected?: boolean;
   /** Container temperature reading (°C). */
   temperatureC?: number;
-  /** Gas bubbles from an engine result. */
-  bubbling?: boolean;
+  /** Engine gas moles (observation params) — drives bubble count/rate. */
+  gasMoles?: number;
   /** Precipitate color from an engine result. */
   precipitateColor?: string | null;
+  /** Engine precipitate grams — drives the layer height. */
+  precipitateG?: number;
+  /** Engine computed a temperature rise (exothermic ΔH). */
+  exothermic?: boolean;
   /** Equipment label (aria). */
   label: string;
 }
@@ -43,20 +48,45 @@ function Badge({ temp }: { temp?: number }) {
   );
 }
 
-function Bubbles() {
+function Bubbles({ moles }: { moles: number }) {
+  const count = bubbleCount(moles);
+  if (count === 0) return null;
+  // Rate ∝ moles: more gas → faster bubbles (1.0 s at ≥ 0.02 mol, 2.0 s at 0).
+  const intensity = Math.min(1, moles / 0.02);
+  const duration = 2 - intensity;
   return (
-    <g aria-hidden="true">
-      {[0, 1, 2].map((i) => (
+    <g
+      aria-hidden="true"
+      data-testid="vessel-bubbles"
+      data-bubble-count={count}
+      data-gas-moles={moles}
+    >
+      {Array.from({ length: count }, (_, i) => (
         <circle
           key={i}
-          cx={38 + i * 22}
-          cy={92}
-          r={3 + (i % 2)}
+          cx={20 + ((i * 19) % 74)}
+          cy={94 - (i % 3) * 7}
+          r={2 + (i % 2)}
           fill="rgba(255,255,255,0.7)"
           className="lab-bubble"
-          style={{ animationDelay: `${i * 0.45}s` }}
+          style={{
+            animationDelay: `${(i % 7) * 0.25}s`,
+            animationDuration: `${duration}s`,
+          }}
         />
       ))}
+    </g>
+  );
+}
+
+/** Exothermic marker: the engine computed a temperature rise (−ΔH). */
+function ExothermicBadge() {
+  return (
+    <g aria-hidden="true" data-testid="vessel-exothermic">
+      <rect x={42} y={-4} width={40} height={16} rx={4} fill="#3b2507" stroke="#b45309" />
+      <text x={62} y={7} fontSize={9} fill="#fbbf24" textAnchor="middle" fontFamily="monospace">
+        −ΔH
+      </text>
     </g>
   );
 }
@@ -107,22 +137,29 @@ function PrecipitateLayer({
   w,
   yBottom,
   color,
+  massG,
 }: {
   x: number;
   w: number;
   yBottom: number;
   color: string;
+  massG: number;
 }) {
+  const h = precipitateHeightPx(massG);
+  if (h <= 0) return null;
   return (
     <rect
       x={x + 2}
-      y={yBottom - 9}
+      y={yBottom - h}
       width={w - 4}
-      height={9}
+      height={h}
       fill={color}
       opacity={0.9}
       rx={2}
       aria-hidden="true"
+      data-testid="precipitate-layer"
+      data-mass-g={Math.round(massG * 10000) / 10000}
+      style={{ transition: "y 600ms ease, height 600ms ease" }}
     />
   );
 }
@@ -135,8 +172,10 @@ export function VesselGlyph({
   solidG = 0,
   selected = false,
   temperatureC,
-  bubbling = false,
+  gasMoles = 0,
   precipitateColor = null,
+  precipitateG = 0,
+  exothermic = false,
 }: VesselGlyphProps) {
   const stroke = selected ? SELECT : GLASS;
   const sw = selected ? 3 : 2;
@@ -147,7 +186,8 @@ export function VesselGlyph({
   const body = (inner: ReactNode) => (
     <>
       {inner}
-      {bubbling && <Bubbles />}
+      {gasMoles > 0 && <Bubbles moles={gasMoles} />}
+      {exothermic && <ExothermicBadge />}
       <Badge temp={temperatureC} />
     </>
   );
@@ -169,7 +209,7 @@ export function VesselGlyph({
           <path d="M104 18 q12 2 14 10" fill="none" stroke={stroke} strokeWidth={sw} />
           <LiquidRect x={12} y={16} w={96} h={122} fill={fraction} color={color} />
           {precipitateColor && fraction > 0 && (
-            <PrecipitateLayer x={12} w={96} yBottom={138} color={precipitateColor} />
+            <PrecipitateLayer x={12} w={96} yBottom={138} color={precipitateColor} massG={precipitateG} />
           )}
           {solids && fraction === 0 && (
             <rect x={30} y={128} width={60} height={8} rx={2} fill="#94a3b8" />
@@ -190,7 +230,7 @@ export function VesselGlyph({
           />
           <LiquidRect x={42} y={16} w={36} h={94} fill={fraction} color={color} />
           {precipitateColor && fraction > 0 && (
-            <PrecipitateLayer x={42} w={36} yBottom={124} color={precipitateColor} />
+            <PrecipitateLayer x={42} w={36} yBottom={124} color={precipitateColor} massG={precipitateG} />
           )}
           {solids && (
             <rect x={48} y={116} width={24} height={7} rx={2} fill="#94a3b8" />
@@ -213,7 +253,7 @@ export function VesselGlyph({
             className="transition-all duration-500"
           />
           {precipitateColor && fraction > 0 && (
-            <PrecipitateLayer x={28} w={64} yBottom={113} color={precipitateColor} />
+            <PrecipitateLayer x={28} w={64} yBottom={113} color={precipitateColor} massG={precipitateG} />
           )}
           {solids && <rect x={44} y={106} width={32} height={7} rx={2} fill="#94a3b8" />}
           <line x1={44} y1={14} x2={76} y2={14} stroke={stroke} strokeWidth={sw} />
@@ -235,7 +275,7 @@ export function VesselGlyph({
           <rect x={30} y={130} width={60} height={10} rx={3} fill="rgba(125,211,252,0.15)" stroke={stroke} strokeWidth={1.5} />
           <LiquidRect x={40} y={16} w={40} h={112} fill={fraction} color={color} />
           {precipitateColor && fraction > 0 && (
-            <PrecipitateLayer x={40} w={40} yBottom={126} color={precipitateColor} />
+            <PrecipitateLayer x={40} w={40} yBottom={126} color={precipitateColor} massG={precipitateG} />
           )}
           {[38, 62, 86, 110].map((yy) => (
             <line key={yy} x1={72} y1={yy} x2={80} y2={yy} stroke={GLASS_DIM} strokeWidth={1.5} />
@@ -298,8 +338,18 @@ export function VesselGlyph({
             d={`M${60 - 40 * fraction} 96 a${40 * fraction} ${22 * fraction} 0 0 0 ${80 * fraction} 0 z`}
             fill={fraction > 0 ? color : "transparent"}
           />
-          {precipitateColor && fraction > 0 && (
-            <rect x={40} y={90} width={40} height={5} rx={2} fill={precipitateColor} />
+          {precipitateColor && fraction > 0 && precipitateHeightPx(precipitateG) > 0 && (
+            <rect
+              x={40}
+              y={90 - precipitateHeightPx(precipitateG)}
+              width={40}
+              height={precipitateHeightPx(precipitateG)}
+              rx={2}
+              fill={precipitateColor}
+              data-testid="precipitate-layer"
+              data-mass-g={Math.round(precipitateG * 10000) / 10000}
+              style={{ transition: "y 600ms ease, height 600ms ease" }}
+            />
           )}
           <text x={60} y={136} fontSize={10} fill="#9aabca" textAnchor="middle">
             Watch glass
@@ -319,8 +369,18 @@ export function VesselGlyph({
             d={`M${60 - 44 * fraction} 84 a${44 * fraction} ${30 * fraction} 0 0 0 ${88 * fraction} 0 z`}
             fill={fraction > 0 ? color : "transparent"}
           />
-          {precipitateColor && fraction > 0 && (
-            <rect x={34} y={78} width={52} height={6} rx={2} fill={precipitateColor} />
+          {precipitateColor && fraction > 0 && precipitateHeightPx(precipitateG) > 0 && (
+            <rect
+              x={34}
+              y={78 - precipitateHeightPx(precipitateG)}
+              width={52}
+              height={precipitateHeightPx(precipitateG)}
+              rx={2}
+              fill={precipitateColor}
+              data-testid="precipitate-layer"
+              data-mass-g={Math.round(precipitateG * 10000) / 10000}
+              style={{ transition: "y 600ms ease, height 600ms ease" }}
+            />
           )}
           <text x={60} y={136} fontSize={10} fill="#9aabca" textAnchor="middle">
             Evaporating dish

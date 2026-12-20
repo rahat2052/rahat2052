@@ -2,7 +2,7 @@
 
 **Goal:** প্রতিটি রসায়ন পদার্থ তার **প্রকৃত বৈশিষ্ট্য অনুযায়ী** বিক্রিয়া করবে — কার সাথে মেশালে কী উৎপন্ন হবে, কেমন reaction হবে (কত মোল, কত তাপ, pH কত, কোন অবক্ষেপ/গ্যাস) — সবকিছু **একই ২ডি ওয়ার্কবেঞ্চে** দৃশ্যমান হবে। কোনো ফলাফল ছাড়া আঁকা হবে না, LLM কখনো product/সংখ্যা উদ্ভাবন করবে না।
 
-> অবস্থা (2026-12-19): Phase 1 ✅ + Phase 2 ✅ — ৬২ compounds, rule engine (৬ পরিবার), ১৮৯১-জোড়া coverage matrix, ১৫ curated reactions, ১৫ equipment, ১৬ browser journeys — সব live (`94ad3e6`+)। পরবর্তী: Phase 3 (২ডি ভিজ্যুয়াল)।
+> অবস্থা (2026-12-18): Phase 1 ✅ + Phase 2 ✅ + Phase 3 ✅ — ৬২ compounds, rule engine (৬ পরিবার), ১৮৯১-জোড়া coverage matrix, engine-সংখ্যা-নির্ভর বুদবুদ/অবক্ষেপ/তাপ/pH-স্ট্রিপ ভিজ্যুয়াল, ১৫ curated reactions, ১৫ equipment, ১৬ browser journeys — সব live। পরবর্তী: Phase 4 (যন্ত্রপাতির কাজের প্রবাহ; titration curve ওখানেই)।
 
 ---
 
@@ -65,18 +65,31 @@
 
 ---
 
-## Phase 3 — সমৃদ্ধ ২ডি ভিজ্যুয়াল ফিডব্যাক (সব reaction-এ দৃশ্যমান)
+## Phase 3 — সমৃদ্ধ ২ডি ভিজ্যুয়াল ফিডব্যাক ✅ DONE (2026-12-18)
 
 সবটাই **engine-সংখ্যা থেকে** তৈরি (animation নয়, ফলাফলের প্রতিফলন):
 
-1. **বুদবুদ:** হার ∝ gas moles (কত mol CO₂/H₂ হলো তার সমানুপাতে), থামবে যখন শেষ।
-2. **অবক্ষেপ:** স্তরের উচ্চতা ∝ precipitate grams; পরিষ্কার settling।
-3. **রং:** solutionColor + pH-গ্রেডিয়েন্ট স্ট্রিপ (selected container-এ pH স্কেল)।
-4. **তাপ:** তাপমাত্রা বাড়লে হালকা glow + badge; exothermic ΔH চিহ্ন।
-5. **Titration curve গ্রাফ** (Phase 4-এর সাথে) — pH vs volume, engine থেকে।
-6. **পার্টিকেল মিনি-ভিউ (ঐচ্ছিক):** নির্বাচিত container-এ ২ডি ডট দিয়ে species — শুধু তখনই যখন data আছে।
+1. **বুদবুদ ✅:** হার ∝ gas moles — `round(moles×400)+3` (3–14, 0 → নেই),
+   cycle 1–2 s ∝ moles; `vessel-bubbles` + `data-bubble-count`।
+2. **অবক্ষেপ ✅:** স্তরের উচ্চতা `4 + √g × 9` px (4–24, 600 ms settling),
+   রং observation key থেকে (৫ রঙের টেবিল); `data-mass-g`। `solid-dissolved`
+   হলে বেঞ্চের কণা মুছে যায়।
+3. **রং ✅:** `result.solutionColor.hex` (ইঙ্গিতকারী) + **pH-গ্রেডিয়েন্ট স্ট্রিপ**
+   (analysis panel-এ, marker = engine pH, `ph/14 × 100%`)।
+4. **তাপ ✅:** engine `Heat released`/`Temperature rise ΔT` থাকলে `−ΔH` badge
+   (`vessel-exothermic`) + হালকা `.lab-warm` glow; ≥ 60 °C-তে `.lab-hot`।
+5. **Titration curve গ্রাফ** — **Phase 4-এ স্থানান্তরিত** (pH engine প্রস্তুত;
+   curve builder + graph UI আলাদা কাজ)।
+6. **পার্টিকেল মিনি-ভিউ (ঐচ্ছিক):** deferred (ন্যূনতম অগ্রাধিকার)।
 
-**Acceptance:** প্রতিটি observation key-এর জন্য দৃশ্য আছে; দৃশ্য ও analysis panel একই engine result থেকে (test দিয়ে প্রমাণ)।
+**Tests:** `tests/unit/visuals.test.tsx` (26) — formula pins, **একই
+SimulationResult থেকে analysis সংখ্যা === glyph সংখ্যা (parity)**, **১১টি
+observation key-এর সবকিছুর জন্য দৃশ্য coverage**, glyph/strip render asserts।
+Journey 16-এ live bubble count + `ph-strip data-ph="7"`। **258 unit tests ·
+16/16 journeys · browser-proven**।
+
+**Acceptance ✓:** প্রতিটি observation key-এর জন্য দৃশ্য আছে; দৃশ্য ও analysis
+panel একই engine result থেকে (test দিয়ে প্রমাণ)।
 
 ---
 

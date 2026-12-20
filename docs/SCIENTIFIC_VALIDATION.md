@@ -87,6 +87,27 @@ Observations asserted: `gas-evolved`, `solid-dissolved`, `temperature-rise`.
 > corrected to use the final temperature; the test now asserts ≈ 0.387 L, and template step
 > wording must match (see CHANGELOG).
 
+## Phase 3 — engine-derived visuals (2026-12-18)
+
+The bench glyphs are not decorated — every visual number comes from the same
+`SimulationResult` the analysis panel renders (`src/components/lab/visuals.ts`):
+
+| Visual | Engine source | Formula (pinned) |
+|---|---|---|
+| Bubble count | `gas-evolved` observation `params.moles` | `round(moles×400)+3`, clamp 3–14 (0 → none); cycle 1–2 s ∝ moles |
+| Precipitate layer | `precipitate-*` `params.massG` | `4 + √g × 9` px, clamp 4–24, 600 ms settle |
+| Bench pieces | `solid-dissolved` observation | cleared to 0 g when the engine says dissolved |
+| Solution colour | `result.solutionColor.hex` | same value as the analysis chip |
+| Warm halo + −ΔH | `calculated` `Heat released` / `Temperature rise ΔT` | `.lab-warm` glow; `.lab-hot` stays ≥ 60 °C |
+| pH strip marker | `result.ph.value` | `left = ph/14 × 100%` |
+
+**Parity proof** (`tests/unit/visuals.test.tsx`): one engine run's precipitate
+mass, gas moles and pH are asserted to equal the glyph attributes / strip
+marker — plus **all 11 observation keys → visual coverage** (gas-evolved,
+precipitate ×5 colours, temperature-rise, solution-warm, solid-dissolved,
+color-change, color-unchanged). Journey 16 asserts the live bubble count and
+`ph-strip` `data-ph` in the browser.
+
 ## Cross-cutting tests
 
 - **Equation balancer**: Fe+O₂→Fe₂O₃ [4,3,2]; CH₄+O₂ [1,2,1,2]; KMnO₄+HCl [2,16,2,2,8,5];
