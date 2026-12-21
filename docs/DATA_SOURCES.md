@@ -43,20 +43,33 @@ Files: `src/data/reactions.ts`, `src/data/experiments.ts`
 | AgNO₃ + NaCl → AgCl(s) + NaNO₃ | −65.5 | Enthalpy of precipitation (textbook) |
 | Zn + 2HCl → ZnCl₂ + H₂ | −153.9 | Standard enthalpy of Zn dissolution in acid (textbook) |
 
-All four reactions are marked `validated: true` and `virtualOnly: true`. Expected
-observations, conditions, and limitations are curated — the runtime never invents them.
+The four original stoichiometry demonstrations listed above are marked
+`validated: true` and `virtualOnly: true`. The experiment library now has seven guided
+seeds across six modeled reaction families:
 
-Reference values enforced by `tests/unit/experiments.test.ts` are derived from first
-principles in [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md).
+- `exp-na2co3-hcl` uses the curated carbonate gas-evolution record
+  `na2co3-hcl-gas` (CO2 volume is an ideal-gas estimate; dissolved gas is not modeled).
+- `exp-ni-cuso4` has no curated `reactionId`: the activity-series rule derives
+  `rule-disp-ni-cuso4` from the seeded inputs and reports an educational approximation;
+  rate, deposit growth, final solution color, and heat are not modeled.
+- `exp-ca-water` has no curated `reactionId`: the chemistry rule engine derives
+  `rule-water-ca` from the seeded inputs. No calcium-water enthalpy or temperature rise is
+  claimed.
+
+Expected observations, conditions, and limitations are data-driven — the runtime never
+invents products or physical effects. Reference values enforced by
+`tests/unit/experiments.test.ts` are pinned against engine output and independent
+stoichiometry in [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md).
 
 ## 4. Reference source ids
 
 | Id | Reference |
 | --- | --- |
 | `s1-crc-handbook` | CRC Handbook of Chemistry and Physics (standard atomic weights, physical constants) |
-| `s2-merck-index` | The Merck Index (compound properties) |
+| `s2-iupac-goldbook` | IUPAC Gold Book (chemical terminology) |
 | `s3-rsc-chemedu` | Royal Society of Chemistry educational resources |
-| `s4-iupac-green-book` | IUPAC Green Book (quantities, units, symbols) |
+| `s4-solubility-products` | CRC solubility-product data and reference tables |
+| `s4-crc-activity-series` | CRC standard-potential / activity-series reference data |
 | `s5-nist-webbook` | NIST Chemistry WebBook (thermochemical data) |
 
 ## 5. Code & assets

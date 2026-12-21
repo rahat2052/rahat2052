@@ -1,5 +1,5 @@
 /**
- * Regression tests for the four required demonstration experiments.
+ * Regression tests for all seven tutorial seeds and their engine outcomes.
  * Each test cross-checks engine output against independently computed
  * reference values (shown in comments) from stoichiometry first principles.
  */
@@ -16,6 +16,9 @@ const REQUIRED = [
   "exp-h2so4-naoh",
   "exp-agno3-nacl",
   "exp-zn-hcl",
+  "exp-na2co3-hcl",
+  "exp-ni-cuso4",
+  "exp-ca-water",
 ];
 
 function input(
@@ -30,12 +33,18 @@ function input(
   };
 }
 
-describe("required experiment library presence", () => {
-  it("all four required experiments exist", () => {
+function runTemplate(id: string) {
+  const template = EXPERIMENT_BY_ID[id];
+  if (!template?.defaultInput) throw new Error(`Template ${id} has no starter input`);
+  return runSimulation(input(template.defaultInput, template.defaultTotalVolumeMl ?? 100));
+}
+
+describe("tutorial experiment library presence", () => {
+  it("all seven tutorial seeds exist (the original four plus three rule-family seeds)", () => {
     for (const id of REQUIRED) {
       expect(EXPERIMENT_BY_ID[id], `missing ${id}`).toBeDefined();
     }
-    expect(EXPERIMENTS).toHaveLength(4);
+    expect(EXPERIMENTS).toHaveLength(7);
   });
 
   it("every experiment references an existing reaction and compounds", () => {
@@ -308,6 +317,71 @@ describe("experiment 4: Zn + HCl metal-acid", () => {
   });
 });
 
+describe("rule-family tutorial seeds", () => {
+  it("carbonate + acid seed is curated and pins CO2 stoichiometry and gas estimate", () => {
+    const result = runTemplate("exp-na2co3-hcl");
+    expect(EXPERIMENT_BY_ID["exp-na2co3-hcl"].reactionId).toBe("na2co3-hcl-gas");
+    expect(result.validationStatus).toBe("validated");
+    expect(result.reactionType).toBe("gas-evolution");
+    expect(result.balancedEquation).toBe("Na2CO3 + 2HCl → 2NaCl + H2O + CO2");
+    expect(result.products.find((p) => p.formula === "CO2")!.moles).toBeCloseTo(0.005, 10);
+    expect(result.products.find((p) => p.formula === "CO2")!.phase).toBe("g");
+    expect(result.unreacted).toHaveLength(0);
+    expect(result.calculated.find((c) => c.label.startsWith("CO₂ volume"))!.quantity.value).toBe(0.122);
+    expect(result.observations.map((o) => o.key)).toContain("gas-evolved");
+  });
+
+  it("Ni + CuSO4 seed actually fires the generated single-displacement rule", () => {
+    const template = EXPERIMENT_BY_ID["exp-ni-cuso4"];
+    expect(template.reactionId).toBeUndefined(); // no curated reaction bypasses the rule
+    const result = runTemplate("exp-ni-cuso4");
+    expect(result.validationStatus).toBe("educational-approximation");
+    expect(result.reactionType).toBe("single-displacement");
+    expect(result.reactionId).toBe("rule-disp-ni-cuso4");
+    expect(result.balancedEquation).toBe("Ni + CuSO4 → NiSO4 + Cu");
+    expect(result.products.find((p) => p.formula === "NiSO4")!.moles).toBeCloseTo(0.005, 10);
+    expect(result.products.find((p) => p.formula === "NiSO4")!.phase).toBe("aq");
+    expect(result.products.find((p) => p.formula === "Cu")!.moles).toBeCloseTo(0.005, 10);
+    expect(result.products.find((p) => p.formula === "Cu")!.phase).toBe("s");
+    expect(result.observations).toEqual([]); // this rule makes no fabricated visual claim
+    expect(result.limitations.join(" ")).toMatch(/kinetics|rate/i);
+  });
+
+  it("Ca + water seed exercises the generated metal-water rule, with water left over", () => {
+    const template = EXPERIMENT_BY_ID["exp-ca-water"];
+    expect(template.reactionId).toBeUndefined(); // rule-derived, not a curated record
+    const result = runTemplate("exp-ca-water");
+    expect(result.validationStatus).toBe("validated");
+    expect(result.reactionId).toBe("rule-water-ca");
+    expect(result.reactionType).toBe("metal-acid");
+    expect(result.balancedEquation).toBe("Ca + 2H2O → Ca(OH)2 + H2");
+    expect(result.products.find((p) => p.formula === "H2")!.moles).toBeCloseTo(0.005, 10);
+    expect(result.products.find((p) => p.formula === "H2")!.phase).toBe("g");
+    expect(result.unreacted.find((u) => u.formula === "H2O")!.moles).toBeCloseTo(5.54, 10);
+    expect(result.unreacted.find((u) => u.formula === "H2O")!.phase).toBe("l");
+    expect(result.ph!.value).toBe(13);
+    expect(result.temperatureC).toBeUndefined(); // no sourced enthalpy is claimed
+  });
+
+  it("the six guided rule families each have a tested Start seed", () => {
+    const seedCases = [
+      ["exp-hcl-naoh", "acid-base-neutralization", "hcl-naoh-neutralization"],
+      ["exp-agno3-nacl", "precipitation", "agno3-nacl-precipitation"],
+      ["exp-zn-hcl", "metal-acid", "zn-hcl-metal-acid"],
+      ["exp-na2co3-hcl", "gas-evolution", "na2co3-hcl-gas"],
+      ["exp-ni-cuso4", "single-displacement", "rule-disp-ni-cuso4"],
+      ["exp-ca-water", "metal-acid", "rule-water-ca"],
+    ] as const;
+    expect(seedCases).toHaveLength(6);
+    for (const [id, family, reactionId] of seedCases) {
+      const result = runTemplate(id);
+      expect(result.reactionType, id).toBe(family);
+      expect(result.reactionId, id).toBe(reactionId);
+      expect(result.balancedEquation, id).toBeTruthy();
+    }
+  });
+});
+
 describe("unsupported combinations are honestly reported", () => {
   it("reports no-reaction (properties only) for a non-reacting combination", () => {
     const r = runSimulation(
@@ -322,6 +396,11 @@ describe("unsupported combinations are honestly reported", () => {
     expect(r.validationStatus).toBe("no-reaction");
     expect(r.ph!.value).toBe(7);
     expect(r.balancedEquation).toBeUndefined();
+    expect(r.products).toEqual([]);
+    expect(r.unreacted.map((u) => [u.formula, u.moles, u.phase])).toEqual([
+      ["NaCl", 0.01, "aq"],
+      ["H2O", 0.5, "l"],
+    ]);
     expect(r.warnings[0].message).toMatch(/curated|supported/i);
   });
 
@@ -338,6 +417,8 @@ describe("unsupported combinations are honestly reported", () => {
     expect(v.ok).toBe(false);
     const r = runSimulation(bad);
     expect(r.validationStatus).toBe("not-modeled");
+    expect(r.products).toEqual([]);
+    expect(r.unreacted).toEqual([]); // rejected inputs do not run or draw particles
     expect(r.warnings.some((w) => w.message.includes("rejected"))).toBe(true);
   });
 

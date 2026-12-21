@@ -71,6 +71,8 @@ describe("rule — neutralisation (strong × strong)", () => {
     expect(r.validationStatus).toBe("validated");
     expect(r.balancedEquation).toBe("HNO3 + NaOH → NaNO3 + H2O");
     expect(r.reactionId).toBe("rule-neut-hno3-naoh");
+    expect(r.products.find((p) => p.formula === "NaNO3")!.phase).toBe("aq");
+    expect(r.products.find((p) => p.formula === "H2O")!.phase).toBe("l");
   });
 
   it("ξ = 0.005 mol → pH 7.00 and ΔT from −57.1 kJ/mol H2O", () => {
@@ -133,6 +135,9 @@ describe("rule — gas evolution (carbonate + acid)", () => {
     expect(r.observations.some((o) => o.key === "gas-evolved")).toBe(true);
     const co2 = r.calculated.find((c) => c.label.includes("gas produced"))!;
     expect(co2.quantity.value).toBeCloseTo(0.005, 6); // ξ = 0.005 mol
+    expect(r.products.find((p) => p.formula === "CO2")!.phase).toBe("g");
+    expect(r.products.find((p) => p.formula === "H2O")!.phase).toBe("l");
+    expect(r.products.find((p) => p.formula === "NaNO3")!.phase).toBe("aq");
   });
 
   it("solid CaCO3 + HBr → CaBr2 + H2O + CO2", () => {

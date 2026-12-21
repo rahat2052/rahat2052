@@ -962,6 +962,59 @@ await step("22-palette-categories-why", async () => {
   }
 });
 
+await step("23-carbonate-seed-particles", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/experiments/exp-na2co3-hcl`, { waitUntil: "networkidle0" });
+  await waitText("Carbonate + acid");
+  await clickButton("Start in lab");
+  await page.waitForFunction(() => location.pathname === "/lab", { timeout: 10000 });
+  await waitText("Na2CO3 + 2HCl → 2NaCl + H2O + CO2");
+  await page.waitForSelector('[data-testid="particle-view"]', { timeout: 5000 });
+  await page.evaluate(() =>
+    document.querySelector('[data-testid="particle-view"]')?.scrollIntoView({ block: "center" }),
+  );
+  const particleSummary = await page.evaluate(() => {
+    const view = document.querySelector('[data-testid="particle-view"]');
+    const row = [...document.querySelectorAll('[data-testid="particle-species"]')]
+      .find((el) => el.textContent.includes("CO2"));
+    return {
+      note: view?.innerText ?? "",
+      phase: row?.getAttribute("data-phase"),
+      dots: row?.getAttribute("data-dots"),
+    };
+  });
+  if (!particleSummary.note.includes("One dot ≈ scaled engine moles")) {
+    throw new Error(`schematic honesty note missing: ${particleSummary.note.slice(0, 220)}`);
+  }
+  if (particleSummary.phase !== "g" || particleSummary.dots !== "10") {
+    throw new Error(`engine-pinned CO2 row mismatch: ${JSON.stringify(particleSummary)}`);
+  }
+  await page.screenshot({ path: `${SHOTS}/23-carbonate-particles-en.png` });
+
+  // The same schematic note switches to authored Bangla through L().
+  await page.evaluate(() => {
+    const toggle = [...document.querySelectorAll("button, a")].find(
+      (el) => el.textContent.trim() === "বাংলা",
+    );
+    if (!toggle) throw new Error("Bangla locale toggle not found on the workbench");
+    toggle.click();
+  });
+  await page.waitForFunction(() => document.documentElement.lang === "bn", { timeout: 5000 });
+  const banglaNote = await page.$eval(
+    '[data-testid="particle-view"]',
+    (el) => el.innerText,
+  );
+  if (!banglaNote.includes("একটি বিন্দু ≈ স্কেল করা ইঞ্জিন মোল")) {
+    throw new Error(`Bangla particle note missing: ${banglaNote.slice(0, 220)}`);
+  }
+  const banglaGasRow = await page.$$eval('[data-testid="particle-species"]', (rows) =>
+    rows.find((row) => row.textContent.includes("CO2"))?.textContent ?? "",
+  );
+  if (!banglaGasRow.includes("গ্যাস")) {
+    throw new Error(`Bangla gas phase label missing: ${banglaGasRow}`);
+  }
+});
+
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));
 const fatal = issues.filter((i) => i.kind === "pageerror" || i.kind === "step");
 console.log(`\nTOTAL ISSUES: ${issues.length} (fatal: ${fatal.length})`);

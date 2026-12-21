@@ -35,7 +35,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     solubilityG100g: null,
     sources: ["s1-crc-handbook", "s3-rsc-chemedu"],
     dataStatus: "sourced",
-    usedInExperiments: ["exp-hcl-naoh", "exp-zn-hcl"],
+    usedInExperiments: ["exp-hcl-naoh", "exp-zn-hcl", "exp-na2co3-hcl"],
   },
   {
     id: "naoh",
@@ -195,7 +195,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     solubilityG100g: null,
     sources: ["s1-crc-handbook", "s2-iupac-goldbook"],
     dataStatus: "sourced",
-    usedInExperiments: [],
+    usedInExperiments: ["exp-ca-water"],
   },
   {
     id: "nacl-aq",
@@ -452,7 +452,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     solubilityG100g: 21.5,
     sources: ["s1-crc-handbook", "s3-rsc-chemedu"],
     dataStatus: "sourced",
-    usedInExperiments: [],
+    usedInExperiments: ["exp-na2co3-hcl"],
   },
   {
     id: "nahco3",
@@ -559,7 +559,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     solubilityG100g: 32.0,
     sources: ["s1-crc-handbook", "s4-solubility-products"],
     dataStatus: "sourced",
-    usedInExperiments: [],
+    usedInExperiments: ["exp-ni-cuso4"],
   },
   {
     id: "fecl3",
@@ -1645,7 +1645,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     solubilityG100g: null,
     sources: ["s1-crc-handbook", "s4-crc-activity-series"],
     dataStatus: "sourced",
-    usedInExperiments: [],
+    usedInExperiments: ["exp-ni-cuso4"],
   },
   {
     id: "sn",
@@ -1763,7 +1763,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     solubilityG100g: null,
     sources: ["s1-crc-handbook", "s4-crc-activity-series"],
     dataStatus: "sourced",
-    usedInExperiments: [],
+    usedInExperiments: ["exp-ca-water"],
   },
   {
     id: "co2",

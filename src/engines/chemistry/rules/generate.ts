@@ -305,8 +305,14 @@ function metalWater(entries: Entry[], hasMedium: boolean): GeneratedMatch | null
     const loose = `${m.rec.formula} + H2O → ${sym === "Na" ? "NaOH" : "Ca(OH)2"} + H2`;
     const rec = finishRecord(loose, base);
     if (rec) {
+      const reaction: ReactionRecord = {
+        ...rec,
+        products: rec.products.map((sp) =>
+          sp.formula === "H2" ? { ...sp, phase: "g" } : sp,
+        ),
+      };
       return {
-        reaction: rec,
+        reaction,
         warnings: [
           {
             severity: "info",
@@ -376,7 +382,15 @@ function gasEvolution(entries: Entry[], hasMedium: boolean): GeneratedMatch | nu
   };
   const loose = `${carb.rec.formula} + ${acid.rec.formula} → ${salt} + H2O + CO2`;
   const rec = finishRecord(loose, base);
-  return rec ? { reaction: rec, warnings } : null;
+  if (!rec) return null;
+  const reaction: ReactionRecord = {
+    ...rec,
+    products: rec.products.map((sp) => ({
+      ...sp,
+      phase: sp.formula === "CO2" ? "g" : sp.formula === "H2O" ? "l" : "aq",
+    })),
+  };
+  return { reaction, warnings };
 }
 
 /* ------------------------------------------------------------------ */
@@ -589,7 +603,14 @@ function metalAcid(entries: Entry[], hasMedium: boolean): GeneratedMatch | null 
     gasProductFormula: "H2",
   };
   const rec = finishRecord(loose, base);
-  return rec ? { reaction: rec, warnings } : null;
+  if (!rec) return null;
+  const reaction: ReactionRecord = {
+    ...rec,
+    products: rec.products.map((sp) =>
+      sp.formula === "H2" ? { ...sp, phase: "g" } : sp,
+    ),
+  };
+  return { reaction, warnings };
 }
 
 /* ------------------------------------------------------------------ */
@@ -652,7 +673,19 @@ function displacement(entries: Entry[], hasMedium: boolean): GeneratedMatch | nu
     sources: ["rule-engine"],
   };
   const rec = finishRecord(loose, base);
-  return rec ? { reaction: rec, warnings } : null;
+  if (!rec) return null;
+  // Equations in this rule family omit physical-state suffixes for the
+  // display string; retain the sourced input/product phases as engine data.
+  const reaction: ReactionRecord = {
+    ...rec,
+    reactants: rec.reactants.map((sp) =>
+      sp.formula === m.rec.formula ? { ...sp, phase: "s" } : { ...sp, phase: "aq" },
+    ),
+    products: rec.products.map((sp) =>
+      sp.formula === target.sym ? { ...sp, phase: "s" } : { ...sp, phase: "aq" },
+    ),
+  };
+  return { reaction, warnings };
 }
 
 /* ------------------------------------------------------------------ */
@@ -744,5 +777,13 @@ function neutralization(entries: Entry[], hasMedium: boolean): GeneratedMatch | 
   };
   const loose = `${acid.rec.formula} + ${base.rec.formula} → ${parts.join(" + ")}`;
   const rec = finishRecord(loose, baseRec);
-  return rec ? { reaction: rec, warnings } : null;
+  if (!rec) return null;
+  const reaction: ReactionRecord = {
+    ...rec,
+    products: rec.products.map((sp) => ({
+      ...sp,
+      phase: sp.formula === "H2O" ? "l" : "aq",
+    })),
+  };
+  return { reaction, warnings };
 }

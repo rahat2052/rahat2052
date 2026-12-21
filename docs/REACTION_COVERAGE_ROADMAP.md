@@ -2,7 +2,7 @@
 
 **Goal:** প্রতিটি রসায়ন পদার্থ তার **প্রকৃত বৈশিষ্ট্য অনুযায়ী** বিক্রিয়া করবে — কার সাথে মেশালে কী উৎপন্ন হবে, কেমন reaction হবে (কত মোল, কত তাপ, pH কত, কোন অবক্ষেপ/গ্যাস) — সবকিছু **একই ২ডি ওয়ার্কবেঞ্চে** দৃশ্যমান হবে। কোনো ফলাফল ছাড়া আঁকা হবে না, LLM কখনো product/সংখ্যা উদ্ভাবন করবে না।
 
-> অবস্থা (2026-12-21): **Phase 1 ✅ + Phase 2 ✅ + Phase 3 ✅ + Phase 4 ✅ + Phase 5 ✅ (সব ধাপ সম্পন্ন)** — ৬৮ compounds (oxide/organic ক্যাটাগরিসহ), rule engine (৬ পরিবার), ২,২৭৮-জোড়া coverage matrix, engine-সংখ্যা-নির্ভর ভিজ্যুয়াল, equipment workflows, palette ক্যাটাগরি ফিল্টার + দ্বিভাষিক "কেন এই বিক্রিয়া হলো" ব্যাখ্যা, engine memo, ১৫ curated reactions, ১৯ equipment, **২৯৮ tests · ২২ browser journeys** — সব live।
+> অবস্থা (2026-12-18): **Phase 1–5 ✅ main-এ shipped; Phase 6 tutorial/particle follow-up ✅ local QA** — ৬৮ compounds, ৬ modeled rule families, ২,২৭৮-জোড়া coverage matrix, engine-নির্ভর visuals + particle schematic, equipment workflows, bilingual explanations, ১৫ curated reactions, ১৫ equipment. Active follow-up branch-এ **৩১৬ tests · ২৩ browser journeys**; PR/deploy এখনও বাকি।
 
 ---
 
@@ -20,7 +20,7 @@
 
 | বিষয় | কোথায় |
 |---|---|
-| পদার্থের ডেটা (নাম, formula, Ka/Kb, Ksp, ΔH, activity, color, safety) | `src/data/compounds.ts` (এখন ৩৬ → লক্ষ্য ~৯০) |
+| পদার্থের ডেটা (নাম, formula, Ka/Kb, Ksp, ΔH, activity, color, safety) | `src/data/compounds.ts` (৩৬ → বর্তমান ৬৮ sourced records) |
 | বিক্রিয়া-নিয়ম (rule-based matcher) | নতুন `src/engines/chemistry/rules/` |
 | নামী-স্পেশাল curated reactions (যাচাইকৃত, sourceসহ — rule-এর উপরে override) | `src/data/reactions.ts` (১৫টা থাকবে) |
 | হিসাব (stoich, pH, Ksp/Q, gas law, ΔH) | `src/engines/chemistry/` (বিদ্যমান, নতুন rule এখানেই বসবে) |
@@ -32,12 +32,12 @@
 
 ---
 
-## Phase 1 — ডেটা-সম্পদন ও Rule-ভিত্তিক বিক্রিয়া-ইঞ্জিন (সবচেয়ে বড় ধাপ) ✅ DONE (2026-12-19)
+## Phase 1 — ডেটা-সম্পদন ও Rule-ভিত্তিক বিক্রিয়া-ইঞ্জিন (সবচেয়ে বড় ধাপ) ✅ DONE (2026-12-18)
 
 **সমস্যা:** এখন ১৫টা নামী reaction pair আলাদা record — "সব মৌল তার ধর্ম অনুযায়ী" চাইলে pair-ভানা তালিকা বাড়ালে চলবে না। দরকার **বৈশিষ্ট্য-ভিত্তিক নিয়ম** (rule), যেটা যেকোনো জোড়ার জন্য কাজ করবে।
 
 **কাজ:**
-1. **Compound ডেটা বৃদ্ধি ৩৬ → ~৯০:** নতুন অ্যাসিড (HNO₃, HBr, HF, H₂SO₃…), ভিত্তি (Ba(OH)₂, NH₃·H₂O…), লবণ (Pb(NO₃)₂, KI, Na₂SO₄…), ধাতু (Al, Cu, Sn, Ni…), ইঙ্গিতকারী (methyl orange, litmus, BTB), জলীয় দ্রাবক ও সাধারণ reagent — প্রতিটিতে: molar mass, phase, density, solubility, safety, **acidBase (n-প্রোটন), Ka/Kb, Ksp, ΔHf, activity-series rank, রং**।
+1. **Compound ডেটা বৃদ্ধি ৩৬ → ৬৮ sourced records:** নতুন অ্যাসিড (HNO₃, HBr, HF, H₂SO₃…), ভিত্তি (Ba(OH)₂, NH₃·H₂O…), লবণ (Pb(NO₃)₂, KI, Na₂SO₄…), ধাতু (Al, Cu, Sn, Ni…), ইঙ্গিতকারী (methyl orange, litmus, BTB), জলীয় দ্রাবক ও সাধারণ reagent — প্রতিটিতে: molar mass, phase, density, solubility, safety, **acidBase (n-প্রোটন), Ka/Kb, Ksp, ΔHf, activity-series rank, রং**।
 2. **নতুন rule engine** (`src/engines/chemistry/rules/`), priority সহ:
    1. **Neutralization** — যেকোনো অ্যাসিড × যেকোনো ভিত্তি → লবণ + জল; ΔH, limiting reagent, remaining-composition pH (বিদ্যমান ph.ts ব্যবহার করে)।
    2. **Carbonate/bicarbonate × অ্যাসিড** → CO₂ (ideal gas law) + লবণ + জল।
@@ -54,12 +54,12 @@
 
 ---
 
-## Phase 2 — কভারেজ ম্যাট্রিক্স ও বৈজ্ঞানিক যাচাই ✅ DONE (2026-12-19)
+## Phase 2 — কভারেজ ম্যাট্রিক্স ও বৈজ্ঞানিক যাচাই ✅ DONE (2026-12-18)
 
 1. **Pairwise matrix test:** ✅ ৬৮ compound → **২,২৭৮ জোড়া** প্রতিটি snapshot-এ বাঁধা (`coverage-matrix.snapshot.tsv` — status/equation/pH/T/mass/gas/reason প্রতি জোড়া এক লাইনে) + determinism টেস্ট।
 2. **SCIENTIFIC_VALIDATION.md** আপডেট: ✅ প্রতিটি rule-এর source, valid range, limitation + Ksp/ΔHf°/hydrolysis টেবিল + ডেটা-ফিক্স।
 3. **Browser journey "kitchen-sink":** ✅ journey ১৬ — এক বেঞ্চে ৩টি মিশ্রণ (beaker A: acid+base → pH 7.00; beaker B: carbonate+acid → CO₂; test tube: Zn+HCl → H₂), প্রতিটির analysis আলাদা ও স্বচ্ছ।
-4. প্রতিটি rule-এর জন্য একটি করে টিউটোরিয়াল seed (ঐচ্ছিক, control নয়) — **deferred** (ঐচ্ছিক আইটেম; MVP-এর বাইরে)।
+4. প্রতিটি modeled family-র জন্য tutorial seed (control নয়): এখন ছয়টি পরিবারে সাতটি seed; Phase 6-এ যোগ হয়েছে carbonate, Ca + water, Ni + CuSO₄।
 
 **Acceptance:** matrix শতভাগ শ্রেণিবদ্ধ; docs আপডেটেড; journeys শুন্য error।
 
@@ -80,16 +80,16 @@
    (`vessel-exothermic`) + হালকা `.lab-warm` glow; ≥ 60 °C-তে `.lab-hot`।
 5. **Titration curve গ্রাফ ✅** — Phase 4-তে সম্পন্ন (`TitrationCurve.tsx`,
    endpoint marker সহ; দেখো নিচে Phase 4)।
-6. **পার্টিকেল মিনি-ভিউ (ঐচ্ছিক):** deferred (ন্যূনতম অগ্রাধিকার)।
+6. **পার্টিকেল মিনি-ভিউ ✅ (Phase 6):** products + unreacted engine moles থেকে ২–১৬ schematic dot; scaled visual, প্রকৃত কণার সংখ্যা নয়।
 
 **Tests:** `tests/unit/visuals.test.tsx` (26) — formula pins, **একই
 SimulationResult থেকে analysis সংখ্যা === glyph সংখ্যা (parity)**, **১১টি
 observation key-এর সবকিছুর জন্য দৃশ্য coverage**, glyph/strip render asserts।
-Journey 16-এ live bubble count + `ph-strip data-ph="7"`। **298 unit tests ·
-22/22 journeys · browser-proven**।
+Journey 16-এ live bubble count + `ph-strip data-ph="7"`। **316 total tests ·
+23/23 journeys · browser-proven (Phase 6-সহ)**।
 
 **Acceptance ✓:** প্রতিটি observation key-এর জন্য দৃশ্য আছে; দৃশ্য ও analysis
-panel একই engine result থেকে (test দিয়ে প্রমাণ)।
+panel একই engine result থেকে (test দিয়ে প্রমাণ); particle mini-view-ও Phase 6-এ engine species থেকে প্রমাণিত।
 
 ---
 
@@ -99,7 +99,7 @@ panel একই engine result থেকে (test দিয়ে প্রমা
 > actions (সব mass-conserving, engine-driven), `TitrationCurve.tsx` + `SolidPieces`
 > ভিজ্যুয়াল, PropertiesPanel-এ heat-on/off · filtration · titration UI।
 > **20 unit tests (`tests/unit/workflows.test.ts`) · journeys 17–21 browser-proven ·
-> 298/298 + 22/22 (Phase 5 মিলিয়ে)।**
+> 316/316 + 23/23 (Phase 6-সহ)।**
 
 1. **Burner + container ✅:** `heat-on-btn`/`heat-off-btn` — চালু থাকলে +১ °C প্রতি ০.৪ সেকেন্ডে (gradual), engine recompute (thermometer live reading ও analysis chip একই সংখ্যা দেখায়); `heat-target-btn` আগের মতো টার্গেট-হিট চালিয়ে যায়।
 2. **Evaporation ✅:** dish/watch-glass উষ্ণ হলে পানি উর্ধ্বস্থ (≈০.২ mL/°C), volume কমে; solubility জানা হলে excess ঘনীভূত হয় — **6 M NaCl × 20 mL → +১০ °C ×৫ → V = 10 mL + ≈৩.৪১ g crystals** (মোট ভর সংরক্ষিত: ৩.৬ g পানিতে দ্রবীভূত)। গলিত পানি (open vessel) ১০০ °C-এও বাষ্পীভূত হয়।
@@ -114,18 +114,43 @@ panel একই engine result থেকে (test দিয়ে প্রমা
 
 ## Phase 5 ✅ — উপস্থাপন, ভাষা, পারফরম্যান্স ও ডিপ্লয়
 
-> অবস্থা (2026-12-21): **সম্পন্ন** — palette-এ **oxide/organic** ক্যাটাগরি (৬টি নতুন
+> অবস্থা (2026-12-18): **Phase 5 main-এ shipped** — palette-এ **oxide/organic** ক্যাটাগরি (৬টি নতুন
 > sourced compound: CO₂, CaO, SiO₂, glucose, sucrose, urea → মোট ৬৮), সৎ
 > **oxide guard** (CO₂+NaOH → not-modeled, SiO₂+H₂O → no-reaction), দ্বিভাষিক
 > **"কেন এই বিক্রিয়া হলো"** ব্যাখ্যা (৮টি reaction type, curated vs rule উৎসসহ),
 > **engine memo** (drag-এ রসায়ন আবার চলে না), palette-র কার্ড badge + phase শব্দ
-> বাংলায়। **298/298 tests · 22/22 journeys · bundle ~0.3 MB gzipped · PR → merge → Vercel live।**
+> বাংলায়। **Phase 5 baseline live (298/298 tests · 22/22 journeys); Phase 6 follow-up-এ 316/316 tests · 23/23 journeys · bundle ~0.3 MB gzipped. Follow-up PR/deploy pending.**
 
 1. **UI সাজানো ✅:** palette-এ নতুন category **oxide** + **organic** (কার্ডের badge ও phase শব্দও বাংলায়); analysis panel-এ `analysis-why` — "কেন এই reaction হলো" (উভয় ভাষায়, কোন উৎস থেকে মিল এলো তাও বলে)।
-2. **Bangla ✅:** নতুন সব copy `L()` pattern-এ (why-block, guard-এর বাংলা বার্তা, ক্যাটাগরি/phase লেবেল); equipment/chemical nameBn — ৬৮/৬৮ + ১৯/১৯ পূর্ণ।
+2. **Bangla ✅:** নতুন সব copy `L()` pattern-এ (why-block, guard-এর বাংলা বার্তা, ক্যাটাগরি/phase লেবেল); compound/equipment nameBn — ৬৮/৬৮ + ১৫/১৫ পূর্ণ।
 3. **পারফরম্যান্স ✅:** `runSimulationCached` — input-হ্যাশ-কীড মেমো (identity fast-path); drag/position বদলে ইঞ্জিন আবার চলে না; bundle **1.2 MB raw / ~0.3 MB gzipped JS** (হালকা বাজেট অক্ষত)।
-4. **QA গেট ✅:** tsc 0 · eslint 0 · **vitest 298/298** (নতুন `phase5.test.ts` + matrix ২,২৭৮ জোড়া re-pinned) · build ok · **সব ২২ browser journeys সবুজ (ISSUES 0)** — journey 22 নতুন।
-5. **Docs ✅:** TESTING/IMPLEMENTATION_STATUS/README/about/CHANGELOG/SCIENTIFIC_VALIDATION/ROADMAP আপডেট → **PR → merge → Vercel deploy → লাইভ (PROMOTED)** — আগের মতোই।
+4. **QA গেট ✅:** tsc 0 · eslint 0 · **vitest 316/316 (282 unit + 34 integration)** (নতুন `phase5.test.ts` + matrix ২,২৭৮ জোড়া re-pinned) · build ok · **সব ২২ browser journeys সবুজ (ISSUES 0)** — journey 22 নতুন।
+5. **Docs ✅:** TESTING/IMPLEMENTATION_STATUS/README/about/CHANGELOG/SCIENTIFIC_VALIDATION/ROADMAP আপডেট → Phase 5-এর নথি main-এ আছে; Phase 6-এর documentation এই follow-up-এ, merge/deploy এখনও pending।
+
+## Phase 6 — tutorial seeding ও particle schematic ✅ local QA
+
+> 2026-12-18 follow-up: Phase 5 baseline-এর পরে যোগ করা integration polish। এই branch-এ
+> সাতটি guided seed, actual-input seeding, phase-aware engine rows, bilingual particle view,
+> 316/316 tests ও 23/23 browser journeys যাচাই করা হয়েছে; PR/deploy merge-এর পরে হবে।
+
+1. **সাতটি seed, ছয়টি modeled family:** আগের চারটি demo অক্ষত; Na₂CO₃ + HCl curated
+   gas evolution, Ca + water generated rule, এবং Ni + CuSO₄ activity-series single
+   displacement যুক্ত। Ni seed-এর `reactionId` নেই; input থেকেই `rule-disp-ni-cuso4`
+   তৈরি হয় এবং ফলটি `educational-approximation`।
+2. **Start সত্যিকারের input বসায়:** shared `seedWorkspaceFromTemplate()` detail page ও
+   list card—দুই Start path-এ template-এর compounds/amount/phases open workbench-এ seed
+   করে। Lab engine ওই contents থেকেই reaction পুনরায় গণনা করে।
+3. **Particle view অনুমান স্পষ্ট করে:** `products + unreacted` species-ই rows-এর উৎস;
+   moles>0 হলে dots = `clamp(round(moles × 1600) + 2, 2, 16)`, শূন্য/অকার্যকর amount-এ
+   ০। Phase order gas → liquid → aqueous → solid। Dot-গুলো scaled schematic, প্রকৃত
+   অণুর সংখ্যা নয়; English ও Bangla note দুটোই এটি বলে।
+4. **Phase + fallback সততা:** product phase explicit equation annotation, matched reaction
+   metadata, তারপর engine gas metadata থেকে আসে; leftover/fallback inputs তাদের নিজস্ব
+   phase ধরে। `no-reaction` / supported `not-modeled` ফলাফল actual input-গুলোকে unreacted
+   হিসেবে দেখায়, product উদ্ভাবন করে না; validation-rejected input রান হয় না।
+5. **QA:** `tests/unit/particles.test.tsx` dot pins, ordering, bilingual copy ও fallback rows
+   কভার করে; Journey 23 carbonate seed থেকে CO₂(g), ১০ dots এবং দুই ভাষার note যাচাই করে।
+   `docs/TESTING.md`-তে full suite / journey inventory আছে।
 
 ---
 
@@ -133,10 +158,11 @@ panel একই engine result থেকে (test দিয়ে প্রমা
 
 | Phase | মূল ফলাফল | আপেক্ষিক আকার |
 |---|---|---|
-| 1 | Rule engine + ~৯০ compound data | সবচেয়ে বড় |
-| 2 | ~৪০০০ জোড়ার matrix + validation docs | মাঝারি |
+| 1 | Rule engine + বর্তমান ৬৮-record compound inventory | সবচেয়ে বড় |
+| 2 | ২,২৭৮ জোড়ার matrix + validation docs | মাঝারি |
 | 3 | ২ডি ভিজ্যুয়াল (bubble/precipitate/color/glow) | মাঝারি |
 | 4 | Titration, evaporation, filtration, burner workflows | মাঝারি-বড় |
-| 5 | UI/i18n/perf/QA/deploy | ছোট |
+| 5 | UI/i18n/perf/QA/deploy (main-এ shipped) | ছোট |
+| 6 | Tutorial seeding + engine-derived schematic particles | এই follow-up-এ সম্পন্ন; deploy pending |
 
-**এক লাইনে:** Phase 1 শেষ হলেই "যেকোনো দুটি পদার্থ মিশালে সঠিক ও সৎ ফলাফল" চালু হয়; Phase 2–3 তা যাচাই ও দৃশ্যমান করে; Phase 4 যন্ত্রগুলোকে সত্যিকারের কাজে নামিয়েছে; Phase 5 সব ভাষায়, পরীক্ষা করে লাইভ করেছে — **MVP রোডম্যাপ সম্পূর্ণ (১–৫)**।
+**এক লাইনে:** Phase 1 শেষ হলেই "যেকোনো দুটি পদার্থ মিশালে সঠিক ও সৎ ফলাফল" চালু হয়; Phase 2–3 তা যাচাই ও দৃশ্যমান করে; Phase 4 যন্ত্রগুলোকে সত্যিকারের কাজে নামিয়েছে; Phase 5 main-এ লাইভ; Phase 6 একই engine থেকে tutorial seed ও honest particle schematic যুক্ত করেছে — **MVP follow-up local-QA complete, merge/deploy pending (১–৬)**।

@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/i18n/I18nProvider";
 import { EXPERIMENT_BY_ID } from "@/data/experiments";
+import { REACTION_BY_ID } from "@/data/reactions";
 import { COMPOUND_BY_ID } from "@/data/compounds";
 import { EQUIPMENT_BY_ID } from "@/data/equipment";
 import { useLabStore } from "@/state/lab-store";
-import { useWorkspace } from "@/state/workspace-store";
-import type { LabContent, LabItem } from "@/domain/types";
+import { seedWorkspaceFromTemplate } from "@/state/tutorial-seed";
 
 export function ExperimentDetail({ id }: { id: string }) {
   const { t, locale } = useI18n();
@@ -17,45 +17,6 @@ export function ExperimentDetail({ id }: { id: string }) {
   const quizAnswers = useLabStore((s) => s.quizAnswers);
   const answerQuiz = useLabStore((s) => s.answerQuiz);
   const exp = EXPERIMENT_BY_ID[id];
-
-  /**
-   * Tutorial start → seed the OPEN-ENDED workbench with the template's
-   * equipment and validated starter contents. The template guides, the
-   * workbench computes: outcomes still come from actual container contents.
-   */
-  const seedWorkspace = () => {
-    if (!exp?.defaultInput || exp.defaultInput.length === 0) return;
-    const substances = exp.defaultInput;
-    const totalMl = exp.defaultTotalVolumeMl ?? 0;
-    const aqueousCount = Math.max(1, substances.filter((s) => s.phase !== "solid").length);
-    const contents: LabContent[] = substances.map((s) => {
-      const conc = s.concentration?.unit === "M" ? s.concentration.value : undefined;
-      const moles = s.amount.unit === "mol" ? s.amount.value : 0;
-      return {
-        compoundId: s.compoundId,
-        amount: { value: s.amount.value, unit: s.amount.unit },
-        concentration: s.concentration,
-        phase: s.phase,
-        volumeMl:
-          s.phase === "solid"
-            ? 0
-            : conc && moles > 0
-              ? (moles / conc) * 1000
-              : totalMl / aqueousCount,
-      };
-    });
-    const items: LabItem[] = exp.requiredEquipment.map((equipmentId, i) => ({
-      instanceId: `tut-${exp.id}-${i}`,
-      equipmentId: equipmentId as LabItem["equipmentId"],
-      x: 14 + (i % 4) * 22,
-      y: 34 + Math.floor(i / 4) * 34,
-      contents: i === 0 ? contents : [],
-      temperatureC: 25,
-      label: EQUIPMENT_BY_ID[equipmentId]?.name ?? equipmentId,
-    }));
-    useWorkspace.getState().loadWorkspace({ version: 1, items });
-    useWorkspace.getState().select(items[0]?.instanceId ?? null);
-  };
 
   if (!exp) {
     return (
@@ -69,6 +30,12 @@ export function ExperimentDetail({ id }: { id: string }) {
   }
 
   const bn = locale === "bn";
+  const seedReaction = exp.reactionId ? REACTION_BY_ID[exp.reactionId] : undefined;
+  const seedBadge = seedReaction
+    ? seedReaction.validated
+      ? { text: bn ? "যাচাইকৃত" : "validated", className: "badge-success" }
+      : { text: bn ? "শিক্ষামূলক আনুমানিক" : "educational approximation", className: "badge-caution" }
+    : { text: bn ? "নিয়মে উৎপন্ন" : "rule-derived", className: "badge-accent" };
 
   return (
     <div className="space-y-5 pb-6 max-w-3xl">
@@ -81,7 +48,7 @@ export function ExperimentDetail({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           <span className="badge badge-accent">{exp.difficulty}</span>
           <span className="badge badge-muted">{exp.discipline}</span>
-          <span className="badge badge-success">validated</span>
+          <span className={`badge ${seedBadge.className}`}>{seedBadge.text}</span>
         </div>
       </header>
 
@@ -235,7 +202,7 @@ export function ExperimentDetail({ id }: { id: string }) {
         className="btn btn-primary w-full"
         onClick={() => {
           startFromTemplate(exp.id, "guided");
-          seedWorkspace();
+          seedWorkspaceFromTemplate(exp);
           router.push("/lab");
         }}
       >

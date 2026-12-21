@@ -16,8 +16,10 @@ import type {
   CalculatedQuantity,
   ExperimentInput,
   GraphSeries,
+  PhaseLabel,
   ReactionObservation,
   SimulationResult,
+  SubstancePhase,
   Warning,
 } from "@/domain/types";
 import { findReactionsForReactants } from "@/data/reactions";
@@ -101,6 +103,34 @@ function substanceMoles(sub: ExperimentInput["substances"][number]): number {
     default:
       throw new Error(`Unsupported amount unit ${unit} for ${sub.compoundId}`);
   }
+}
+
+/** Convert the user-supplied phase to the engine's display phase label. */
+function phaseLabel(phase: SubstancePhase): PhaseLabel {
+  switch (phase) {
+    case "solid":
+      return "s";
+    case "liquid":
+      return "l";
+    case "gas":
+      return "g";
+    case "aqueous":
+      return "aq";
+  }
+}
+
+/**
+ * Honest fallback inventory: no-reaction / not-modeled results keep the
+ * exact input species as unreacted rows, with amounts and phases converted
+ * from those inputs. No product set is invented.
+ */
+function untouchedInputs(input: ExperimentInput): SimulationResult["unreacted"] {
+  return input.substances.flatMap((sub) => {
+    const compound = COMPOUND_BY_ID[sub.compoundId];
+    if (!compound) return [];
+    const moles = substanceMoles(sub);
+    return moles > 0 ? [{ formula: compound.formula, moles, phase: phaseLabel(sub.phase) }] : [];
+  });
 }
 
 interface ReactionMatch {
@@ -263,6 +293,8 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
       ...base,
       warnings: warningsP,
       limitations: limitationsP,
+      // The fallback made no products: retain the actual inputs as unreacted.
+      unreacted: untouchedInputs(input),
       ph: phInfo ? { value: phInfo.ph, method: phInfo.method } : undefined,
       solutionColor,
       observations: observationsP,
@@ -348,20 +380,40 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
       quantity: { value: p.moles, unit: "mol" },
       derivation: `ν(${p.formula}) × ξ`,
     });
+    // The equation parser defaults unannotated species to aqueous. Prefer
+    // explicit equation annotations, then the matched engine record's phase;
+    // gasProductFormula is a final metadata fallback, not a UI inference.
+    const registeredPhase = reaction.products.find((sp) => sp.formula === p.formula)?.phase;
+    const phase = species.phaseExplicit
+      ? species.phase
+      : (registeredPhase ??
+        (reaction.gasProductFormula === p.formula ? "g" : species.phase));
     return {
       formula: p.formula,
       coefficient: species.coefficient,
-      phase: species.phase,
+      phase,
       moles: p.moles,
       phaseExplicit: species.phaseExplicit,
     };
   });
 
+  const inputPhaseByFormula = new Map<string, PhaseLabel>();
+  for (const sub of input.substances) {
+    const formula = COMPOUND_BY_ID[sub.compoundId]?.formula;
+    if (formula && !inputPhaseByFormula.has(formula)) {
+      inputPhaseByFormula.set(formula, phaseLabel(sub.phase));
+    }
+  }
   const unreacted = lr.unreacted
     .filter((u) => u.moles > 1e-12)
     .map((u) => {
       const species = balanced.parsed.reactants.find((sp) => sp.formula === u.formula)!;
-      return { formula: u.formula, moles: u.moles, phase: species.phase };
+      return {
+        formula: u.formula,
+        moles: u.moles,
+        // Leftovers retain their supplied phase; equations often omit it.
+        phase: inputPhaseByFormula.get(u.formula) ?? species.phase,
+      };
     });
 
   /* ---------------- reaction-specific physics ---------------- */

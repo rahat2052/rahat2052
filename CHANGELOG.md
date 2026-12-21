@@ -3,7 +3,29 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
-## [Unreleased] — 2026-12-21 (Phase 5: palette categories, why-block, engine memo)
+## [Unreleased] — 2026-12-18 (Phase 6: particle mini-view + per-rule tutorials)
+
+### Added
+- **2D schematic particle mini-view** in Analysis: species rows use only engine products +
+  unreacted moles; deterministic `particleDots()` is pinned from 2 to 16 dots and ordered by
+  gas → liquid → aqueous → solid. The English/Bangla note explicitly says dots are scaled
+  engine moles, not a literal count.
+- **Three tutorial seeds**, taking the library from four demos to seven seeds across six rule
+  families: curated Na₂CO₃ + HCl gas evolution, rule-generated Ni + CuSO₄ single displacement,
+  and rule-generated Ca + water. Ni remains an educational approximation; no unsupported
+  observation or temperature change is invented.
+- Shared `seedWorkspaceFromTemplate()` for both detail-page and list-page Start, so starter
+  inputs actually fire in the open workbench. Journey 23 proves the carbonate result and
+  particle note in English and Bangla.
+
+### Changed
+- Engine result phases now retain matched reaction/input state metadata; honest
+  `no-reaction` / `not-modeled` results expose only their actual input species as unreacted.
+- Updated tutorial, source, architecture, implementation, and test documentation counts.
+- Quality gates: **316/316 tests across 15 files**, **23/23 real-browser journeys**, `tsc` 0,
+  eslint 0, and production build passes.
+
+## [Unreleased] — 2026-12-18 (Phase 5: palette categories, why-block, engine memo)
 
 ### Added
 - **Palette oxide/organic categories**: six new sourced records (CO₂, CaO,
@@ -22,7 +44,7 @@ Format loosely follows Keep a Changelog.
 ### Changed
 - Coverage matrix re-pinned: **2,278 pairs** (68×67/2), distribution
   246 validated / 49 educational / 122 not-modeled / 1,861 no-reaction.
-- Unit suite **298/298** (14 files); browser journeys **22/22**, zero issues;
+- Vitest suite **298/298** (14 files); browser journeys **22/22**, zero issues;
   bundle **1.2 MB raw / ~0.3 MB gzipped JS**.
 
 ## [Unreleased] — 2026-12-18 (Phase 4: equipment workflows)
@@ -81,10 +103,10 @@ Format loosely follows Keep a Changelog.
   **all 11 observation keys → visual coverage**, glyph + strip render asserts →
   **258 passing**. Journey 16 extended with live bubble-count + `ph-strip`
   assertions (16/16, zero issues).
-- Item 5 (titration curve graph) stays deferred to Phase 4; particle mini-view
-  remains optional/deferred.
+- Titration curve graph was deferred to Phase 4; the particle mini-view was deferred here
+  and delivered in Phase 6 as a schematic derived from engine species.
 
-## [Unreleased] — 2026-12-19 (open-ended workbench redesign)
+## [Unreleased] — 2026-12-18 (open-ended workbench redesign)
 
 ### Added
 - **Phase 2 — coverage matrix & scientific validation** (roadmap): a pinned
@@ -175,7 +197,7 @@ Format loosely follows Keep a Changelog.
 - Template dropdown / Run button / three-tab lab views from `/lab`
   (the lab store remains for tutorial quiz state only).
 
-## [Unreleased] — 2026-12-19 (bug fixes)
+## [Unreleased] — 2026-12-18 (bug fixes)
 
 ### Fixed
 - **IndexedDB save broken in every real browser** (user-reported): `put()` passed
