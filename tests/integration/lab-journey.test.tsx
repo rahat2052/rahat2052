@@ -11,7 +11,7 @@
  * (fake-indexeddb) — only `next/navigation` is mocked (no router in jsdom).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, cleanup, within } from "@testing-library/react";
 import React from "react";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
@@ -23,6 +23,7 @@ vi.mock("next/navigation", () => ({
 
 import { I18nProvider } from "@/i18n/I18nProvider";
 import LabPage from "@/app/lab/page";
+import ExperimentsPage from "@/app/experiments/page";
 import { ExperimentDetail } from "@/components/experiments/ExperimentDetail";
 import { useWorkspace } from "@/state/workspace-store";
 import { useLabStore } from "@/state/lab-store";
@@ -274,6 +275,22 @@ describe("journey: tutorial start seeds the open workbench", () => {
     render(wrap(<LabPage />));
     expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
     expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
+  });
+
+  it("list-page Start also seeds the actual Ca + water rule inputs", async () => {
+    render(wrap(<ExperimentsPage />));
+    const title = screen.getByRole("heading", { name: "Metal + water: Ca + H₂O" });
+    const card = title.closest("article");
+    expect(card).not.toBeNull();
+    fireEvent.click(within(card!).getByRole("button", { name: "Start in lab" }));
+
+    expect(push).toHaveBeenCalledWith("/lab");
+    const contents = useWorkspace.getState().items[0].contents;
+    expect(contents.map((c) => c.compoundId)).toEqual(["ca", "h2o"]);
+    render(wrap(<LabPage />));
+    expect(await screen.findByTestId("analysis-status")).toHaveTextContent("validated");
+    expect(await screen.findByText("Ca + 2H2O → Ca(OH)2 + H2")).toBeInTheDocument();
+    expect(screen.getByTestId("analysis-ph")).toHaveTextContent("pH = 13.00");
   });
 
   it("challenge quiz lives with the tutorial and reveals feedback", async () => {

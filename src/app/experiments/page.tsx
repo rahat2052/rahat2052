@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useI18n } from "@/i18n/I18nProvider";
 import { EXPERIMENTS } from "@/data/experiments";
 import { useLabStore } from "@/state/lab-store";
+import { seedWorkspaceFromTemplate } from "@/state/tutorial-seed";
 
 const DIFFICULTY_BADGE: Record<string, string> = {
   beginner: "badge-success",
@@ -22,7 +23,9 @@ export default function ExperimentsPage() {
       <div>
         <h1 className="text-2xl font-black">{t("nav.experiments")}</h1>
         <p className="text-sm text-text-muted mt-1">
-          Four curated demonstration experiments — every number validated by the test suite.
+          {locale === "bn"
+            ? "ছয়টি মডেল করা বিক্রিয়া পরিবারের জন্য সাতটি গাইডেড বীজ — প্রতিটি পরীক্ষার বিস্তারিত পাতায় অবস্থা ও সীমাবদ্ধতা দেখুন।"
+            : "Seven guided seeds cover six modeled reaction families; each detail page states the seed status and model limits."}
         </p>
       </div>
 
@@ -64,6 +67,7 @@ export default function ExperimentsPage() {
                 className="btn btn-primary flex-1"
                 onClick={() => {
                   startFromTemplate(exp.id, "guided");
+                  seedWorkspaceFromTemplate(exp);
                   router.push("/lab");
                 }}
               >

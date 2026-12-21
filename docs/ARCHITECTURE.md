@@ -20,8 +20,8 @@
 │                         stoichiometry → ph → gas-laws →          │
 │                         simulate (validate + run + provenance)  │
 ├─────────────────────────────────────────────────────────────────┤
-│  Data: elements (118) · compounds (36) · equipment (15) ·       │
-│        experiments/tutorials (4) · reactions (15 curated)       │
+│  Data: elements (118) · compounds (68) · equipment (15) ·       │
+│        experiments/tutorials (7) · reactions (15 curated)       │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -31,7 +31,8 @@
    workbench (pH, temperature, observations, colors, precipitate/gas visuals) comes from a
    `SimulationResult` computed from the selected container's actual contents via
    `buildWorkspaceInput(item) → runSimulation(input)`. The 2D scene only *renders* engine
-   output (bubble/precipitate/color flags come from `observations` / `solutionColor`).
+   output (bubble/precipitate/color flags come from `observations` / `solutionColor`; particle
+   dots use only `products + unreacted` moles and are explicitly schematic).
 2. **Honesty over impressiveness.** `runSimulation` returns `validationStatus:
    "validated" | "educational-approximation" | "no-reaction" | "not-modeled"`. Unmatched
    chemical combinations get a **properties-only** result (`no-reaction`) that computes pH /

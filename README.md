@@ -11,15 +11,17 @@ Physics and Biology are honest "coming later" stubs (no simulated behavior is fa
 - **ONE open-ended 2D laboratory workbench** (the whole app is the lab):
   - Place, select and **drag** 15 reusable equipment items; per-container
     contents, temperature and volume
-  - **Searchable chemical inventory** (36 compounds: acids, bases, salts,
-    metals, indicators, solvents) with formula, molar mass, state, solubility,
-    safety and model data
+  - **Searchable chemical inventory** (68 sourced compounds: acids, bases, salts,
+    metals, indicators, solvents, oxides and organics) with formula, molar mass, state,
+    solubility, safety and model data
   - **Add** solids (g/mol), solutions (M × mL) or liquids (mL); **pour**
     between containers; heat/cool; clear/remove; **undo/redo**; save & reopen
     locally
   - **Right properties panel** + **bottom analysis panel** (live volume,
     temperature, pH, color chips + observations, calculated quantities,
-    warnings, limitations); mobile uses collapsible bottom sheets
+    warnings, limitations); a particle mini-view uses engine product/unreacted moles and
+    phase data for schematic scaled dots, with a bilingual note (never a literal particle
+    count); mobile uses collapsible bottom sheets
 - **Chemistry Engine** (`chem-sim/1.0.0`): exact rational equation balancing,
   stoichiometry, limiting reagent, concentration/dilution, pH models (incl.
   weak acids/bases and salt hydrolysis), ideal gas law, enthalpy-based
@@ -27,12 +29,15 @@ Physics and Biology are honest "coming later" stubs (no simulated behavior is fa
   evaluates **actual container contents** (subset matching). Unsupported
   combinations are reported as `no-reaction`/`not-modeled` with explicit
   warnings — **never guessed, never fabricated**.
-- **Experiment Library** — 4 validated tutorial experiments (optional
-  guides that seed the workbench, they do not control it):
-  1. HCl + NaOH neutralization
-  2. H₂SO₄ + 2NaOH neutralization
-  3. AgNO₃ + NaCl → AgCl(s) precipitation
-  4. Zn + 2HCl → ZnCl₂ + H₂ (gas evolution)
+- **Experiment Library** — 7 guided seeds across 6 modeled reaction families. Starts seed
+  actual inputs into the workbench; results are recomputed from container contents:
+  1. HCl + NaOH neutralization (curated, validated)
+  2. H₂SO₄ + 2NaOH neutralization (curated, validated)
+  3. AgNO₃ + NaCl → AgCl(s) precipitation (curated, validated)
+  4. Zn + 2HCl → ZnCl₂ + H₂ (curated, validated)
+  5. Na₂CO₃ + HCl → CO₂ (curated, validated gas evolution)
+  6. Ni + CuSO₄ (generated `rule-disp-ni-cuso4`, educational approximation)
+  7. Ca + H₂O (generated `rule-water-ca`, validated rule; no temperature rise claimed)
 - **118-element periodic table** (search, category filter, detail panel)
 - **Chemical Explorer** — curated inventory with GHS-style safety data and sources
 - **7 scientific calculators** — molar mass, moles, molarity, dilution, pH, stoichiometry,
@@ -52,8 +57,9 @@ npm run dev        # http://localhost:3000
 Other commands:
 
 ```bash
-npm test           # vitest suite (298 scientific + behavior tests)
-npm run test:browser  # 16 real-Chromium journeys (needs `npm run build` + start)
+npm test           # 282 unit tests
+npx vitest run      # full suite: 316 tests (282 unit + 34 integration; 15 files)
+npm run test:browser  # 23 real-Chromium journeys (needs `npm run build` + start)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint
 npm run build      # production build (next build)

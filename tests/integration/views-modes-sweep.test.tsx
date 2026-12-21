@@ -23,9 +23,9 @@ import { ReportView } from "@/components/report/ReportView";
 import { ExperimentDetail } from "@/components/experiments/ExperimentDetail";
 import { useWorkspace } from "@/state/workspace-store";
 import { useLabStore } from "@/state/lab-store";
-import { EXPERIMENTS } from "@/data/experiments";
+import { EXPERIMENTS, EXPERIMENT_BY_ID } from "@/data/experiments";
+import { seedWorkspaceFromTemplate } from "@/state/tutorial-seed";
 import { saveExperiment } from "@/services/storage";
-import type { LabContent, LabItem } from "@/domain/types";
 
 const wrap = (node: React.ReactNode) => <I18nProvider>{node}</I18nProvider>;
 
@@ -47,36 +47,6 @@ function resetStores() {
   });
 }
 
-/** Seed the workspace from a template exactly like the tutorial button does. */
-function seedFromTemplate(templateId: string) {
-  const exp = EXPERIMENTS.find((e) => e.id === templateId)!;
-  const substances = exp.defaultInput ?? [];
-  const totalMl = exp.defaultTotalVolumeMl ?? 0;
-  const aqueousCount = Math.max(1, substances.filter((s) => s.phase !== "solid").length);
-  const contents: LabContent[] = substances.map((s) => {
-    const conc = s.concentration?.unit === "M" ? s.concentration.value : undefined;
-    const moles = s.amount.unit === "mol" ? s.amount.value : 0;
-    return {
-      compoundId: s.compoundId,
-      amount: { value: s.amount.value, unit: s.amount.unit },
-      concentration: s.concentration,
-      phase: s.phase,
-      volumeMl:
-        s.phase === "solid" ? 0 : conc && moles > 0 ? (moles / conc) * 1000 : totalMl / aqueousCount,
-    };
-  });
-  const items: LabItem[] = exp.requiredEquipment.map((equipmentId, i) => ({
-    instanceId: `tut-${exp.id}-${i}`,
-    equipmentId: equipmentId as LabItem["equipmentId"],
-    x: 14 + (i % 4) * 22,
-    y: 34 + Math.floor(i / 4) * 34,
-    contents: i === 0 ? contents : [],
-    temperatureC: 25,
-    label: equipmentId,
-  }));
-  useWorkspace.setState({ items, selectedId: items[0]?.instanceId ?? null, past: [], future: [] });
-}
-
 beforeEach(() => {
   resetStores();
   push.mockClear();
@@ -86,7 +56,7 @@ beforeEach(() => {
 describe("tutorial seeds render analysis for every template (crash sweep)", () => {
   for (const exp of EXPERIMENTS) {
     it(`analysis renders engine provenance for ${exp.id}`, async () => {
-      seedFromTemplate(exp.id);
+      seedWorkspaceFromTemplate(exp);
       render(wrap(<LabPage />));
       // Provenance line + status chip must appear — never a crash.
       // (Scoped to the analysis panel: the toolbar also shows a chem-sim chip.)
@@ -98,7 +68,7 @@ describe("tutorial seeds render analysis for every template (crash sweep)", () =
   }
 
   it("Zn template shows the pinned pH 0.41 and final temperature 36.3 °C", async () => {
-    seedFromTemplate("exp-zn-hcl");
+    seedWorkspaceFromTemplate(EXPERIMENT_BY_ID["exp-zn-hcl"]);
     render(wrap(<LabPage />));
     expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 0.41");
     expect(await screen.findByText("36.3 °C")).toBeInTheDocument();
@@ -223,9 +193,39 @@ describe("calculators", () => {
 
 describe("tutorial detail pages render", () => {
   for (const exp of EXPERIMENTS) {
-    it(`detail for ${exp.id} renders steps, sources and Start`, () => {
+    it(`detail for ${exp.id} renders steps and Start seeds the exact starter inputs`, () => {
       render(wrap(<ExperimentDetail id={exp.id} />));
-      expect(screen.getByRole("button", { name: "Start in lab" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Start in lab" }));
+      expect(push).toHaveBeenCalledWith("/lab");
+      const actual = useWorkspace.getState().items[0].contents
+        .map(({ compoundId, amount, phase, concentration }) => ({
+          compoundId,
+          amount,
+          phase,
+          concentration,
+        }))
+        .sort((a, b) => a.compoundId.localeCompare(b.compoundId));
+      const expected = (exp.defaultInput ?? [])
+        .map((substance) => ({
+          compoundId: substance.compoundId,
+          amount: substance.amount,
+          phase: substance.phase,
+          concentration: substance.concentration,
+        }))
+        .sort((a, b) => a.compoundId.localeCompare(b.compoundId));
+      expect(actual).toEqual(expected);
     });
   }
+
+  it("labels rule-derived details honestly and keeps Ni's approximation status", () => {
+    render(wrap(<ExperimentDetail id="exp-ni-cuso4" />));
+    expect(screen.getByText("rule-derived")).toBeInTheDocument();
+    cleanup();
+    render(wrap(<ExperimentDetail id="exp-ca-water" />));
+    expect(screen.getByText("rule-derived")).toBeInTheDocument();
+    cleanup();
+    seedWorkspaceFromTemplate(EXPERIMENT_BY_ID["exp-ni-cuso4"]);
+    render(wrap(<LabPage />));
+    expect(screen.getByTestId("analysis-status")).toHaveTextContent("educational approximation");
+  });
 });

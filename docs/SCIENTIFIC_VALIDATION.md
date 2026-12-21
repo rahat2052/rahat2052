@@ -3,14 +3,15 @@
 This document records the equations, assumptions, and independently computed reference
 values that the test suite enforces. Nothing in the app is asserted without a derivation.
 
-**Engine version:** `chem-sim/1.0.0` · **Tests:** 230 vitest assertions + a pinned
-2,278-pair coverage matrix (`tests/unit/coverage-matrix.snapshot.tsv`), all passing
+**Engine version:** `chem-sim/1.0.0` · **Current branch verification:** 316 Vitest tests
+(282 unit + 34 integration, across 15 files) + a pinned 2,278-pair coverage matrix
+(`tests/unit/coverage-matrix.snapshot.tsv`) and 23 real-browser journeys, all passing
 
 ## Global assumptions (surfaced in every result)
 
 - Temperature 25 °C unless changed; aqueous systems limited to ≤ 100 °C in this model.
 - Kw(25 °C) = 1.0×10⁻¹⁴; activity ≈ concentration (ideal dilute solution).
-- Stoichiometric completion for the curated reactions (no kinetics/equilibrium).
+- Stoichiometric completion for curated reactions and generated rule pathways where stated; kinetics/equilibrium are not inferred.
 - Ideal gas: PV = nRT with R = 0.082057366080960 L·atm/(mol·K).
 - Dilute aqueous solutions: mass ≈ volume in grams, c_p = 4.18 J/g·K (adiabatic ΔT).
 - Reaction enthalpies constant over the modeled temperature range.
@@ -116,11 +117,11 @@ color-change, color-unchanged). Journey 16 asserts the live bubble count and
   C₆H₁₂O₆ 180.156, Ca(OH)₂ 74.093, AgNO₃ 169.87, Zn 65.38 (tolerance < 0.01 g/mol).
 - **Stoichiometry**: N₂+3H₂→2NH₃ extents; C₁V₁=C₂V₂ → V₂ = 250 mL; weak acetic pH 2.87
   (Ka 1.8×10⁻⁵); molar volume 22.414 L at STP.
-- **Honesty**: NaCl + H₂O → `not-modeled`; negative amount → validation error;
+- **Honesty**: NaCl + H₂O → honest `no-reaction` (properties only); negative amount → validation error;
   model-version mismatch → rejected; aqueous > 100 °C → rejected; determinism (JSON-stripped
   rerun equality); registry coefficient match between templates and reactions.
 
-## Open-ended workbench additions (2026-12-19 redesign)
+## Open-ended workbench additions (2026-12-18 redesign)
 
 The registry grew from 4 to **15 curated reactions**; matching is now subset-based
 (all reactants present, spectators allowed, most-specific match wins). New entries are
@@ -145,9 +146,9 @@ Workbench-level pinned values (integration + browser journeys):
   approximation), explicit "curated reaction list" warning, **no balanced equation**.
 - 0.1 M NaOH + indicator (51 mL) → pH **12.99**; phenolphthalein → **pink** (transition 8.2–10.0).
 - HCl 0.0025 mol / 25 mL → pH **1.00** (mobile journey).
-- Every dataset molar mass matches the engine parser (62/62 ≤ 0.011 g/mol).
+- Every dataset molar mass matches the engine parser (68/68 ≤ 0.011 g/mol).
 
-## Phase-1 rule engine (2026-12-19)
+## Phase-1 rule engine (2026-12-18)
 
 After the curated registry, a deterministic rule chain classifies any remaining pair
 (`src/engines/chemistry/rules/`). Priority order, first match wins:
@@ -250,7 +251,7 @@ Every workflow runs the same validated engine; no number is invented.
 Tests: `tests/unit/workflows.test.ts` (20) + journeys 17–21 — **278/278 unit ·
 21/21 journeys · browser-proven**.
 
-## Phase 5 — Polish, honesty guard, memo (2026-12-21)
+## Phase 5 — Polish, honesty guard, memo (2026-12-18)
 
 - **Oxide guard (honest, not guessed):** `notModeledReason` now reports
   `not-modeled` for oxide × water (when the oxide really reacts: CaO, CO₂) /
@@ -272,7 +273,45 @@ Tests: `tests/unit/workflows.test.ts` (20) + journeys 17–21 — **278/278 unit
   equality against a fresh `runSimulation` (status, equation, pH). Numbers
   cannot drift because caching is keyed on the exact input.
 - Tests: `tests/unit/phase5.test.ts` (14) + matrix re-pin (2,278) + journey 22
-  — **298/298 unit · 22/22 journeys · browser-proven**.
+  — **298/298 Vitest tests across 14 files · 22/22 journeys · browser-proven** (Phase-5 baseline).
+
+## Phase 6 — tutorial seeds, phase metadata, and schematic particles (2026-12-18)
+
+The Phase-6 follow-up does not introduce new chemical rules. It verifies that tutorial
+"Start" actions seed the actual default inputs into the open workbench, then lets the same
+engine recompute outcomes. The original four demonstrations remain; the library now has
+seven guided seeds spanning six modeled reaction families. The curated Fe + CuSO₄ record
+remains in the registry, but the single-displacement tutorial has no curated `reactionId`:
+its Ni + CuSO₄ inputs generate `rule-disp-ni-cuso4` through the generic activity-series rule.
+
+| Seed | Engine path | Status and pinned result |
+| --- | --- | --- |
+| `exp-na2co3-hcl` | Curated `na2co3-hcl-gas` | 0.005 mol Na₂CO₃ + 0.010 mol HCl → 0.005 mol CO₂(g), 0.122 L ideal-gas estimate at 25 °C / 1 atm; dissolved CO₂ and collection efficiency are not modeled; no ΔT claimed |
+| `exp-ni-cuso4` | Generated `rule-disp-ni-cuso4` (no curated `reactionId`) | 0.005 mol Ni + 0.005 mol CuSO₄ → 0.005 mol NiSO₄(aq) + 0.005 mol Cu(s); explicitly `educational-approximation`; kinetics, overpotential, deposit growth, final solution color, and heat are not modeled |
+| `exp-ca-water` | Generated `rule-water-ca` (no curated `reactionId`) | 0.005 mol Ca + 5.55 mol H₂O → 0.005 mol Ca(OH)₂ + 0.005 mol H₂(g), with ≈5.54 mol water left; modeled pH 13.00; no enthalpy or temperature rise claimed |
+
+Product phases are engine data: an explicit equation annotation takes precedence, then the
+matched reaction record's phase metadata; `gasProductFormula` is a final fallback before the
+parser default. Rule-generated carbonate products retain CO₂(g), H₂O(l), and aqueous
+salt phases; neutralization keeps its salt aqueous and formed water liquid; single-displacement
+keeps the displaced metal solid and the newly formed salt aqueous. Unreacted inputs preserve
+their supplied phase. `no-reaction` and valid `not-modeled` fallbacks return the actual input
+species as `unreacted`, with no invented product set; inputs rejected during validation do not
+run a simulation or draw particles.
+
+The Analysis particle mini-view uses only `SimulationResult.products + unreacted`. Positive
+finite amounts map to a deterministic schematic dot count:
+
+`particleDots(moles) = clamp(round(moles × 1600) + 2, 2, 16)`; non-positive or non-finite
+amounts map to zero. Pinned examples: 0.0001 mol → 2 dots, 0.001 mol → 4, 0.005 mol → 10,
+0.01 mol → 16. Duplicate formula/phase rows combine; display order is gas → liquid → aqueous
+→ solid. These are scaled engine-mole markers, **not literal particle counts**. The note and
+phase names are authored in English and Bangla; unit and browser tests check both locales.
+
+Coverage: `tests/unit/experiments.test.ts` pins all seven tutorial seeds and the generated Ni
+rule ID; `tests/unit/particles.test.tsx` checks scale, phase order, fallback species, and copy;
+Journey 23 starts the carbonate detail-page seed, verifies CO₂(g) with 10 dots, then checks the
+Bangla note. The list-page Ca + water Start path is covered in the integration journey.
 
 ## What is NOT modeled (stated in-app)
 

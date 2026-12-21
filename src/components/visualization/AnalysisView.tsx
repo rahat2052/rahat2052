@@ -8,6 +8,7 @@
 import type { SimulationResult } from "@/domain/types";
 import { useI18n, useL } from "@/i18n/I18nProvider";
 import { reactionWhy } from "./why";
+import { particleRows } from "./particles";
 
 function fmt(v: number): string {
   if (v === 0) return "0";
@@ -28,6 +29,7 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
 
   const notModeled = result.validationStatus === "not-modeled";
   const why = reactionWhy(result);
+  const particles = particleRows(result);
 
   return (
     <div className="space-y-4">
@@ -193,6 +195,71 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
       )}
 
       {/* Observations */}
+      {/* Particle mini-view — schematic dots from engine species only (Phase-6 follow-up). */}
+      {particles.length > 0 && (
+        <section className="panel p-4" aria-labelledby="particles-h" data-testid="particle-view" data-species={particles.length}>
+          <h3 id="particles-h" className="label">
+            {L("Particle view (schematic)", "কণাদৃশ্য (স্কিমেটিক)")}
+          </h3>
+          <p className="mt-1 text-[10px] text-text-faint">
+            {L(
+              "One dot ≈ scaled engine moles — schematic, not a literal count. Dots come from the engine's own species.",
+              "একটি বিন্দু ≈ স্কেল করা ইঞ্জিন মোল — স্কিমেটিক, প্রকৃত কণার সংখ্যা নয়। বিন্দুগুলো ইঞ্জিনের নিজের জাত থেকে এসেছে।",
+            )}
+          </p>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {particles.map((r) => (
+              <li
+                key={`${r.formula}|${r.phase}`}
+                className="flex items-center gap-2"
+                data-testid="particle-species"
+                data-phase={r.phase}
+                data-dots={r.dots}
+              >
+                <span className="font-mono text-xs text-text w-20 shrink-0">{r.formula}</span>
+                <span className="flex flex-wrap gap-[3px] max-w-[190px]" aria-hidden="true">
+                  {Array.from({ length: r.dots }, (_, i) => (
+                    <span
+                      key={i}
+                      className={`inline-block w-1.5 h-1.5 rounded-full ${
+                        r.phase === "s"
+                          ? "bg-amber-300"
+                          : r.phase === "aq"
+                            ? "bg-sky-300"
+                            : r.phase === "l"
+                              ? "bg-teal-300"
+                              : "bg-slate-400"
+                      }`}
+                    />
+                  ))}
+                </span>
+                <span className="text-[10px] text-text-faint shrink-0">
+                  {L(
+                    r.phase === "s"
+                      ? "solid"
+                      : r.phase === "aq"
+                        ? "aqueous"
+                        : r.phase === "l"
+                          ? "liquid"
+                          : "gas",
+                    r.phase === "s"
+                      ? "কঠিন"
+                      : r.phase === "aq"
+                        ? "জলীয়"
+                        : r.phase === "l"
+                          ? "তরল"
+                          : "গ্যাস",
+                  )}
+                </span>
+                <span className="text-[10px] text-text-faint font-mono ml-auto">
+                  {r.moles.toFixed(4)} mol
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {result.observations.length > 0 && (
         <section className="panel p-4" aria-labelledby="obs-h">
           <h3 id="obs-h" className="label mb-2">
