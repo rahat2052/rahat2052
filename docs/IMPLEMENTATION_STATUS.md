@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 follow-up; local QA complete, PR/deploy pending)_
+_Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 QA complete; PR #15 open, production deploy pending)_
 
 ## Done
 
@@ -133,8 +133,8 @@ _Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 follow-u
   `https://universal-virtual-science-lab.vercel.app`.
 - This Phase-6 follow-up is on active branch `arena/83eb8ca8-rahat2052`; typecheck,
   lint, 316 Vitest tests, production build, and all 23 browser journeys have been
-  verified on the branch. Its PR and deployment remain pending; do not imply these
-  follow-up changes are already live.
+  verified. PR #15 is open, and its canonical Next.js Vercel preview has succeeded;
+  production remains on the Phase-5 deployment until this PR is merged.
 
 ## Deferred (documented, not blocking MVP)
 - Physics/Biology engines (registry + UI stubs only, by design).

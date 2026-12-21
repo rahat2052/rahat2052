@@ -19,7 +19,7 @@ audit → document → implement → test → fix → deploy.
 | M10 | Quality gates | `tsc` clean, eslint 0, 316/316 tests, `next build`, and 23/23 real-browser journeys | ✅ done |
 | M11 | Documentation set | README, ARCHITECTURE, PLAN, STATUS, VALIDATION, DATA_SOURCES, SECURITY, TESTING, CHANGELOG, .env.example | ✅ done |
 | M12 | Deployment | Phase-5 baseline promoted to Vercel; Phase-6 follow-up deployment waits for merge | ✅ baseline live |
-| M13 | Pull request | PR of the active branch to `main` after branch QA | pending |
+| M13 | Pull request | PR #15 opened from the active branch to `main` after branch QA; review/merge pending | 🟡 open |
 | M14 | Tutorial + particle follow-up | Engine-derived 2D particle schematic + three Start-seeded tutorials for carbonate gas, metal + water, and generated single displacement | ✅ implemented + QA passed |
 
 ## Scope decisions (consequential)
