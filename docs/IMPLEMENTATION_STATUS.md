@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 QA complete; PR #15 open, production deploy pending)_
+_Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 QA complete; PR #15 opened)_
 
 ## Done
 
@@ -131,10 +131,11 @@ _Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 QA compl
   `9e2b37e3cdb9479714027e0054644f27dca69acd`. The production Vercel deployment
   `dpl_9uGLatAJ37agtZzAfearh7169UBE` reached READY and was promoted at
   `https://universal-virtual-science-lab.vercel.app`.
-- This Phase-6 follow-up is on active branch `arena/83eb8ca8-rahat2052`; typecheck,
-  lint, 316 Vitest tests, production build, and all 23 browser journeys have been
-  verified. PR #15 is open, and its canonical Next.js Vercel preview has succeeded;
-  production remains on the Phase-5 deployment until this PR is merged.
+- This Phase-6 follow-up is on branch `arena/83eb8ca8-rahat2052`; typecheck, lint,
+  316 Vitest tests, production build, and all 23 browser journeys were verified. PR #15
+  carries the follow-up, and the canonical Next.js Vercel preview built successfully.
+  The Next.js Vercel project deploys production from `main`; a separate legacy Vite
+  project remains paused and its preview check is blocked by that project status.
 
 ## Deferred (documented, not blocking MVP)
 - Physics/Biology engines (registry + UI stubs only, by design).
