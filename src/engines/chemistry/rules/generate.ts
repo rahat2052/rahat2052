@@ -155,7 +155,12 @@ function reactantCoefficient(b: ReturnType<typeof balanceEquation>, formula: str
  * does not model. Returning a reason makes the engine report an explicit
  * "not modeled" instead of a false "no reaction".
  */
-export function notModeledReason(input: ExperimentInput): { en: string; bn: string } | null {
+export function notModeledReason(input: ExperimentInput): {
+  en: string;
+  bn: string;
+  /** Optional honest limitation override (English; engine limitations are EN data). */
+  limitationEn?: string;
+} | null {
   const entries = input.substances
     .map((s) => ({ s, rec: COMPOUND_BY_ID[s.compoundId] }))
     .filter((x): x is { s: (typeof input.substances)[number]; rec: CompoundRecord } => !!x.rec);
@@ -190,6 +195,29 @@ export function notModeledReason(input: ExperimentInput): { en: string; bn: stri
       en: "Oxidising-acid chemistry is not modeled: nitric acid reduces to nitrogen oxides (never H2) with metals — that redox pathway is outside this release.",
       bn: "জারক অ্যাসিডের রসায়ন মডেল করা হয় না: নাইট্রিক অ্যাসিড ধাতুর সঙ্গে বিক্রিয়া করে নাইট্রোজেন অক্সাইড দেয় (H₂ নয়) — সেই রডক্স পথ এই রিলিজের বাইরে।",
     };
+  }
+
+  /* Phase-5 honest guard: oxide chemistry (Phase-5 palette category).
+     Acidic/basic oxides with water (when the oxide really reacts), acids,
+     bases, or another oxide are known pathways this release does not model —
+     say so instead of reporting a wrong "no reaction". Oxide + inert partner
+     (e.g. SiO2 + NaCl) stays an honest no-reaction. */
+  const oxides = entries.filter((x) => x.rec.inventoryCategory === "oxide");
+  if (oxides.length > 0) {
+    const oxideWithWater =
+      entries.some((x) => x.rec.formula === "H2O") && oxides.some((x) => x.rec.reactsWithWater);
+    const oxideWithAcidOrBase = entries.some(
+      (x) => x.rec.inventoryCategory !== "oxide" && !!x.rec.acidBase && x.rec.acidBase !== "neutral",
+    );
+    const oxideWithOxide = oxides.length >= 2;
+    if (oxideWithWater || oxideWithAcidOrBase || oxideWithOxide) {
+      return {
+        en: "Oxide chemistry is not modeled: reactions of acidic/basic oxides with water, acids, or bases (e.g. CaO + H2O, CO2 + NaOH) are outside this release — the engine reports that explicitly instead of guessing products.",
+        bn: "অক্সাইডরসায়ন মডেল করা হয় না: অম্লীয়/ক্ষারীয় অক্সাইডের পানি, অ্যাসিড বা ভিত্তির সঙ্গে বিক্রিয়া (যেমন CaO + H2O, CO2 + NaOH) এই রিলিজের বাইরে — ইঞ্জিন অনুমান না করে সেটা স্পষ্ট জানিয়ে দেয়।",
+        limitationEn:
+          "Oxide pathways are not implemented in this release; the engine reports not-modeled rather than guessing whether (or how) this pair reacts.",
+      };
+    }
   }
   return null;
 }

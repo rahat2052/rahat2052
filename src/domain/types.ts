@@ -155,7 +155,11 @@ export interface CompoundRecord {
     | "indicator"
     | "solvent"
     | "reagent"
+    | "oxide"
+    | "organic"
     | "other";
+  /** Oxides that genuinely react with water (CaO, CO2); SiO2 does not. */
+  reactsWithWater?: boolean;
   /** Protons donated per molecule (strong/weak acids); default 1. */
   nProtons?: number;
   /** Hydroxide ions per formula unit for bases (e.g. Ca(OH)2 → 2); default 1. */

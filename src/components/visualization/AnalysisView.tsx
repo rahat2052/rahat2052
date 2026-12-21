@@ -7,6 +7,7 @@
  */
 import type { SimulationResult } from "@/domain/types";
 import { useI18n, useL } from "@/i18n/I18nProvider";
+import { reactionWhy } from "./why";
 
 function fmt(v: number): string {
   if (v === 0) return "0";
@@ -26,6 +27,7 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
   }
 
   const notModeled = result.validationStatus === "not-modeled";
+  const why = reactionWhy(result);
 
   return (
     <div className="space-y-4">
@@ -77,6 +79,17 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
               <span className="font-medium">{result.reactionType}</span>
             </p>
           )}
+        </section>
+      )}
+
+      {/* Why this happened — bilingual reading of the engine's own match (Phase-5) */}
+      {why && (
+        <section className="panel p-4" aria-labelledby="why-h" data-testid="analysis-why">
+          <h3 id="why-h" className="label">
+            {L("Why this happened", "কেন এই বিক্রিয়া হলো")}
+          </h3>
+          <p className="mt-1 text-sm text-text-muted">{L(why.en, why.bn)}</p>
+          <p className="mt-2 text-xs text-text-faint">{L(why.sourceEn, why.sourceBn)}</p>
         </section>
       )}
 

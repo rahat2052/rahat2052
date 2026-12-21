@@ -30,6 +30,8 @@ const CATEGORY_BN: Record<string, string> = {
   indicator: "ইঙ্গিতকারী",
   solvent: "দ্রাবক",
   reagent: "বিকারক",
+  oxide: "অক্সাইড",
+  organic: "অর্গানিক",
   other: "অন্যান্য",
 };
 
@@ -41,11 +43,27 @@ const CATEGORY_STYLE: Record<string, string> = {
   indicator: "bg-purple-500/15 text-purple-300",
   solvent: "bg-cyan-500/15 text-cyan-300",
   reagent: "bg-emerald-500/15 text-emerald-300",
+  oxide: "bg-orange-500/15 text-orange-300",
+  organic: "bg-teal-500/15 text-teal-300",
   other: "bg-gray-500/15 text-gray-300",
 };
 
+/** Physical state shown on each card — Bangla via the same L() pattern. */
+const PHASE_BN: Record<string, string> = {
+  solid: "ঘন",
+  liquid: "তরল",
+  gas: "গ্যাস",
+};
+
 function categoryOf(c: CompoundRecord): string {
-  return c.inventoryCategory ?? (c.indicator ? "indicator" : c.acidBase?.includes("acid") ? "acid" : c.acidBase?.includes("base") ? "base" : "other");
+  if (c.inventoryCategory) return c.inventoryCategory;
+  if (c.indicator) return "indicator";
+  if (c.acidBase?.includes("acid")) return "acid";
+  if (c.acidBase?.includes("base")) return "base";
+  if (c.metal) return "metal";
+  if (c.formula === "H2O") return "solvent";
+  if (c.ions) return "salt"; // ionic compound without an explicit grouping
+  return "other";
 }
 
 export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected }: PalettePanelProps) {
@@ -128,6 +146,7 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                       ? "border-accent bg-accent/15 text-accent"
                       : "border-border text-text-muted hover:text-text"
                   }`}
+                  data-testid={`cat-${c}`}
                 >
                   {L(c, CATEGORY_BN[c] ?? c)}
                 </button>
@@ -156,13 +175,13 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                       <span
                         className={`px-1.5 py-0.5 rounded text-[9px] capitalize shrink-0 ${CATEGORY_STYLE[categoryOf(c)] ?? CATEGORY_STYLE.other}`}
                       >
-                        {categoryOf(c)}
+                        {L(categoryOf(c), CATEGORY_BN[categoryOf(c)] ?? categoryOf(c))}
                       </span>
                     </span>
                     <span className="flex items-center justify-between gap-2 mt-0.5">
                       <span className="text-[10px] font-mono text-sky-300/90 truncate">{c.formula}</span>
                       <span className="text-[10px] text-text-faint shrink-0">
-                        {c.molarMassGmol ?? "—"} g/mol · {c.phase}
+                        {c.molarMassGmol ?? "—"} g/mol · {L(c.phase, PHASE_BN[c.phase] ?? c.phase)}
                       </span>
                     </span>
                     <span className="block text-[10px] text-text-faint truncate">
