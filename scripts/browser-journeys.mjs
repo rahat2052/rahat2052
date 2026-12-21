@@ -648,6 +648,255 @@ await step("16-kitchen-sink-bench", async () => {
   }
 });
 
+
+const selectVesselAt = (testid, index) =>
+  page.evaluate(
+    (tid, i) => {
+      const svgs = document.querySelectorAll(`[data-testid="${tid}"] svg`);
+      if (!svgs[i]) throw new Error(`vessel ${tid}[${i}] not found`);
+      svgs[i].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    },
+    testid,
+    index,
+  );
+
+const readVesselTemp = (testid) =>
+  page.evaluate((tid) => {
+    const svg = document.querySelector(`[data-testid="${tid}"] svg`);
+    const m = svg?.textContent?.match(/(\d+(?:\.\d+)?)°C/);
+    return m ? Number(m[1]) : null;
+  }, testid);
+
+await step("17-burner-gradual-heat", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await waitText("The bench is empty");
+
+  // Beaker with water + thermometer baseline.
+  await clickTestId("palette-beaker");
+  await selectVesselAt("bench-item-beaker", 0);
+  await selectOption("add-chem-select", "Water");
+  await selectOption("add-mode", "liquid");
+  await setInput("volume-value", "25");
+  await clickTestId("add-substance");
+  await waitText("Added Water");
+
+  await clickTestId("palette-thermometer");
+  await selectVesselAt("bench-item-thermometer", 0);
+  await selectOption("tool-target", "Beaker (250 mL)");
+  let reading = await page.evaluate(
+    () => document.querySelector('[data-testid="thermo-reading"]')?.innerText ?? "",
+  );
+  if (!reading.includes("25 °C")) throw new Error(`baseline reading: "${reading}"`);
+
+  // Item 6 workflow: stirrer mixes (honest: numbers do not change).
+  await clickTestId("palette-stirrer");
+  await selectVesselAt("bench-item-stirrer", 0);
+  await selectOption("tool-target", "Beaker (250 mL)");
+  await clickTestId("stir-btn");
+  await waitText("homogeneous");
+
+  // Continuous burner heat: +1 °C / 0.4 s until we stop it.
+  await clickTestId("palette-burner");
+  await selectVesselAt("bench-item-burner", 0);
+  await selectOption("tool-target", "Beaker (250 mL)");
+  await clickTestId("heat-on-btn");
+  await waitText("Heating:");
+  await page.waitForFunction(
+    () => {
+      const svg = document.querySelector('[data-testid="bench-item-beaker"] svg');
+      const m = svg?.textContent?.match(/(\d+(?:\.\d+)?)°C/);
+      return !!m && Number(m[1]) >= 26;
+    },
+    { timeout: 8000 },
+  );
+  await clickTestId("heat-off-btn");
+  await waitText("Heat continuously");
+
+  const heated = await readVesselTemp("bench-item-beaker");
+  if (heated === null || heated < 26) throw new Error(`beaker did not heat: ${heated}`);
+
+  // Engine recompute: the analysis chip reports the SAME temperature.
+  await selectVesselAt("bench-item-beaker", 0);
+  await waitText(`T = ${heated} °C`);
+});
+
+await step("18-evaporation-crystallise", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await waitText("The bench is empty");
+
+  // Evaporating dish with near-saturated NaCl (6 M × 20 mL = 0.12 mol ≈ 7.01 g;
+  // solubility 36 g/100 mL → saturation at 7.2 g in 20 mL).
+  await clickTestId("palette-evaporating-dish");
+  await selectVesselAt("bench-item-evaporating-dish", 0);
+  await selectOption("add-chem-select", "nacl");
+  await selectOption("add-mode", "solution"); // salt auto-switched the mode
+  await setInput("conc-value", "6");
+  await setInput("volume-value", "20");
+  await clickTestId("add-substance");
+  await waitText("Added Sodium chloride");
+
+  // Heat five times (+10 °C each):25 → 75 °C, water boils off 2 mL per step.
+  for (let i = 0; i < 5; i++) await clickTestId("heat-btn");
+  await waitText("V = 10 mL");
+  await waitText("T = 75 °C");
+
+  // Crystals: engine solubility → solid mass on the bench (36 g/100 mL ×10 =3.6 g
+  // stays dissolved of7.01 g total → ≈3.41 g crystals).
+  const crystals = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="bench-item-evaporating-dish"] [data-testid="vessel-solids"]');
+    return el ? Number(el.getAttribute("data-mass-g")) : 0;
+  });
+  if (!(crystals >= 3.4 && crystals <= 3.5)) {
+    throw new Error(`expected ≈3.41 g crystals from solubility math, got ${crystals}`);
+  }
+  // Evaporation is bench physics, not a reaction: honest no-reaction analysis.
+  await waitText("no reaction — properties only");
+});
+
+await step("19-filtration-residue", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+
+  // Beaker A: AgNO3 + NaCl → AgCl precipitate (engine).
+  await selectVesselAt("bench-item-beaker", 0);
+  await selectOption("add-chem-select", "agno3");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await selectOption("add-chem-select", "nacl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await waitText("AgCl");
+
+  // Funnel: filter A → B.
+  await clickTestId("palette-funnel");
+  await selectVesselAt("bench-item-funnel", 0);
+  await selectOption("filter-source", "Beaker A");
+  await selectOption("filter-target", "Beaker B");
+  await clickTestId("filter-btn");
+  await waitText("residue 0.143 g");
+
+  // Source keeps the engine's precipitate as residue; liquid is gone.
+  await selectVesselAt("bench-item-beaker", 0);
+  await waitText("residue (filtered)");
+  await waitText("V = 0 mL");
+  const srcSolid = await page.evaluate(() => {
+    const svg = document.querySelectorAll('[data-testid="bench-item-beaker"] svg')[0];
+    const el = svg?.querySelector('[data-testid="vessel-solids"]');
+    return el ? el.getAttribute("data-mass-g") : null;
+  });
+  if (srcSolid !== "0.143") throw new Error(`source residue mass: ${srcSolid}`);
+
+  // Receiving vessel: clear filtrate — no precipitate, ions deducted.
+  await selectVesselAt("bench-item-beaker", 1);
+  await waitText("V = 20 mL");
+  await waitText("no reaction — properties only");
+  const dst = await page.evaluate(() => {
+    const svg = document.querySelectorAll('[data-testid="bench-item-beaker"] svg')[1];
+    return {
+      precip: !!svg?.querySelector('[data-testid="precipitate-layer"]'),
+      solids: !!svg?.querySelector('[data-testid="vessel-solids"]'),
+    };
+  });
+  if (dst.precip || dst.solids) throw new Error(`filtrate not clear: ${JSON.stringify(dst)}`);
+});
+
+await step("20-titration-curve", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await waitText("The bench is empty");
+
+  // Flask:25 mL of0.1 M HCl (0.0025 mol). Burette:50 mL of0.1 M NaOH.
+  await clickTestId("palette-conical-flask");
+  await selectVesselAt("bench-item-conical-flask", 0);
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "25");
+  await clickTestId("add-substance");
+  await waitText("Added Hydrochloric acid");
+
+  await clickTestId("palette-burette");
+  await selectVesselAt("bench-item-burette", 0);
+  await selectOption("add-chem-select", "naoh");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "50");
+  await clickTestId("add-substance");
+  await waitText("Added Sodium hydroxide");
+
+  // Deliver:4 ×5 mL +6 ×1 mL =26 mL (equivalence at25 mL).
+  await selectOption("titration-target", "Conical flask");
+  for (let i = 0; i < 4; i++) await clickTestId("deliver-5");
+  await waitText("Delivered 5 mL");
+  for (let i = 0; i < 6; i++) await clickTestId("deliver-1");
+  await waitText("Delivered 1 mL");
+
+  // Flask analysis: engine-pH curve + endpoint.
+  await selectVesselAt("bench-item-conical-flask", 0);
+  await waitText("Titration curve (engine pH)");
+  await waitText("Endpoint ≈ 25 mL");
+  const curve = await page.evaluate(() => {
+    const c = document.querySelector('[data-testid="titration-curve"]');
+    const ep = document.querySelector('[data-testid="titration-endpoint"]');
+    return {
+      points: Number(c?.getAttribute("data-points") ?? 0),
+      endpoint: ep?.getAttribute("data-endpoint-ml") ?? null,
+    };
+  });
+  if (curve.points < 10) throw new Error(`too few curve points: ${curve.points}`);
+  if (curve.endpoint !== "25") throw new Error(`endpoint not25 mL: ${curve.endpoint}`);
+});
+
+await step("21-dropper-draw-dispense", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await waitText("The bench is empty");
+
+  // Beaker with50 mL water.
+  await clickTestId("palette-beaker");
+  await selectVesselAt("bench-item-beaker", 0);
+  await selectOption("add-chem-select", "Water");
+  await selectOption("add-mode", "liquid");
+  await setInput("volume-value", "50");
+  await clickTestId("add-substance");
+  await waitText("Added Water");
+
+  // Place the dropper first (transfer needs a receiving container).
+  await clickTestId("palette-dropper");
+  await page.waitForFunction(
+    () => !!document.querySelector('[data-testid="bench-item-dropper"] svg'),
+    { timeout: 5000 },
+  );
+
+  // Draw: pour FROM beaker INTO dropper (capacity10 mL → exactly10 moved).
+  await selectVesselAt("bench-item-beaker", 0);
+  await selectOption("transfer-target", "Dropper");
+  await clickTestId("transfer-btn");
+  await waitText("Poured 10 mL");
+  await selectVesselAt("bench-item-dropper", 0);
+  await waitText("V = 10 mL");
+
+  // Dispense: pour FROM dropper INTO a test tube.
+  await clickTestId("palette-test-tube");
+  await selectVesselAt("bench-item-dropper", 0);
+  await selectOption("transfer-target", "Test tube");
+  await clickTestId("transfer-btn");
+  await waitText("Poured 10 mL");
+
+  await selectVesselAt("bench-item-test-tube", 0);
+  await waitText("V = 10 mL");
+  await selectVesselAt("bench-item-dropper", 0);
+  await waitText("V = 0 mL");
+});
+
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));
 const fatal = issues.filter((i) => i.kind === "pageerror" || i.kind === "step");
 console.log(`\nTOTAL ISSUES: ${issues.length} (fatal: ${fatal.length})`);

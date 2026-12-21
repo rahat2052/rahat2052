@@ -553,12 +553,32 @@ export interface LabItem {
   temperatureC: number;
   /** Optional user label. */
   label?: string;
+  /**
+   * Insoluble residue left behind by filtration (Phase 4): engine-computed
+   * precipitate mass materialised as bench matter. Not fed back into the
+   * engine (the product ions were deducted from the liquid contents).
+   */
+  residue?: Array<{ formula: string; massG: number }>;
+}
+
+/** One recorded point of a titration curve (volume delivered vs engine pH). */
+export interface TitrationPoint {
+  volumeMl: number;
+  ph: number;
+}
+
+/** Titration log for one flask: engine pH sampled after each delivery. */
+export interface TitrationLog {
+  points: TitrationPoint[];
+  deliveredMl: number;
 }
 
 /** Serialisable snapshot of the whole workspace (save/undo). */
 export interface LabWorkspace {
   version: 1;
   items: LabItem[];
+  /** Titration logs by flask instance (survives save/undo; Phase 4). */
+  titration?: Record<string, TitrationLog>;
 }
 
 export interface SavedExperiment {

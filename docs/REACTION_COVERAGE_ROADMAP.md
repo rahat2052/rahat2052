@@ -2,7 +2,7 @@
 
 **Goal:** প্রতিটি রসায়ন পদার্থ তার **প্রকৃত বৈশিষ্ট্য অনুযায়ী** বিক্রিয়া করবে — কার সাথে মেশালে কী উৎপন্ন হবে, কেমন reaction হবে (কত মোল, কত তাপ, pH কত, কোন অবক্ষেপ/গ্যাস) — সবকিছু **একই ২ডি ওয়ার্কবেঞ্চে** দৃশ্যমান হবে। কোনো ফলাফল ছাড়া আঁকা হবে না, LLM কখনো product/সংখ্যা উদ্ভাবন করবে না।
 
-> অবস্থা (2026-12-18): Phase 1 ✅ + Phase 2 ✅ + Phase 3 ✅ — ৬২ compounds, rule engine (৬ পরিবার), ১৮৯১-জোড়া coverage matrix, engine-সংখ্যা-নির্ভর বুদবুদ/অবক্ষেপ/তাপ/pH-স্ট্রিপ ভিজ্যুয়াল, ১৫ curated reactions, ১৫ equipment, ১৬ browser journeys — সব live। পরবর্তী: Phase 4 (যন্ত্রপাতির কাজের প্রবাহ; titration curve ওখানেই)।
+> অবস্থা (2026-12-18): Phase 1 ✅ + Phase 2 ✅ + Phase 3 ✅ + Phase 4 ✅ — ৬২ compounds, rule engine (৬ পরিবার), ১৮৯১-জোড়া coverage matrix, engine-সংখ্যা-নির্ভর বুদবুদ/অবক্ষেপ/তাপ/pH-স্ট্রিপ ভিজ্যুয়াল, ১৫ curated reactions, ১৯ equipment, যন্ত্রপাতির প্রকৃত কাজের প্রবাহ (তাপ/বাষ্পীকরণ/ছেঁকা/টাইট্রেশন/ড্রপার), ২১ browser journeys — সব live। পরবর্তী: Phase 5 (UI/i18n/perf/QA/deploy)।
 
 ---
 
@@ -78,31 +78,37 @@
    (analysis panel-এ, marker = engine pH, `ph/14 × 100%`)।
 4. **তাপ ✅:** engine `Heat released`/`Temperature rise ΔT` থাকলে `−ΔH` badge
    (`vessel-exothermic`) + হালকা `.lab-warm` glow; ≥ 60 °C-তে `.lab-hot`।
-5. **Titration curve গ্রাফ** — **Phase 4-এ স্থানান্তরিত** (pH engine প্রস্তুত;
-   curve builder + graph UI আলাদা কাজ)।
+5. **Titration curve গ্রাফ ✅** — Phase 4-তে সম্পন্ন (`TitrationCurve.tsx`,
+   endpoint marker সহ; দেখো নিচে Phase 4)।
 6. **পার্টিকেল মিনি-ভিউ (ঐচ্ছিক):** deferred (ন্যূনতম অগ্রাধিকার)।
 
 **Tests:** `tests/unit/visuals.test.tsx` (26) — formula pins, **একই
 SimulationResult থেকে analysis সংখ্যা === glyph সংখ্যা (parity)**, **১১টি
 observation key-এর সবকিছুর জন্য দৃশ্য coverage**, glyph/strip render asserts।
-Journey 16-এ live bubble count + `ph-strip data-ph="7"`। **258 unit tests ·
-16/16 journeys · browser-proven**।
+Journey 16-এ live bubble count + `ph-strip data-ph="7"`। **278 unit tests ·
+21/21 journeys · browser-proven**।
 
 **Acceptance ✓:** প্রতিটি observation key-এর জন্য দৃশ্য আছে; দৃশ্য ও analysis
 panel একই engine result থেকে (test দিয়ে প্রমাণ)।
 
 ---
 
-## Phase 4 — যন্ত্রপাতির প্রকৃত কাজের প্রবাহ (equipment workflows)
+## Phase 4 ✅ — যন্ত্রপাতির প্রকৃত কাজের প্রবাহ (equipment workflows)
 
-1. **Burner + container (spatial):** বার্নার container-এর নিচে/কাছে টানলে হিট চালু — উষ্ণতা ধীরে বাড়ে, ইঞ্জিন recompute।
-2. **Evaporation:** dish/watch-glass + heat → পানি কমে (volume কমে), saturation হলে দ্রাবণীয়তা অনুযায়ী **crystallize** (কেমিক্যাল সঠিক)।
-3. **Filtration (funnel + filter paper):** অবক্ষেপযুক্ত মিশ্রণ ছেঁকে solid/liquid আলাদা — উভয় container-এর contents বদলায়।
-4. **Titration kit:** burette (মাপা volume) + flask + ইঙ্গিতকারী → engine titration curve, endpoint (pH jump) + volume হিসাব।
-5. **Pipette/dropper:** টানা-নিঃসরণ explicit পদক্ষেপ (draw → dispense)।
-6. **Thermometer/balance/stirrer:** বর্তমানটা চলবে + নতুন কাজের সাথে যুক্ত।
+> অবস্থা (2026-12-18): **সম্পন্ন** — `workspace-store`-এ evaporation/filter/deliverTitrant
+> actions (সব mass-conserving, engine-driven), `TitrationCurve.tsx` + `SolidPieces`
+> ভিজ্যুয়াল, PropertiesPanel-এ heat-on/off · filtration · titration UI।
+> **20 unit tests (`tests/unit/workflows.test.ts`) · journeys 17–21 browser-proven ·
+> 278/278 + 21/21।**
 
-**Acceptance:** প্রতিটি workflow-এ browser journey; প্রতিটি পদক্ষেপে দুই container-এর state সঠিক থাকে।
+1. **Burner + container ✅:** `heat-on-btn`/`heat-off-btn` — চালু থাকলে +১ °C প্রতি ০.৪ সেকেন্ডে (gradual), engine recompute (thermometer live reading ও analysis chip একই সংখ্যা দেখায়); `heat-target-btn` আগের মতো টার্গেট-হিট চালিয়ে যায়।
+2. **Evaporation ✅:** dish/watch-glass উষ্ণ হলে পানি উর্ধ্বস্থ (≈০.২ mL/°C), volume কমে; solubility জানা হলে excess ঘনীভূত হয় — **6 M NaCl × 20 mL → +১০ °C ×৫ → V = 10 mL + ≈৩.৪১ g crystals** (মোট ভর সংরক্ষিত: ৩.৬ g পানিতে দ্রবীভূত)। গলিত পানি (open vessel) ১০০ °C-এও বাষ্পীভূত হয়।
+3. **Filtration ✅:** funnel-এ source/receiver বাছাই → `filter-btn` — engine-এর অবক্ষেপ উৎসে **residue** হয় (`vessel-solids` + `residue (filtered)` row, যেমন AgCl 0.143 g), পরিষ্কার তরল + অতিরিক্ত বিকারক গ্রহণকারীতে যায় (একবারে একটি আয়ন এক উৎস থেকে কাটা — একাধিক উৎস হলে সৎ "Not modeled", কিছুই বদলায় না)।
+4. **Titration kit ✅:** burette থেকে ▸1/▸5 mL মাপা নিঃসরণ → প্রতিটিতে ফ্লাস্কের engine pH লগ → Analysis panel-এ **টাইট্রেশন বক্ররেখা** + endpoint marker; 0.1 M HCl × 25 mL vs 0.1 M NaOH → **endpoint ≈ 25 mL (pH 2.7 → 7.0)**, প্রথম কঠিন max |ΔpH/ΔV| থেকে।
+5. **Pipette/dropper ✅:** cap-10 পাত্র draw → dispense (transfer flow-এই; journey 21: beaker→dropper 10 mL, dropper→test tube 10 mL, উভয় পাত্রের state সঠিক)।
+6. **Thermometer/balance/stirrer ✅:** আগেরটা চলছে + নতুন কাজের সাথে যুক্ত — stirrer journey 17-এ (`stir-btn`), therm/balance journey 12-এ।
+
+**Acceptance ✓:** প্রতিটি workflow-এ browser journey (17 বার্নার, 18 বাষ্পীকরণ, 19 ছেঁকা, 20 টাইট্রেশন, 21 ড্রপার); প্রতিটি পদক্ষেপে দুই container-এর state সঠিক (journey-এ assert + `workflows.test.ts` পিন)।
 
 ---
 
@@ -126,4 +132,4 @@ panel একই engine result থেকে (test দিয়ে প্রমা
 | 4 | Titration, evaporation, filtration, burner workflows | মাঝারি-বড় |
 | 5 | UI/i18n/perf/QA/deploy | ছোট |
 
-**এক লাইনে:** Phase 1 শেষ হলেই "যেকোনো দুটি পদার্থ মিশালে সঠিক ও সৎ ফলাফল" চালু হয়; Phase 2–3 তা যাচাই ও দৃশ্যমান করে; Phase 4 যন্ত্রগুলোকে সত্যিকারের কাজে নামায়; Phase 5 সব ভাষায়, পরীক্ষা করে, লাইভ করে।
+**এক লাইনে:** Phase 1 শেষ হলেই "যেকোনো দুটি পদার্থ মিশালে সঠিক ও সৎ ফলাফল" চালু হয়; Phase 2–3 তা যাচাই ও দৃশ্যমান করে; Phase 4 যন্ত্রগুলোকে সত্যিকারের কাজে নামিয়েছে (সম্পন্ন); Phase 5 সব ভাষায়, পরীক্ষা করে, লাইভ করবে।
