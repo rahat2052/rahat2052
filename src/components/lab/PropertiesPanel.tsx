@@ -5,11 +5,12 @@
  * list, add-substance form, transfer between containers, temperature
  * control, and per-item actions.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CompoundRecord, LabItem, SimulationResult } from "@/domain/types";
 import { useI18n, useL } from "@/i18n/I18nProvider";
 import { EQUIPMENT_BY_ID, EQUIPMENT_BN, isContainer } from "@/data/equipment";
 import { COMPOUNDS, COMPOUND_BY_ID } from "@/data/compounds";
+import type { DeliverResult, FilterResult } from "@/state/workspace-store";
 import { capacityOf, liquidVolumeMl, massG } from "@/state/workspace-store";
 
 export interface PropertiesPanelProps {
@@ -34,6 +35,11 @@ export interface PropertiesPanelProps {
   onAdjustTemperature: (d: number) => void;
   /** Bench-tool action: heat a specific container (burner → target). */
   onAdjustTemperatureFor: (instanceId: string, deltaC: number) => void;
+  /** Filtration (funnel): liquid passes, engine precipitate stays as residue. */
+  onFilter: (sourceId: string, targetId: string) => FilterResult;
+  /** Measured burette delivery → records an engine-pH titration point. */
+  onDeliver: (fromId: string, toId: string, mL: number) => DeliverResult;
+  onResetTitration: (flaskId: string) => void;
   onClearContents: () => void;
   onRemove: () => void;
 }
@@ -50,6 +56,9 @@ export function PropertiesPanel({
   onSetTemperature,
   onAdjustTemperature,
   onAdjustTemperatureFor,
+  onFilter,
+  onDeliver,
+  onResetTitration,
   onClearContents,
   onRemove,
 }: PropertiesPanelProps) {
@@ -65,6 +74,28 @@ export function PropertiesPanel({
   const [info, setInfo] = useState<string | null>(null);
   const [transferTo, setTransferTo] = useState("");
   const [toolTarget, setToolTarget] = useState("");
+  const [filterSource, setFilterSource] = useState("");
+  const [filterTarget, setFilterTarget] = useState("");
+  const [filterInfo, setFilterInfo] = useState<string | null>(null);
+  const [titrationTarget, setTitrationTarget] = useState("");
+  const [deliverInfo, setDeliverInfo] = useState<string | null>(null);
+  const [heating, setHeating] = useState(false);
+
+  // Continuous burner heat (Phase 4): while ON, the target gains +1 °C every
+  // 0.4 s (clamped by the store; open vessels evaporate on positive deltas).
+  const heatRef = useRef(onAdjustTemperatureFor);
+  useEffect(() => {
+    heatRef.current = onAdjustTemperatureFor;
+  });
+  const heatTargetId =
+    item && !isContainer(item.equipmentId)
+      ? otherContainers.find((c) => c.instanceId === toolTarget)?.instanceId ?? null
+      : null;
+  useEffect(() => {
+    if (!heating || !heatTargetId) return;
+    const id = window.setInterval(() => heatRef.current(heatTargetId, 1), 400);
+    return () => window.clearInterval(id);
+  }, [heating, heatTargetId]);
 
   // Palette pre-pick → adopt the chemical during render (no effect).
   const [seenPending, setSeenPending] = useState<string | null>(null);
@@ -195,9 +226,11 @@ export function PropertiesPanel({
             <h3 id="contents-h" className="label mb-1.5">
               {L("Contents", "উপাদান")}
             </h3>
-            {item.contents.length === 0 ? (
+            {item.contents.length === 0 && (item.residue ?? []).length === 0 ? (
               <p className="text-xs text-text-faint">{L("Empty.", "খালি।")}</p>
             ) : (
+              <>
+              {item.contents.length > 0 && (
               <ul className="flex flex-col gap-1" data-testid="props-contents">
                 {item.contents.map((c) => {
                   const rec = COMPOUND_BY_ID[c.compoundId];
@@ -222,6 +255,28 @@ export function PropertiesPanel({
                   );
                 })}
               </ul>
+              )}
+              {(item.residue ?? []).length > 0 && (
+                <ul className="mt-1 flex flex-col gap-1" data-testid="props-residue">
+                  {(item.residue ?? []).map((r) => (
+                    <li
+                      key={r.formula}
+                      className="flex items-center justify-between gap-2 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-1.5 text-xs"
+                    >
+                      <span className="truncate">
+                        <span className="font-mono text-amber-300">{r.formula}</span>{" "}
+                        <span className="text-text-muted">
+                          {L("residue (filtered)", "অবশিষ্ট (ছেঁকা)")}
+                        </span>
+                      </span>
+                      <span className="font-mono text-text-faint shrink-0" data-testid="residue-mass">
+                        {r.massG} g
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              </>
             )}
           </section>
         )}
@@ -389,6 +444,95 @@ export function PropertiesPanel({
           </section>
         )}
 
+        {/* titration — measured burette delivery + engine-pH log */}
+        {item.equipmentId === "burette" && otherContainers.length > 0 && (
+          <section aria-labelledby="titr-h" className="rounded-lg border border-border bg-bg/40 p-3">
+            <h3 id="titr-h" className="label mb-2">
+              {L("Titration", "টাইট্রেশন")}
+            </h3>
+            <label className="label" htmlFor="titration-target">
+              {L("Flask", "ফ্লাস্ক")}
+            </label>
+            <select
+              id="titration-target"
+              className="input"
+              value={titrationTarget}
+              onChange={(e) => {
+                setTitrationTarget(e.target.value);
+                setDeliverInfo(null);
+              }}
+              data-testid="titration-target"
+            >
+              <option value="">{L("— choose —", "— বেছে নিন —")}</option>
+              {otherContainers.map((c) => (
+                <option key={c.instanceId} value={c.instanceId}>
+                  {dispName(c)}
+                </option>
+              ))}
+            </select>
+            {titrationTarget && (
+              <div className="flex gap-2 mt-2">
+                <button
+                  className="btn flex-1"
+                  data-testid="deliver-1"
+                  onClick={() => {
+                    const res = onDeliver(item.instanceId, titrationTarget, 1);
+                    setDeliverInfo(
+                      res.ok
+                        ? L(
+                            `Delivered 1 mL · pH ${res.ph !== undefined ? res.ph.toFixed(2) : "—"}`,
+                            `১ mL নিঃসৃত · pH ${res.ph !== undefined ? res.ph.toFixed(2) : "—"}`,
+                          )
+                        : (res.error ?? L("Could not deliver.", "নিঃসরণ করা যায়নি।")),
+                    );
+                  }}
+                >
+                  ▸ 1 mL
+                </button>
+                <button
+                  className="btn flex-1"
+                  data-testid="deliver-5"
+                  onClick={() => {
+                    const res = onDeliver(item.instanceId, titrationTarget, 5);
+                    setDeliverInfo(
+                      res.ok
+                        ? L(
+                            `Delivered 5 mL · pH ${res.ph !== undefined ? res.ph.toFixed(2) : "—"}`,
+                            `৫ mL নিঃসৃত · pH ${res.ph !== undefined ? res.ph.toFixed(2) : "—"}`,
+                          )
+                        : (res.error ?? L("Could not deliver.", "নিঃসরণ করা যায়নি।")),
+                    );
+                  }}
+                >
+                  ▸ 5 mL
+                </button>
+                <button
+                  className="btn"
+                  data-testid="titration-reset"
+                  aria-label={L("Reset titration", "টাইট্রেশন রিসেট")}
+                  onClick={() => {
+                    onResetTitration(titrationTarget);
+                    setDeliverInfo(null);
+                  }}
+                >
+                  ↺
+                </button>
+              </div>
+            )}
+            {deliverInfo && (
+              <p className="mt-1 text-[11px] text-text-muted" data-testid="deliver-status">
+                {deliverInfo}
+              </p>
+            )}
+            <p className="mt-1 text-[10px] text-text-faint">
+              {L(
+                "Each delivery records the flask's engine pH for the curve in the Analysis panel.",
+                "প্রতিটি নিঃসরণে ফ্লাস্কের ইঞ্জিন pH রেকর্ড হয় — বিশ্লেষণ প্যানেলের বক্ররেখায়।",
+              )}
+            </p>
+          </section>
+        )}
+
         {/* temperature */}
         {container && (
           <section aria-labelledby="temp-h" className="rounded-lg border border-border bg-bg/40 p-3">
@@ -432,12 +576,101 @@ export function PropertiesPanel({
 
         {/* bench tools — measure / weigh / heat / stir a target container */}
         {!container && item.equipmentId === "funnel" && (
-          <p className="text-[11px] text-text-faint bg-bg/60 border border-border rounded-lg p-2">
-            {L(
-              "Select the source container and use Transfer / pour — the funnel guides liquid into narrow necks.",
-              "উৎস পাত্র নির্বাচন করে ‘স্থানান্তর / ঢালুন’ ব্যবহার করুন — ফানেল তরলকে সংকীর্ণ মুখ দিয়ে নামিয়ে দেয়।",
+          <section aria-labelledby="filter-h" className="rounded-lg border border-border bg-bg/40 p-3">
+            <h3 id="filter-h" className="label mb-2">
+              {L("Filtration", "ফিল্ট্রেশন")}
+            </h3>
+            {otherContainers.length < 2 ? (
+              <p className="text-xs text-text-faint">
+                {L(
+                  "Place two containers on the bench (source + receiving).",
+                  "বেঞ্চে দুটি পাত্র রাখুন (উৎস + গ্রহণকারী)।",
+                )}
+              </p>
+            ) : (
+              <>
+                <label className="label" htmlFor="filter-source">
+                  {L("Source (with solid)", "উৎস (ঘন পদার্থসহ)")}
+                </label>
+                <select
+                  id="filter-source"
+                  className="input"
+                  value={filterSource}
+                  onChange={(e) => {
+                    setFilterSource(e.target.value);
+                    setFilterInfo(null);
+                  }}
+                  data-testid="filter-source"
+                >
+                  <option value="">{L("— choose —", "— বেছে নিন —")}</option>
+                  {otherContainers.map((c) => (
+                    <option key={c.instanceId} value={c.instanceId}>
+                      {dispName(c)}
+                    </option>
+                  ))}
+                </select>
+                <label className="label mt-2" htmlFor="filter-target">
+                  {L("Receiving flask", "গ্রহণকারী পাত্র")}
+                </label>
+                <select
+                  id="filter-target"
+                  className="input"
+                  value={filterTarget}
+                  onChange={(e) => {
+                    setFilterTarget(e.target.value);
+                    setFilterInfo(null);
+                  }}
+                  data-testid="filter-target"
+                >
+                  <option value="">{L("— choose —", "— বেছে নিন —")}</option>
+                  {otherContainers
+                    .filter((c) => c.instanceId !== filterSource)
+                    .map((c) => (
+                      <option key={c.instanceId} value={c.instanceId}>
+                        {dispName(c)}
+                      </option>
+                    ))}
+                </select>
+                <button
+                  className="btn mt-2 w-full"
+                  data-testid="filter-btn"
+                  onClick={() => {
+                    if (!filterSource || !filterTarget) {
+                      setFilterInfo(L("Choose source and receiving vessels.", "উৎস ও গ্রহণকারী পাত্র বেছে নিন।"));
+                      return;
+                    }
+                    const res = onFilter(filterSource, filterTarget);
+                    setFilterInfo(
+                      res.ok
+                        ? res.residueG && res.residueG > 0
+                          ? L(
+                              `Filtered ${res.movedMl ?? 0} mL · residue ${res.residueG} g stayed behind`,
+                              `${res.movedMl ?? 0} mL ছেঁকা হয়েছে · ${res.residueG} g অবশিষ্ট থাকল`,
+                            )
+                          : L(
+                              `Filtered ${res.movedMl ?? 0} mL · no solid residue`,
+                              `${res.movedMl ?? 0} mL ছেঁকা হয়েছে · কোনো ঘন অবশিষ্ট নেই`,
+                            )
+                        : (res.error ?? L("Could not filter.", "ছেঁকা যায়নি।")),
+                    );
+                  }}
+                >
+                  {L("Filter ▸", "ছেঁকুন ▸")}
+                </button>
+                {filterInfo && (
+                  <p className="mt-1 text-[11px] text-text-muted" data-testid="filter-status">
+                    {filterInfo}
+                  </p>
+                )}
+                <p className="mt-1 text-[10px] text-text-faint">
+                  {L(
+                    "Liquid passes to the receiving flask; the engine's precipitate stays as residue in the source.",
+                    "তরল গ্রহণকারী পাত্রে চলে যায়; ইঞ্জিনের অবক্ষেপ উৎসে অবশিষ্ট হয়ে থাকে।",
+                  )}
+                </p>
+              </>
             )}
-          </p>
+          </section>
         )}
         {!container && item.equipmentId !== "funnel" && (
           <section aria-labelledby="tool-h" className="rounded-lg border border-border bg-bg/40 p-3">
@@ -523,10 +756,29 @@ export function PropertiesPanel({
                             🔥 +25 °C
                           </button>
                         </div>
+                        <div className="flex gap-2 mt-2">
+                          <button
+                            className="btn flex-1"
+                            data-testid={heating ? "heat-off-btn" : "heat-on-btn"}
+                            onClick={() => setHeating((h) => !h)}
+                          >
+                            {heating
+                              ? L("⏹ Stop heating", "⏹ তাপ বন্ধ")
+                              : L("🔥 Heat continuously", "🔥 টানা উত্তপ্ত")}
+                          </button>
+                        </div>
+                        {heating && (
+                          <p className="text-[10px] text-emerald-300" data-testid="heating-status">
+                            {L(
+                              "Heating: +1 °C every 0.4 s — open vessels boil off as they warm.",
+                              "উত্তপ্ত হচ্ছে: প্রতি ০.৪ সেকেন্ডে +১ °C — উষ্ণ হলে খোলা পাত্রে পানি উর্ধ্বস্থ হয়।",
+                            )}
+                          </p>
+                        )}
                         <p className="text-[10px] text-text-faint">
                           {L(
-                            "Heats the target; engine results recompute at the new temperature.",
-                            "লক্ষ্য পাত্র উত্তপ্ত হয়; নতুন তাপমাত্রায় ইঞ্জিনের ফল আবার গণনা হয়।",
+                            "Heats the target gradually; engine results recompute at the new temperature. Evaporating dish / watch glass boil off while heated.",
+                            "লক্ষ্য পাত্র ক্রমশ উত্তপ্ত হয়; নতুন তাপমাত্রায় ইঞ্জিনের ফল আবার গণনা হয়। বাষ্পীয়ন পাত্র / ওয়াচ-গ্লাস উত্তপ্ত হলে পানি উর্ধ্বস্থ হয়।",
                           )}
                         </p>
                       </>

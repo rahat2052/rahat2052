@@ -79,6 +79,36 @@ function Bubbles({ moles }: { moles: number }) {
   );
 }
 
+/** Insoluble solid pieces at the vessel bottom (contents + filtration residue). */
+function SolidPieces({
+  x,
+  w,
+  yBottom,
+  massG,
+}: {
+  x: number;
+  w: number;
+  yBottom: number;
+  massG: number;
+}) {
+  if (!(massG > 0)) return null;
+  const h = 7;
+  return (
+    <rect
+      x={x}
+      y={yBottom - h}
+      width={w}
+      height={h}
+      rx={2}
+      fill="#94a3b8"
+      aria-hidden="true"
+      data-testid="vessel-solids"
+      data-mass-g={Math.round(massG * 10000) / 10000}
+      style={{ transition: "y 400ms ease, height 400ms ease" }}
+    />
+  );
+}
+
 /** Exothermic marker: the engine computed a temperature rise (−ΔH). */
 function ExothermicBadge() {
   return (
@@ -211,9 +241,7 @@ export function VesselGlyph({
           {precipitateColor && fraction > 0 && (
             <PrecipitateLayer x={12} w={96} yBottom={138} color={precipitateColor} massG={precipitateG} />
           )}
-          {solids && fraction === 0 && (
-            <rect x={30} y={128} width={60} height={8} rx={2} fill="#94a3b8" />
-          )}
+          {solids && <SolidPieces x={30} w={60} yBottom={136} massG={solidG} />}
           {[46, 78, 110].map((yy) => (
             <line key={yy} x1={100} y1={yy} x2={108} y2={yy} stroke={GLASS_DIM} strokeWidth={1.5} />
           ))}
@@ -232,9 +260,7 @@ export function VesselGlyph({
           {precipitateColor && fraction > 0 && (
             <PrecipitateLayer x={42} w={36} yBottom={124} color={precipitateColor} massG={precipitateG} />
           )}
-          {solids && (
-            <rect x={48} y={116} width={24} height={7} rx={2} fill="#94a3b8" />
-          )}
+          {solids && <SolidPieces x={48} w={24} yBottom={123} massG={solidG} />}
           <line x1={38} y1={14} x2={82} y2={14} stroke={stroke} strokeWidth={sw} />
         </>,
       );
@@ -255,7 +281,7 @@ export function VesselGlyph({
           {precipitateColor && fraction > 0 && (
             <PrecipitateLayer x={28} w={64} yBottom={113} color={precipitateColor} massG={precipitateG} />
           )}
-          {solids && <rect x={44} y={106} width={32} height={7} rx={2} fill="#94a3b8" />}
+          {solids && <SolidPieces x={44} w={32} yBottom={113} massG={solidG} />}
           <line x1={44} y1={14} x2={76} y2={14} stroke={stroke} strokeWidth={sw} />
         </>,
       );
@@ -277,6 +303,7 @@ export function VesselGlyph({
           {precipitateColor && fraction > 0 && (
             <PrecipitateLayer x={40} w={40} yBottom={126} color={precipitateColor} massG={precipitateG} />
           )}
+          {solids && <SolidPieces x={46} w={28} yBottom={126} massG={solidG} />}
           {[38, 62, 86, 110].map((yy) => (
             <line key={yy} x1={72} y1={yy} x2={80} y2={yy} stroke={GLASS_DIM} strokeWidth={1.5} />
           ))}
@@ -351,6 +378,7 @@ export function VesselGlyph({
               style={{ transition: "y 600ms ease, height 600ms ease" }}
             />
           )}
+          {solids && <SolidPieces x={44} w={32} yBottom={94} massG={solidG} />}
           <text x={60} y={136} fontSize={10} fill="#9aabca" textAnchor="middle">
             Watch glass
           </text>
@@ -382,6 +410,7 @@ export function VesselGlyph({
               style={{ transition: "y 600ms ease, height 600ms ease" }}
             />
           )}
+          {solids && <SolidPieces x={44} w={32} yBottom={82} massG={solidG} />}
           <text x={60} y={136} fontSize={10} fill="#9aabca" textAnchor="middle">
             Evaporating dish
           </text>

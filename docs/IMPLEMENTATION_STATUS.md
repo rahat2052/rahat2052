@@ -45,7 +45,8 @@ _Last updated: 2026-12-19 · branch `arena/5628d832-rahat2052` (open-ended workb
   results (no new physics).
 - `state/workspace-store.ts` — **the open-ended workbench store**: per-container contents
   (amount/concentration/phase/volume), drag positions, transfer math (both containers
-  updated), temperature clamping, undo/redo snapshot stacks, save/load snapshots,
+  updated), temperature clamping, undo/redo snapshot stacks (incl. the titration log),
+  Phase-4 evaporation / filtration / burette-delivery actions (mass-conserving), save/load snapshots,
   tutorial seeding, `buildWorkspaceInput()` (the single bridge to the engine).
 - `state/lab-store.ts` — legacy template session, now only used for **tutorial quiz**
   state (`quizAnswers`, mode wiring); Experiment Library "Start" seeds the workspace.
@@ -77,20 +78,28 @@ _Last updated: 2026-12-19 · branch `arena/5628d832-rahat2052` (open-ended workb
   `/report/[id]` printable virtual report.
 - `globals.css` — dark scientific design tokens, utilities, reduced-motion gating, full
   `@media print` report theme.
+- **Phase-4 equipment workflows (UI)**: `TitrationCurve.tsx` (engine-pH curve + endpoint
+  marker in the Analysis panel), PropertiesPanel heat-on/off burner control (gradual
+  +1 °C/0.4 s with live status), funnel filtration selects (source → receiver, residue
+  status), burette titration section (▸1/▸5 mL delivers + reset), `residue (filtered)`
+  rows in Contents, and `SolidPieces`/`vessel-solids` bench visuals for crystallisation
+  and filtered residues.
 
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npm test` → **258/258** across 12 files (232 unit + 26 integration)
+- `npm test` → **278/278** across 13 files (252 unit + 26 integration)
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
-- Browser journeys (`npm run test:browser`): 16/16 real-Chromium journeys green,
+- Browser journeys (`npm run test:browser`): 21/21 real-Chromium journeys green,
   zero console/page/request errors — includes a real **mouse drag** of bench equipment,
   the full place→add→pour→pH 7.00 workflow, honest no-reaction/precipitation checks,
   rule-engine precipitation (KI + Pb(NO₃)₂ → yellow PbI₂) and Na + HCl not-modeled,
   plus the **kitchen-sink bench** (three vessels, three reactions, isolated analyses),
   save→clear→reopen, mobile 390×844 + tablet 768×1024 bottom sheets, bench tools
-  (thermometer/balance/burner), and Bangla locale persistence
+  (thermometer/balance/burner), plus the Phase-4 workflow journeys (gradual burner
+  heat + stir, evaporation crystallisation, filtration residue split, titration curve
+  endpoint, dropper draw→dispense), and Bangla locale persistence
   (see docs/TESTING.md incident log).
 
 ### Deployment & release (M12–M13)

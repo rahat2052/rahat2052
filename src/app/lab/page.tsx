@@ -43,6 +43,10 @@ export default function LabPage() {
   const transfer = useWorkspace((s) => s.transfer);
   const setTemperature = useWorkspace((s) => s.setTemperature);
   const adjustTemperature = useWorkspace((s) => s.adjustTemperature);
+  const filterStore = useWorkspace((s) => s.filter);
+  const deliverStore = useWorkspace((s) => s.deliverTitrant);
+  const resetTitrationStore = useWorkspace((s) => s.resetTitration);
+  const titrationLogs = useWorkspace((s) => s.titration);
   const clearContents = useWorkspace((s) => s.clearContents);
   const removeItem = useWorkspace((s) => s.removeItem);
   const clearWorkspace = useWorkspace((s) => s.clearWorkspace);
@@ -299,7 +303,11 @@ export default function LabPage() {
             }
             data-testid="analysis-wrap"
           >
-            <AnalysisPanel item={selected} analysis={selectedAnalysis} />
+            <AnalysisPanel
+              item={selected}
+              analysis={selectedAnalysis}
+              titration={selected ? titrationLogs[selected.instanceId] ?? null : null}
+            />
           </div>
         </div>
 
@@ -321,6 +329,9 @@ export default function LabPage() {
             onSetTemperature={(c) => selected && setTemperature(selected.instanceId, c)}
             onAdjustTemperature={(d) => selected && adjustTemperature(selected.instanceId, d)}
             onAdjustTemperatureFor={(instanceId, d) => adjustTemperature(instanceId, d)}
+            onFilter={(sourceId, targetId) => filterStore(sourceId, targetId)}
+            onDeliver={(fromId, toId, mL) => deliverStore(fromId, toId, mL)}
+            onResetTitration={(flaskId) => resetTitrationStore(flaskId)}
             onClearContents={() => selected && clearContents(selected.instanceId)}
             onRemove={() => selected && removeItem(selected.instanceId)}
           />

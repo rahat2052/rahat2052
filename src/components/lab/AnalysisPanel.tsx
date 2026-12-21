@@ -5,15 +5,18 @@
  * validation) plus the full engine analysis (observations, calculated
  * quantities, warnings, limitations) via AnalysisView.
  */
-import type { LabItem, SimulationResult } from "@/domain/types";
+import type { LabItem, SimulationResult, TitrationLog } from "@/domain/types";
 import { useL } from "@/i18n/I18nProvider";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
 import { liquidVolumeMl } from "@/state/workspace-store";
 import { PhStrip } from "./PhStrip";
+import { TitrationCurve } from "./TitrationCurve";
 
 export interface AnalysisPanelProps {
   item: LabItem | null;
   analysis: SimulationResult | null;
+  /** Titration log for this flask (Phase 4 curve graph). */
+  titration?: TitrationLog | null;
   /** True while the engine is re-running (kept for API symmetry). */
   computing?: boolean;
 }
@@ -25,7 +28,7 @@ const STATUS_STYLE: Record<string, string> = {
   "not-modeled": "bg-rose-500/15 text-rose-300",
 };
 
-export function AnalysisPanel({ item, analysis }: AnalysisPanelProps) {
+export function AnalysisPanel({ item, analysis, titration }: AnalysisPanelProps) {
   const L = useL();
   if (!item) {
     return (
@@ -87,6 +90,10 @@ export function AnalysisPanel({ item, analysis }: AnalysisPanelProps) {
         <div className="pt-0.5">
           <PhStrip ph={analysis.ph.value} />
         </div>
+      )}
+
+      {titration && titration.points.length >= 2 && (
+        <TitrationCurve points={titration.points} />
       )}
 
       <AnalysisView result={analysis} />

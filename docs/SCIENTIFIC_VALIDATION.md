@@ -221,6 +221,35 @@ Regenerate after intentional changes:
 `UPDATE_MATRIX=1 npx vitest run tests/unit/coverage-matrix.test.ts`.
 A determinism test rebuilds the matrix twice and requires byte-identical output.
 
+## Phase 4 — Equipment workflows (2026-12-18)
+
+Every workflow runs the same validated engine; no number is invented.
+
+- **Gradual burner heat** (`heat-on-btn`): +1 °C every 0.4 s against the selected
+  target container; the thermometer reading and the analysis `T =` chip read the
+  identical store value (journey 17 pins both).
+- **Evaporation + crystallisation (mass-conserving):** open vessels (evaporating
+  dish, watch glass) lose ≈0.2 mL water per °C heated (still evaporating at the
+  100 °C cap). When solubility is known (g/100 mL water), the excess over the
+  dissolved maximum solidifies: 6 M NaCl × 20 mL (0.12 mol = 7.013 g) → 5 × +10 °C
+  removes 10 mL → V = 10 mL with 3.6 g still dissolved → **3.413 g crystals**
+  (`vessel-solids`, pinned in `workflows.test.ts`); total NaCl mass conserved.
+  Unknown-solubility solids that are not already dry are left untouched (honest).
+- **Funnel filtration (both vessels change):** the engine's precipitate stays in
+  the source as `residue` (e.g. AgNO₃ + NaCl → **0.143 g AgCl**, liquid volume
+  20 → 0 mL); the clear liquids — including excess reagent (0.003 mol AgNO₃) —
+  pass to the receiver with ions deducted exactly once. Ambiguous sources (two
+  candidates for the same ion) return an honest "not modeled" and mutate nothing.
+- **Titration curve + endpoint:** each burette delivery records the flask's engine
+  pH; `titrationEndpoint` takes the first strict max |ΔpH/ΔV| (dv > 0). Pinned:
+  0.1 M HCl 25 mL vs 0.1 M NaOH → endpoint **25 mL** (pH 2.69 → 7.00); logged pH
+  equals a direct `runSimulation` run (9-dp equality).
+- **Pipette/dropper draw → dispense:** capacity-10 clamping verified (beaker 50 →
+  dropper 10 → test tube 10 → dropper 0 mL, journey 21).
+
+Tests: `tests/unit/workflows.test.ts` (20) + journeys 17–21 — **278/278 unit ·
+21/21 journeys · browser-proven**.
+
 ## What is NOT modeled (stated in-app)
 
 Reaction kinetics, equilibrium constants vs temperature, activity coefficients at high

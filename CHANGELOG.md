@@ -3,6 +3,36 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
+## [Unreleased] — 2026-12-18 (Phase 4: equipment workflows)
+
+### Added
+- **Gradual burner heat**: `heat-on-btn`/`heat-off-btn` on the Bunsen burner —
+  continuous +1 °C / 0.4 s heating of the selected target container with a live
+  `heating-status` readout; engine results recompute at the new temperature.
+  Existing `heat-target-btn` target heating is unchanged.
+- **Evaporation with solubility-limited crystallisation**: heating an evaporating
+  dish or watch glass boils water off (≈0.2 mL/°C, including at the 100 °C cap);
+  with a known solubility the excess solidifies (`vessel-solids` +
+  `residue (filtered)` rows) with total mass conserved — e.g. 6 M NaCl × 20 mL →
+  V = 10 mL + 3.413 g crystals.
+- **Funnel filtration**: source/receiver selects + `filter-btn` split both
+  containers — the engine precipitate stays as residue in the source (AgCl
+  0.143 g pinned), excess reagent and clear liquids pass to the receiver, and
+  ambiguous-ion sources get an honest "not modeled" with zero mutation.
+- **Titration kit**: burette ▸1/▸5 mL delivers record the flask's engine pH;
+  the Analysis panel renders the `titration-curve` with an endpoint marker —
+  0.1 M HCl 25 mL vs 0.1 M NaOH pins endpoint ≈ 25 mL (pH 2.7 → 7.0).
+- `TitrationCurve.tsx` (+ exported `titrationEndpoint`), `SolidPieces` bench
+  solids (`vessel-solids`), `ions.ts` polyatomic-ion parser, titration log in
+  the workspace snapshot (save/open/undo keep it).
+- Journeys 17–21 (burner, evaporation, filtration, titration, dropper) and
+  `tests/unit/workflows.test.ts` (20).
+
+### Changed
+- Unit suite **278/278** (13 files); browser journeys **21/21**, zero issues.
+- Docs: TESTING/IMPLEMENTATION_STATUS/README/about counts updated; roadmap
+  Phase 4 marked ✅ (Phase 5 next).
+
 ## [Unreleased] — 2026-12-18 (Phase 3: rich 2D visual feedback)
 
 ### Added

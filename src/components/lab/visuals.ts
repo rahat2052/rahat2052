@@ -88,11 +88,14 @@ export function deriveVisuals(
         return a + mol * (rec?.molarMassGmol || 0);
       }, 0);
 
+    const residueG = (item.residue ?? []).reduce((a, r) => a + r.massG, 0);
+
     out[item.instanceId] = {
       volumeMl: liquidVolumeMl(item),
       color: res?.solutionColor?.hex ?? tinted ?? DEFAULT_COLOR,
-      // Engine said the solid dissolved → no pieces on the bench.
-      solidG: dissolved ? 0 : contentsSolidG,
+      // Engine said the solid dissolved → no pieces on the bench; filtration
+      // residue (engine precipitate mass) always stays visible.
+      solidG: (dissolved ? 0 : contentsSolidG) + residueG,
       bubbling: !!gasObs,
       gasMoles: gasObs ? num(gasObs.params?.moles) : 0,
       precipitateColor: precipObs ? PRECIPITATE_HEX[precipObs.key] ?? null : null,
