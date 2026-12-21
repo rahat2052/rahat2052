@@ -84,14 +84,22 @@ _Last updated: 2026-12-19 · branch `arena/5628d832-rahat2052` (open-ended workb
   status), burette titration section (▸1/▸5 mL delivers + reset), `residue (filtered)`
   rows in Contents, and `SolidPieces`/`vessel-solids` bench visuals for crystallisation
   and filtered residues.
+- **Phase-5 polish (UI/i18n/perf)**: palette category chips **oxide** (CO₂, CaO,
+  SiO₂) and **organic** (glucose, sucrose, urea) with card badges + phase words
+  translated; bilingual "Why this happened" block in the analysis (all 8
+  reaction types, curated-list vs rule-engine source); honest **oxide guard**
+  in `notModeledReason` (oxide × water/acid/base/oxide → not-modeled with a
+  bilingual reason, SiO₂ + water stays no-reaction); `runSimulationCached`
+  content-addressed memo (drag/position changes no longer re-run chemistry);
+  bundle **1.2 MB raw / ~0.3 MB gzipped JS**.
 
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npm test` → **278/278** across 13 files (252 unit + 26 integration)
+- `npm test` → **298/298** across 14 files (272 unit + 26 integration)
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
-- Browser journeys (`npm run test:browser`): 21/21 real-Chromium journeys green,
+- Browser journeys (`npm run test:browser`): 22/22 real-Chromium journeys green,
   zero console/page/request errors — includes a real **mouse drag** of bench equipment,
   the full place→add→pour→pH 7.00 workflow, honest no-reaction/precipitation checks,
   rule-engine precipitation (KI + Pb(NO₃)₂ → yellow PbI₂) and Na + HCl not-modeled,
@@ -99,7 +107,8 @@ _Last updated: 2026-12-19 · branch `arena/5628d832-rahat2052` (open-ended workb
   save→clear→reopen, mobile 390×844 + tablet 768×1024 bottom sheets, bench tools
   (thermometer/balance/burner), plus the Phase-4 workflow journeys (gradual burner
   heat + stir, evaporation crystallisation, filtration residue split, titration curve
-  endpoint, dropper draw→dispense), and Bangla locale persistence
+  endpoint, dropper draw→dispense), Phase-5 palette oxide/organic chips +
+  bilingual why-block, and Bangla locale persistence
   (see docs/TESTING.md incident log).
 
 ### Deployment & release (M12–M13)

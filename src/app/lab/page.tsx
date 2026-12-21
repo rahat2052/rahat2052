@@ -10,7 +10,7 @@
  */
 import { useCallback, useMemo, useState } from "react";
 import type { CompoundRecord, EquipmentId, SimulationResult } from "@/domain/types";
-import { runSimulation } from "@/engines/chemistry/simulate";
+import { runSimulationCached } from "@/engines/chemistry/memo";
 import { isContainer } from "@/data/equipment";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useWorkspace, buildWorkspaceInput } from "@/state/workspace-store";
@@ -78,7 +78,7 @@ export default function LabPage() {
       if (item.contents.length === 0) continue;
       const input = buildWorkspaceInput(item);
       if (input.substances.length === 0) continue;
-      out[item.instanceId] = runSimulation(input);
+      out[item.instanceId] = runSimulationCached(input);
     }
     return out;
   }, [items]);

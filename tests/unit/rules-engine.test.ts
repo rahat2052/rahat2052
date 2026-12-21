@@ -301,7 +301,7 @@ describe("honest fallbacks (not-modeled / no-reaction)", () => {
 
 describe("pairwise sweep — every pair of inventory chemicals is classified", () => {
   it(
-    "62 × 61 / 2 pairs → validated | educational-approximation | no-reaction | not-modeled",
+    "68 × 67 / 2 pairs → validated | educational-approximation | no-reaction | not-modeled",
     () => {
       const allowed = new Set([
         "validated",

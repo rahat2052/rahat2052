@@ -897,6 +897,71 @@ await step("21-dropper-draw-dispense", async () => {
   await waitText("V = 0 mL");
 });
 
+await step("22-palette-categories-why", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await waitText("The bench is empty");
+
+  // Place the beaker first (the Chemicals tab hides the equipment palette).
+  await clickTestId("palette-beaker");
+
+  // Chemicals tab → new Phase-5 category chips.
+  await clickButton("Chemicals");
+  await page.waitForSelector('[data-testid="chem-search"]', { timeout: 5000 });
+
+  await clickTestId("cat-oxide");
+  await page.waitForFunction(
+    () =>
+      !!document.querySelector('[data-testid="chem-co2"]') &&
+      !!document.querySelector('[data-testid="chem-cao"]') &&
+      !!document.querySelector('[data-testid="chem-sio2"]') &&
+      !document.querySelector('[data-testid="chem-hcl"]'),
+    { timeout: 5000 },
+  );
+
+  await clickTestId("cat-organic");
+  await page.waitForFunction(
+    () =>
+      !!document.querySelector('[data-testid="chem-glucose"]') &&
+      !!document.querySelector('[data-testid="chem-sucrose"]') &&
+      !!document.querySelector('[data-testid="chem-urea"]') &&
+      !document.querySelector('[data-testid="chem-nacl"]'),
+    { timeout: 5000 },
+  );
+
+  await clickTestId("cat-all");
+  await page.waitForSelector('[data-testid="chem-hcl"]', { timeout: 5000 });
+
+  // Why-block: HCl + NaOH → bilingual explanation naming the curated source.
+  await page.evaluate(() => {
+    document
+      .querySelector('[data-testid="bench-item-beaker"] svg')
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await selectOption("add-chem-select", "naoh");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "0.1");
+  await setInput("volume-value", "10");
+  await clickTestId("add-substance");
+  await waitText("HCl + NaOH → NaCl + H2O");
+
+  await page.waitForSelector('[data-testid="analysis-why"]', { timeout: 5000 });
+  const whyText = await page.evaluate(
+    () => document.querySelector('[data-testid="analysis-why"]')?.innerText ?? "",
+  );
+  if (!whyText.includes("Why this happened")) {
+    throw new Error(`why heading missing: ${whyText.slice(0, 200)}`);
+  }
+  if (!whyText.includes("curated reaction list")) {
+    throw new Error(`why source missing: ${whyText.slice(0, 200)}`);
+  }
+});
+
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));
 const fatal = issues.filter((i) => i.kind === "pageerror" || i.kind === "step");
 console.log(`\nTOTAL ISSUES: ${issues.length} (fatal: ${fatal.length})`);

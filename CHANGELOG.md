@@ -3,6 +3,28 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
+## [Unreleased] — 2026-12-21 (Phase 5: palette categories, why-block, engine memo)
+
+### Added
+- **Palette oxide/organic categories**: six new sourced records (CO₂, CaO,
+  SiO₂, glucose, sucrose, urea → 68 compounds) + category chips with Bangla
+  labels; card badges and phase words now translate too.
+- **Honest oxide guard**: oxide × water/acid/base/oxide → `not-modeled` with a
+  bilingual reason (56 matrix pairs, reason `oxide`); SiO₂ + water stays
+  `no-reaction`; curated matches unaffected.
+- **"Why this happened" analysis block** (`analysis-why`): bilingual text for
+  all 8 reaction types + source line ("curated reaction list" vs rule engine),
+  read only from the engine's own result.
+- **Engine memo** `runSimulationCached`: content-addressed cache — bench drags
+  and panel toggles no longer re-run chemistry; identity + determinism pinned.
+- Journey 22 (palette chips + why-block), `tests/unit/phase5.test.ts` (14).
+
+### Changed
+- Coverage matrix re-pinned: **2,278 pairs** (68×67/2), distribution
+  246 validated / 49 educational / 122 not-modeled / 1,861 no-reaction.
+- Unit suite **298/298** (14 files); browser journeys **22/22**, zero issues;
+  bundle **1.2 MB raw / ~0.3 MB gzipped JS**.
+
 ## [Unreleased] — 2026-12-18 (Phase 4: equipment workflows)
 
 ### Added

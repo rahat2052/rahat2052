@@ -20,7 +20,8 @@ import type {
 } from "@/domain/types";
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { COMPOUND_BY_ID } from "@/data/compounds";
-import { MODEL_VERSION, runSimulation } from "@/engines/chemistry/simulate";
+import { MODEL_VERSION } from "@/engines/chemistry/simulate";
+import { runSimulationCached } from "@/engines/chemistry/memo";
 import { parseIonCounts } from "@/engines/chemistry/ions";
 
 const HISTORY_LIMIT = 50;
@@ -125,7 +126,7 @@ function enginePh(item: LabItem): number | null {
   try {
     const input = buildWorkspaceInput(item);
     if (input.substances.length === 0) return null;
-    return runSimulation(input).ph?.value ?? null;
+    return runSimulationCached(input).ph?.value ?? null;
   } catch {
     return null;
   }
@@ -565,7 +566,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       let res: SimulationResult | null = null;
       try {
         const input = buildWorkspaceInput(src);
-        if (input.substances.length > 0) res = runSimulation(input);
+        if (input.substances.length > 0) res = runSimulationCached(input);
       } catch {
         res = null;
       }

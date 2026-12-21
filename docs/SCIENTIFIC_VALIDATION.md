@@ -4,7 +4,7 @@ This document records the equations, assumptions, and independently computed ref
 values that the test suite enforces. Nothing in the app is asserted without a derivation.
 
 **Engine version:** `chem-sim/1.0.0` · **Tests:** 230 vitest assertions + a pinned
-1,891-pair coverage matrix (`tests/unit/coverage-matrix.snapshot.tsv`), all passing
+2,278-pair coverage matrix (`tests/unit/coverage-matrix.snapshot.tsv`), all passing
 
 ## Global assumptions (surfaced in every result)
 
@@ -204,8 +204,8 @@ carry OH-free carbonate), HNO₃ marked oxidising.
 
 ## Coverage matrix (Phase 2)
 
-`tests/unit/coverage-matrix.test.ts` pins **every pair** of the 62 inventory
-chemicals (1,891 pairs) under one canonical input — 0.01 mol each, 25 °C, 100 mL —
+`tests/unit/coverage-matrix.test.ts` pins **every pair** of the 68 inventory
+chemicals (2,278 pairs) under one canonical input — 0.01 mol each, 25 °C, 100 mL —
 to `tests/unit/coverage-matrix.snapshot.tsv` (one line per pair:
 `a+b|status|equation|pH|T|precipG|gasMol|reason`). Current distribution:
 
@@ -213,9 +213,9 @@ to `tests/unit/coverage-matrix.snapshot.tsv` (one line per pair:
 | --- | --- |
 | validated | 246 |
 | educational-approximation | 49 |
-| not-modeled (alkali/oxidising trigger recorded) | 60 |
-| no-reaction | 1,536 |
-| **total** | **1,891 (100 % classified, none throw)** |
+| not-modeled (alkali 57 / oxide 56 / oxidising 9) | 122 |
+| no-reaction | 1,861 |
+| **total** | **2,278 (100 % classified, none throw)** |
 
 Regenerate after intentional changes:
 `UPDATE_MATRIX=1 npx vitest run tests/unit/coverage-matrix.test.ts`.
@@ -249,6 +249,30 @@ Every workflow runs the same validated engine; no number is invented.
 
 Tests: `tests/unit/workflows.test.ts` (20) + journeys 17–21 — **278/278 unit ·
 21/21 journeys · browser-proven**.
+
+## Phase 5 — Polish, honesty guard, memo (2026-12-21)
+
+- **Oxide guard (honest, not guessed):** `notModeledReason` now reports
+  `not-modeled` for oxide × water (when the oxide really reacts: CaO, CO₂) /
+  acid / base / another oxide — bilingual reason + a neutral limitation string
+  ("the engine reports not-modeled rather than guessing"). Pairs where nothing
+  happens stay honest `no-reaction` (SiO₂ + H₂O, SiO₂ + NaCl), and curated
+  matches still win (HCl + NaOH → validated). 56 matrix pairs carry reason
+  `oxide`.
+- **Six new sourced records** (CO₂, CaO, SiO₂, glucose, sucrose, urea): molar
+  masses ≤ 0.011 g/mol off the engine's formula calculation (existing test
+  auto-covers), nameBn present, solubility recorded only where confident
+  (glucose 91, sucrose 200 g/100 mL; CO₂/CaO/SiO₂/urea deliberately `null` —
+  never guessed).
+- **Why-block:** `reactionWhy` reads the engine's own `reactionType` +
+  `reactionId` (curated vs `rule-` prefix) into bilingual explanations — it
+  explains the engine's decision, it never adds chemistry.
+- **Memo determinism:** `runSimulationCached` is content-addressed (MODEL_VERSION
+  + input JSON) — identical inputs return the identical object; a test pins
+  equality against a fresh `runSimulation` (status, equation, pH). Numbers
+  cannot drift because caching is keyed on the exact input.
+- Tests: `tests/unit/phase5.test.ts` (14) + matrix re-pin (2,278) + journey 22
+  — **298/298 unit · 22/22 journeys · browser-proven**.
 
 ## What is NOT modeled (stated in-app)
 

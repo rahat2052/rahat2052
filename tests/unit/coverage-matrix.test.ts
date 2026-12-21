@@ -19,7 +19,7 @@ import type { ExperimentInput, SubstancePhase } from "@/domain/types";
  *   - pH / T     : engine values, toFixed(2)
  *   - precipG    : precipitate mass in g, toFixed(4)
  *   - gasMol     : gas produced in mol, toFixed(6)
- *   - reason     : not-modeled trigger (alkali | oxidising | other)
+ *   - reason     : not-modeled trigger (alkali | oxidising | oxide | other)
  */
 
 const SNAPSHOT_PATH = path.resolve("tests/unit/coverage-matrix.snapshot.tsv");
@@ -69,7 +69,9 @@ function lineFor(aId: string, bId: string): string {
       ? "alkali"
       : msg.includes("Oxidising")
         ? "oxidising"
-        : "other";
+        : msg.includes("Oxide")
+          ? "oxide"
+          : "other";
   }
   return [
     `${aId}+${bId}`,
@@ -120,7 +122,7 @@ describe("coverage matrix (Phase 2)", () => {
         }
         if (status === "not-modeled") {
           expect(
-            ["alkali", "oxidising", "other"].includes(reason),
+            ["alkali", "oxidising", "oxide", "other"].includes(reason),
             `${key} not-modeled without a reason`,
           ).toBe(true);
         }

@@ -180,6 +180,7 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
         status: "not-modeled",
         warning: { severity: "info", message: reason.en, messageBn: reason.bn },
         limitation:
+          reason.limitationEn ??
           "This combination is known to react in a real lab, but its pathway is not implemented in this release — the engine reports that explicitly instead of guessing products.",
       };
     } else {
