@@ -8,7 +8,7 @@
  * actual contents of each container (never from predefined scripts).
  * Predefined experiments live in the Experiment Library as tutorials.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { CompoundRecord, EquipmentId, SimulationResult } from "@/domain/types";
 import { runSimulationCached } from "@/engines/chemistry/memo";
 import { isContainer } from "@/data/equipment";
@@ -56,7 +56,12 @@ export default function LabPage() {
   const tutorialSeed = useWorkspace((s) => s.tutorialSeed);
   const getSnapshot = useWorkspace((s) => s.getSnapshot);
 
-  const [pendingChemical, setPendingChemical] = useState<CompoundRecord | null>(null);
+  // Phase-7 bug fix: a palette pick is adopted by the properties panel
+  // exactly once, keyed by a nonce. The previous id-equality guard was
+  // re-armed by every dropdown change, so a stale palette pick clobbered
+  // the user's manual chemical choice.
+  const pickNonce = useRef(0);
+  const [pendingPick, setPendingPick] = useState<{ c: CompoundRecord; n: number } | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
@@ -76,9 +81,14 @@ export default function LabPage() {
     for (const item of items) {
       if (!isContainer(item.equipmentId)) continue;
       if (item.contents.length === 0) continue;
-      const input = buildWorkspaceInput(item);
-      if (input.substances.length === 0) continue;
-      out[item.instanceId] = runSimulationCached(input);
+      try {
+        const input = buildWorkspaceInput(item);
+        if (input.substances.length === 0) continue;
+        out[item.instanceId] = runSimulationCached(input);
+      } catch {
+        // Phase-7 audit: one corrupt container must never crash the bench —
+        // it simply shows no analysis (engine validation covers normal data).
+      }
     }
     return out;
   }, [items]);
@@ -99,21 +109,39 @@ export default function LabPage() {
   const doSave = useCallback(async () => {
     const name = saveName.trim() || L("Workbench session", "ওয়ার্কবেঞ্চ সেশন");
     const now = new Date().toISOString();
-    const input = selected
-      ? buildWorkspaceInput(selected)
+    // Phase-7 audit fix: the saved `input`/`result` must come from a real
+    // container — the selected one if it has contents, otherwise the first
+    // populated container — and the engine result is stored so My
+    // Experiments badges and printable reports are never hollow.
+    const primary =
+      (selected && selected.contents.length > 0 ? selected : null) ??
+      items.find((i) => isContainer(i.equipmentId) && i.contents.length > 0) ??
+      null;
+    const input = primary
+      ? buildWorkspaceInput(primary)
       : { substances: [], temperatureC: 25, totalVolumeMl: 0, modelVersion: "chem-sim/1.0.0" };
+    let result: ReturnType<typeof runSimulationCached> | undefined;
+    if (input.substances.length > 0) {
+      try {
+        result = runSimulationCached(input);
+      } catch {
+        result = undefined; // save still succeeds; report falls back honestly
+      }
+    }
     await saveExperiment({
       id: newId("ws"),
       name,
       createdAt: now,
       updatedAt: now,
       input,
+      result,
       workspace: getSnapshot(),
       notes: [],
     });
     setSaveMsg(L("Saved locally.", "স্থানীয়ভাবে সংরক্ষিত হয়েছে।"));
     setSaveName("");
-  }, [saveName, selected, getSnapshot, L]);
+    setSaveOpen(false); // close the dialog; the status line stays in the toolbar
+  }, [saveName, selected, items, getSnapshot, L]);
 
   const refreshSaved = useCallback(async () => {
     const list = await listSavedExperiments();
@@ -164,7 +192,11 @@ export default function LabPage() {
   /* ---------------- panel wrappers (mobile sheets) ---------------- */
   const sheetClasses = (which: Sheet) =>
     sheet === which
-      ? "fixed inset-x-0 bottom-0 z-40 max-h-[72vh] overflow-hidden p-2 pb-16 animate-[slideUp_.2s_ease-out]"
+      ? // Mobile: bottom sheet. Desktop (lg:): stay in the grid — without
+        // the overrides a palette pick would detach the panel into a
+        // bottom sheet with no way to close it at lg widths.
+        "fixed inset-x-0 bottom-0 z-40 max-h-[72vh] overflow-hidden p-2 pb-16 animate-[slideUp_.2s_ease-out] " +
+        "lg:static lg:inset-auto lg:z-auto lg:flex lg:flex-col lg:min-h-0 lg:max-h-none lg:overflow-visible lg:p-0 lg:pb-0 lg:animate-none"
       : "hidden lg:flex lg:flex-col lg:min-h-0";
 
   return (
@@ -238,6 +270,15 @@ export default function LabPage() {
           >
             {t("common.open")}
           </button>
+          {saveMsg && (
+            <p
+              className="w-full sm:w-auto sm:ml-2 text-xs text-emerald-300"
+              role="status"
+              data-testid="save-status"
+            >
+              {saveMsg}
+            </p>
+          )}
         </div>
       </header>
 
@@ -268,7 +309,8 @@ export default function LabPage() {
           <PalettePanel
             onAddEquipment={(id: EquipmentId) => addEquipment(id)}
             onPickChemical={(rec) => {
-              setPendingChemical(rec);
+              pickNonce.current += 1;
+              setPendingPick({ c: rec, n: pickNonce.current });
               if (!containerSelected) {
                 // Auto-select first container for smoother flow.
                 const first = items.find((i) => isContainer(i.equipmentId));
@@ -298,7 +340,9 @@ export default function LabPage() {
           <div
             className={
               sheet === "analysis"
-                ? "fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto bg-surface border-t border-border p-3 pb-16"
+                ? // Mobile sheet; desktop keeps the normal in-flow block.
+                  "fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto bg-surface border-t border-border p-3 pb-16 " +
+                  "lg:static lg:inset-auto lg:z-auto lg:block lg:max-h-none lg:overflow-visible lg:bg-transparent lg:border-t-0 lg:p-0 lg:pb-0"
                 : "hidden lg:block"
             }
             data-testid="analysis-wrap"
@@ -317,7 +361,7 @@ export default function LabPage() {
             item={selected}
             analysis={selectedAnalysis}
             otherContainers={otherContainers}
-            pendingChemical={pendingChemical}
+            pendingPick={pendingPick}
             onAddSubstance={(payload: AddSubstancePayload) => {
               if (!selected) return { ok: false, error: "Select a container first." };
               return addSubstanceStore(selected.instanceId, payload);

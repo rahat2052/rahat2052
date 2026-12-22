@@ -37,7 +37,6 @@ export function SiteHeader() {
           <Link
             href="/"
             className="flex items-center gap-2 font-bold text-sm sm:text-base shrink-0"
-            aria-label={t("app.name")}
           >
             <span
               aria-hidden
@@ -51,7 +50,7 @@ export function SiteHeader() {
 
           <nav
             aria-label={t("nav.menu")}
-            className="hidden lg:flex items-center gap-0.5 flex-1 justify-center"
+            className="hidden xl:flex items-center gap-0.5 flex-1 justify-center"
           >
             {PRIMARY_NAV.map((item) => (
               <Link
@@ -95,7 +94,7 @@ export function SiteHeader() {
 
             <button
               type="button"
-              className="lg:hidden btn btn-secondary !min-h-9 !px-3 !py-1.5"
+              className="xl:hidden btn btn-secondary !min-h-9 !px-3 !py-1.5"
               aria-expanded={menuOpen}
               aria-controls="mobile-menu"
               onClick={() => setMenuOpen((v) => !v)}
@@ -110,7 +109,7 @@ export function SiteHeader() {
         <nav
           id="mobile-menu"
           aria-label={t("nav.menu")}
-          className="lg:hidden border-t border-border bg-bg-elevated"
+          className="xl:hidden border-t border-border bg-bg-elevated"
         >
           <ul className="max-w-[1400px] mx-auto px-3 py-2 grid gap-1">
             {PRIMARY_NAV.map((item) => (

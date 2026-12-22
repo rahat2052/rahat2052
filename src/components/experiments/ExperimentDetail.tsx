@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { notFound, useRouter } from "next/navigation";
 import { useI18n } from "@/i18n/I18nProvider";
 import { EXPERIMENT_BY_ID } from "@/data/experiments";
 import { REACTION_BY_ID } from "@/data/reactions";
@@ -18,16 +18,10 @@ export function ExperimentDetail({ id }: { id: string }) {
   const answerQuiz = useLabStore((s) => s.answerQuiz);
   const exp = EXPERIMENT_BY_ID[id];
 
-  if (!exp) {
-    return (
-      <div className="panel p-6 text-center space-y-3">
-        <p className="text-text-muted">Experiment “{id}” not found.</p>
-        <Link href="/experiments" className="btn btn-secondary">
-          {t("nav.experiments")}
-        </Link>
-      </div>
-    );
-  }
+  // Phase-7 audit fix: unknown experiment ids must be a real 404 (previously
+  // an HTTP 200 with an inline message). The root not-found page renders the
+  // friendly UI with a link back to the library.
+  if (!exp) notFound();
 
   const bn = locale === "bn";
   const seedReaction = exp.reactionId ? REACTION_BY_ID[exp.reactionId] : undefined;

@@ -13,8 +13,11 @@
   --border: #26324b;
   --border-strong: #3a4a6b;
   --text: #e6edf7;
-  --text-muted: #9aabca;
-  --text-faint: #6b7c9c;
+  /* Phase-7 WCAG audit: muted/faint brightened so every usage clears
+     4.5:1 on all dark surfaces (incl. 13% category tints in the
+     periodic table — worst case was 3.38:1 before). */
+  --text-muted: #b6c4de;
+  --text-faint: #8fa0c2;
   --accent: #22d3ee;
   --accent-strong: #06b6d4;
   --accent-contrast: #04212a;

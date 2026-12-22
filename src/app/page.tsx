@@ -87,7 +87,7 @@ export default function HomePage() {
               ))}
             </ul>
           </article>
-          <article className="panel p-5 opacity-70">
+          <article className="panel p-5 border-dashed">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-bold">Physics</h3>
               <span className="badge badge-muted">{t("home.physicsStatus")}</span>
@@ -97,7 +97,7 @@ export default function HomePage() {
               thermodynamics, and fluids. No runnable engine yet — nothing is faked.
             </p>
           </article>
-          <article className="panel p-5 opacity-70">
+          <article className="panel p-5 border-dashed">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-bold">Biology</h3>
               <span className="badge badge-muted">{t("home.biologyStatus")}</span>

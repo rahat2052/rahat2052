@@ -112,13 +112,16 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                 <button
                   onClick={() => onAddEquipment(e.id)}
                   className="w-full rounded-lg border border-border bg-bg/60 px-2 py-2.5 text-left hover:border-accent/60 hover:bg-accent/5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-                  aria-label={`Add ${e.name}`}
                   data-testid={`palette-${e.id}`}
                 >
                   <span className="block text-xs font-medium text-text leading-tight">{eqName(e)}</span>
                   <span className="block text-[10px] text-text-faint mt-1">
                     {e.capacityMl ? `${e.capacityMl} mL` : L("tool", "সরঞ্জাম")}
                   </span>
+                  {/* Phase-7 a11y: the accessible name is the card's own
+                      visible text — a separate aria-label would not contain
+                      it (WCAG label-content-name-mismatch). */}
+                  <span className="sr-only">{L("— add to bench", "— বেঞ্চে যোগ করুন")}</span>
                 </button>
               </li>
             ))}
@@ -167,7 +170,6 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                     onClick={() => onPickChemical(c)}
                     disabled={!containerSelected}
                     className="w-full rounded-lg border border-border bg-bg/60 px-2.5 py-2 text-left hover:border-accent/60 hover:bg-accent/5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-                    aria-label={`Add ${c.name} to selected container`}
                     data-testid={`chem-${c.id}`}
                   >
                     <span className="flex items-center justify-between gap-2">
@@ -186,6 +188,11 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                     </span>
                     <span className="block text-[10px] text-text-faint truncate">
                       {c.safety.hazardStatements[0] ?? ""}
+                    </span>
+                    {/* Phase-7 a11y: accessible name = this card's visible
+                        text plus this hint (no separate aria-label). */}
+                    <span className="sr-only">
+                      {L("— add to selected container", "— নির্বাচিত পাত্রে যোগ করুন")}
                     </span>
                   </button>
                 </li>

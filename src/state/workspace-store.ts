@@ -44,14 +44,9 @@ export function massG(item: LabItem): number {
   for (const c of item.contents) {
     const rec = COMPOUND_BY_ID[c.compoundId];
     if (!rec) continue;
-    const moles =
-      c.amount.unit === "mol"
-        ? c.amount.value
-        : c.amount.unit === "g"
-          ? c.amount.value / (rec.molarMassGmol || 1)
-          : 0;
     if (c.phase === "solid") {
-      total += moles * (rec.molarMassGmol || 0);
+      // amountToMol handles mol / mmol / g / mg — mmol solids must weigh too.
+      total += amountToMol(c) * (rec.molarMassGmol || 0);
     } else {
       total += c.volumeMl ?? 0; // dilute aqueous: density ≈ 1 g/mL
     }
@@ -91,15 +86,7 @@ function liquidContents(item: LabItem): LabContent[] {
 export function buildWorkspaceInput(item: LabItem): ExperimentInput {
   return {
     substances: item.contents
-      .filter((c) => {
-        const moles =
-          c.amount.unit === "mol"
-            ? c.amount.value
-            : c.amount.unit === "g"
-              ? c.amount.value
-              : 0;
-        return moles > 0;
-      })
+      .filter((c) => amountToMol(c) > 0)
       .map((c) => ({
         compoundId: c.compoundId,
         amount: c.amount,
@@ -276,12 +263,23 @@ function clampTemperature(item: LabItem, c: number): number {
 export const useWorkspace = create<WorkspaceState>((set, get) => {
   /** Push current items onto the undo stack before a mutation. */
   const commit = () => {
+    lastMoveGesture = { id: "", at: 0 };
     const { items, past, titration } = get();
     const nextPast = [...past, snapshot(items, titration)];
     set({
       past: nextPast.slice(-HISTORY_LIMIT),
       future: [],
     });
+  };
+
+  /**
+   * Phase-7 audit fix: a single drag fires moveItem many times; without
+   * coalescing each step pushed its own undo entry (dozens per gesture).
+   * One gesture = one undo entry; any other mutation or undo/redo resets it.
+   */
+  let lastMoveGesture = { id: "", at: 0 };
+  const resetMoveGesture = () => {
+    lastMoveGesture = { id: "", at: 0 };
   };
 
   const findItem = (id: string) => get().items.find((i) => i.instanceId === id);
@@ -301,6 +299,17 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const py = y ?? 30 + Math.floor(n / 4) * 32;
       const instanceId = `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
       const rec = EQUIPMENT_BY_ID[equipmentId];
+      // Phase-7 audit fix: a second beaker must not be labelled exactly like
+      // the first — transfer/tool dropdowns would show duplicate names.
+      let label = rec?.name;
+      if (label) {
+        const taken = new Set(items.map((i) => i.label));
+        if (taken.has(label)) {
+          let n = 2;
+          while (taken.has(`${label} ${n}`)) n++;
+          label = `${label} ${n}`;
+        }
+      }
       const item: LabItem = {
         instanceId,
         equipmentId,
@@ -308,7 +317,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         y: Math.min(88, Math.max(6, py)),
         contents: [],
         temperatureC: 25,
-        label: rec?.name,
+        label,
       };
       set({ items: [...items, item], selectedId: instanceId });
       return instanceId;
@@ -326,12 +335,20 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     moveItem: (instanceId, x, y) => {
-      // Dragging is frequent: commit once at drag start via beginMove? For
-      // simplicity we coalesce: only commit when position changes > 0.5%.
+      // Dragging is frequent: commit once per gesture (Phase-7 audit fix).
       const item = findItem(instanceId);
       if (!item) return;
       if (Math.abs(item.x - x) < 0.5 && Math.abs(item.y - y) < 0.5) return;
-      commit();
+      const now = Date.now();
+      const continuation =
+        lastMoveGesture.id === instanceId && now - lastMoveGesture.at < 1500;
+      if (continuation) {
+        // Same drag continuing: keep the single undo entry, drop redo branch.
+        set({ future: [] });
+      } else {
+        commit();
+      }
+      lastMoveGesture = { id: instanceId, at: now };
       set({
         items: get().items.map((i) =>
           i.instanceId === instanceId
@@ -418,11 +435,21 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           );
           if (idx >= 0) {
             const prev = contents[idx];
-            const prevMol = prev.amount.unit === "mol" ? prev.amount.value : 0;
-            const addMol = content.amount.unit === "mol" ? content.amount.value : 0;
+            // Merge amounts with correct unit conversion (Phase-7 audit fix):
+            // two "g" additions sum in grams; anything else merges in moles.
+            // The old code only summed `unit === "mol"` values, so a second
+            // solid addition (g/mmol) silently zeroed the contents.
+            const round9 = (x: number) => Math.round(x * 1e9) / 1e9;
+            const mergedAmount =
+              prev.amount.unit === "g" && content.amount.unit === "g"
+                ? { value: Math.round((prev.amount.value + content.amount.value) * 1e6) / 1e6, unit: "g" as const }
+                : {
+                    value: round9(amountToMol(prev) + amountToMol(content)),
+                    unit: "mol" as const,
+                  };
             contents[idx] = {
               ...prev,
-              amount: { value: prevMol + addMol, unit: "mol" },
+              amount: mergedAmount,
               volumeMl: (prev.volumeMl ?? 0) + (content.volumeMl ?? 0),
             };
           } else {
@@ -853,6 +880,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     undo: () => {
       const { past, future, items, titration } = get();
       if (past.length === 0) return;
+      resetMoveGesture();
       const prev = past[past.length - 1];
       set({
         past: past.slice(0, -1),
@@ -866,6 +894,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     redo: () => {
       const { past, future, items, titration } = get();
       if (future.length === 0) return;
+      resetMoveGesture();
       const next = future[future.length - 1];
       set({
         future: future.slice(0, -1),
@@ -877,11 +906,50 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     loadWorkspace: (ws) => {
-      const restored = cloneItems(ws.items ?? []);
+      // Phase-7 audit: saved snapshots come from IndexedDB — sanitize instead
+      // of trusting shape (a corrupt record must not crash the bench).
+      const raw: unknown[] = Array.isArray(ws?.items) ? (ws.items as unknown[]) : [];
+      const restored = cloneItems(
+        raw
+          .filter(
+            (i): i is LabItem =>
+              !!i &&
+              typeof i === "object" &&
+              typeof (i as LabItem).instanceId === "string" &&
+              typeof (i as LabItem).equipmentId === "string" &&
+              Array.isArray((i as LabItem).contents),
+          )
+          .map((i) => ({
+            ...i,
+            x: Number.isFinite(i.x) ? Math.min(94, Math.max(1, i.x)) : 20,
+            y: Number.isFinite(i.y) ? Math.min(90, Math.max(4, i.y)) : 40,
+            temperatureC: Number.isFinite(i.temperatureC) ? i.temperatureC : 25,
+          })),
+      );
+      // Titration logs: keep only well-formed point arrays.
+      const rawTitr: Record<string, unknown> =
+        ws?.titration && typeof ws.titration === "object"
+          ? (ws.titration as Record<string, unknown>)
+          : {};
+      const titration: Record<string, TitrationLog> = {};
+      for (const [k, v] of Object.entries(rawTitr)) {
+        const log = v as TitrationLog | null;
+        if (log && typeof log === "object" && Array.isArray(log.points)) {
+          titration[k] = {
+            points: log.points.filter(
+              (p) =>
+                !!p &&
+                Number.isFinite(p?.volumeMl) &&
+                Number.isFinite(p?.ph),
+            ),
+            deliveredMl: Number.isFinite(log.deliveredMl) ? log.deliveredMl : 0,
+          };
+        }
+      }
       commit();
       set({
         items: restored,
-        titration: ws.titration ?? {},
+        titration,
         selectedId: restored[0]?.instanceId ?? null,
         past: get().past.slice(-1),
         future: [],

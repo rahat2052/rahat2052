@@ -45,6 +45,11 @@ export function validateInput(input: ExperimentInput): EngineValidation {
   if (input.substances.length === 0) {
     errors.push("At least one substance is required");
   }
+  // Phase-7 audit hardening: runtime data (restored saves, tampered IndexedDB)
+  // bypasses the type system — reject unsupported units/phases as honest
+  // validation errors instead of letting substanceMoles()/phaseLabel() throw.
+  const SUPPORTED_UNITS = new Set(["mol", "mmol", "g", "mg", "M"]);
+  const SUPPORTED_PHASES = new Set(["solid", "liquid", "gas", "aqueous"]);
   for (const s of input.substances) {
     if (!COMPOUND_BY_ID[s.compoundId]) {
       errors.push(`Unknown compound: ${s.compoundId}`);
@@ -54,6 +59,12 @@ export function validateInput(input: ExperimentInput): EngineValidation {
     }
     if (s.amount.value === 0) {
       errors.push(`Amount for ${s.compoundId} is zero — it cannot participate`);
+    }
+    if (!SUPPORTED_UNITS.has(s.amount.unit)) {
+      errors.push(`Unsupported amount unit for ${s.compoundId}: ${String(s.amount.unit)}`);
+    }
+    if (!SUPPORTED_PHASES.has(s.phase)) {
+      errors.push(`Unsupported phase for ${s.compoundId}: ${String(s.phase)}`);
     }
   }
   if (!Number.isFinite(input.temperatureC) || input.temperatureC < -273.15) {

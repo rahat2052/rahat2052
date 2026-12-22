@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { I18nProvider } from "@/i18n/I18nProvider";
+import { listSavedExperiments } from "@/services/storage";
 import LabPage from "@/app/lab/page";
 import ExperimentsPage from "@/app/experiments/page";
 import { ExperimentDetail } from "@/components/experiments/ExperimentDetail";
@@ -244,6 +245,14 @@ describe("journey: save → clear → reopen", () => {
     fireEvent.change(await screen.findByTestId("save-name"), { target: { value: name } });
     fireEvent.click(screen.getByTestId("save-confirm"));
     expect(await screen.findByText(/Saved locally/)).toBeInTheDocument();
+
+    // Phase-7 audit: the saved record must carry the engine result so My
+    // Experiments badges and printable reports are never hollow.
+    const records = await listSavedExperiments();
+    const record = records.find((s) => s.name === name);
+    expect(record).toBeDefined();
+    expect(record!.result?.ph?.value).toBeCloseTo(1, 6); // 0.1 M HCl
+    expect(record!.result?.modelProvenance.modelVersion).toBe("chem-sim/1.0.0");
 
     // Clear the bench
     fireEvent.click(screen.getByTestId("clear-lab"));

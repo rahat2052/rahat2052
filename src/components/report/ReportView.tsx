@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useI18n } from "@/i18n/I18nProvider";
 import { getSavedExperiment } from "@/services/storage";
 import { createLabReport } from "@/services/reports";
+import { runSimulationCached } from "@/engines/chemistry/memo";
 import type { LabReport, SavedExperiment } from "@/domain/types";
 
 export function ReportView({ id }: { id: string }) {
@@ -27,8 +28,18 @@ export function ReportView({ id }: { id: string }) {
           setStatus("missing");
           return;
         }
-        setExp(found);
-        setReport(createLabReport(found, locale));
+        // Legacy saves (pre-Phase-7) stored no `result`: recompute it from
+        // the saved input with the same engine so the report is complete.
+        let withResult = found;
+        if (!found.result && found.input.substances.length > 0) {
+          try {
+            withResult = { ...found, result: runSimulationCached(found.input) };
+          } catch {
+            withResult = found; // corrupt input → honest "No result stored"
+          }
+        }
+        setExp(withResult);
+        setReport(createLabReport(withResult, locale));
         setStatus("ready");
       })
       .catch(() => !cancelled && setStatus("missing"));

@@ -80,14 +80,14 @@ export default function ExperimentsPage() {
 
       {/* Honest stubs */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="panel p-5 opacity-70">
+        <div className="panel p-5 border-dashed">
           <div className="flex items-center justify-between">
             <h2 className="font-bold">Physics</h2>
             <span className="badge badge-muted">{t("nav.comingLater")}</span>
           </div>
           <p className="mt-2 text-sm text-text-muted">{t("lab.notSupported")}</p>
         </div>
-        <div className="panel p-5 opacity-70">
+        <div className="panel p-5 border-dashed">
           <div className="flex items-center justify-between">
             <h2 className="font-bold">Biology</h2>
             <span className="badge badge-muted">{t("nav.comingLater")}</span>
