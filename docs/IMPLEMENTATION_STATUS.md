@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 QA complete; PR #15 opened)_
+_Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory operations)_
 
 ## Done
 
@@ -18,6 +18,15 @@ _Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 QA compl
 - `gas-laws.ts` — ideal gas solver (exactly 3 of P/V/n/T), unit conversion, STP helpers.
 - `simulate.ts` — `validateInput`, `runSimulation`, curated-registry matching,
   per-reaction-type physics, `graphSeries`, `modelProvenance`, `MODEL_VERSION = chem-sim/1.0.0`.
+
+### Bench engine (`src/engines/bench/`)
+- `contents.ts` — mass, volume, merging, splitting, mixing temperature, dissolving to the
+  recorded solubility, evaporation. `limits.ts` — forms each chemical comes in, strongest
+  solutions, what each vessel supports, temperature range, scale readings.
+- `operations.ts` — `performOperation`: add, transfer, combine, stir, measure, heat/cool, set
+  temperature, filter, deliver, empty. Pure; refusals change nothing. `describe.ts` — bilingual
+  result and notebook text plus the list of model assumptions shown in the app.
+- Reference: [LAB_OPERATIONS.md](LAB_OPERATIONS.md).
 
 ### Registry (`src/engines/core/registry.ts`)
 - `CHEMISTRY_ENGINE` (RunnableEngine) + `PLANNED_ENGINES` (physics, biology — `status: "planned"`).
@@ -45,11 +54,10 @@ _Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 QA compl
   CRUD, preferences (locale), `newId()`.
 - `services/reports.ts` — builds `LabReport` sections + `SavedExperiment` records from engine
   results (no new physics).
-- `state/workspace-store.ts` — **the open-ended workbench store**: per-container contents
-  (amount/concentration/phase/volume), drag positions, transfer math (both containers
-  updated), temperature clamping, undo/redo snapshot stacks (incl. the titration log),
-  Phase-4 evaporation / filtration / burette-delivery actions (mass-conserving), save/load snapshots,
-  `buildWorkspaceInput()` (the single bridge to the engine). Shared tutorial seeding lives in
+- `state/workspace-store.ts` — **the open-ended workbench store**: items, selection, undo/redo
+  snapshots, titration log, lab notebook, save/load. `operate()` applies one operation through
+  the bench engine; `repeatOperation()` replays a notebook line. `buildWorkspaceInput()`
+  (`engines/bench/engine-input.ts`) is the single bridge to the chemistry engine. Shared tutorial seeding lives in
   `state/tutorial-seed.ts` and populates actual starter contents for both Start entry points.
 - `state/lab-store.ts` — legacy template session, now only used for **tutorial quiz**
   state (`quizAnswers`, mode wiring); Experiment Library "Start" seeds the workspace.
@@ -65,8 +73,10 @@ _Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 QA compl
   (Equipment tabs + searchable chemical inventory with category filters), central
   bench with absolutely positioned **draggable** items (`LabBench` + `VesselGlyph`
   for all 15 items: liquid fill, tint, precipitate layer, gas bubbles, temperature
-  badge), right properties panel (state chips, contents, add-substance solid/solution/
-  liquid, transfer/pour, heat/cool, clear/remove), bottom analysis panel (live
+  badge, scale marks at their true height), right properties panel (state chips, contents
+  with present strength, add form limited to what exists, pour/combine, stir/measure,
+  temperature, result line with repeat, empty/remove), **lab notebook** (every operation,
+  repeat any, model assumptions), bottom analysis panel (live
   volume/T/pH/color/status chips + full engine analysis). Mobile: collapsible bottom
   sheets (Equipment & chemicals / Properties / Analysis) + touch-friendly controls.
   Toolbar: undo, redo, clear/quick-start, save (name dialog), open (list dialog).
@@ -111,10 +121,10 @@ _Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 QA compl
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npx vitest run` → **316/316** across 15 files (282 unit + 34 integration)
+- `npx vitest run` → **428/428** across 18 files (379 unit + 49 integration)
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
-- Browser journeys (`npm run test:browser`): 23/23 real-Chromium journeys green,
+- Browser journeys (`npm run test:browser`): 28/28 real-Chromium journeys green,
   zero console/page/request errors — includes a real **mouse drag** of bench equipment,
   the full place→add→pour→pH 7.00 workflow, honest no-reaction/precipitation checks,
   rule-engine precipitation (KI + Pb(NO₃)₂ → yellow PbI₂) and Na + HCl not-modeled,
@@ -136,6 +146,11 @@ _Last updated: 2026-12-18 · branch `arena/83eb8ca8-rahat2052` (Phase-6 QA compl
   carries the follow-up, and the canonical Next.js Vercel preview built successfully.
   The Next.js Vercel project deploys production from `main`; a separate legacy Vite
   project remains paused and its preview check is blocked by that project status.
+
+## Next: reaction phase (not started)
+- Apply reaction products to a container's contents. Until then contents list what was put in,
+  and filtering a precipitate does not record the by-product salt (see LAB_OPERATIONS.md).
+- Undissolved solids are still read by the chemistry engine as if dissolved.
 
 ## Deferred (documented, not blocking MVP)
 - Physics/Biology engines (registry + UI stubs only, by design).

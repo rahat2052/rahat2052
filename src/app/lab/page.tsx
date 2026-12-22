@@ -3,9 +3,10 @@
 /**
  * Universal Virtual Science Lab — ONE persistent open-ended 2D workbench.
  *
- * Place equipment, add chemicals with real quantities, transfer/combine,
- * heat/cool; the centralized chemistry engine computes outcomes from the
- * actual contents of each container (never from predefined scripts).
+ * Place equipment, add chemicals with real quantities, then pour, combine,
+ * stir, measure, heat and cool. Every operation goes through the bench model
+ * (`operate`) and is written in the notebook; the chemistry engine computes
+ * outcomes from the actual contents of each container (never from scripts).
  * Predefined experiments live in the Experiment Library as tutorials.
  */
 import { useCallback, useMemo, useState } from "react";
@@ -23,8 +24,8 @@ import { LabBench } from "@/components/lab/LabBench";
 import { PalettePanel } from "@/components/lab/PalettePanel";
 import { PropertiesPanel } from "@/components/lab/PropertiesPanel";
 import { AnalysisPanel } from "@/components/lab/AnalysisPanel";
+import { OperationLog } from "@/components/lab/OperationLog";
 import { deriveVisuals } from "@/components/lab/visuals";
-import type { AddSubstancePayload } from "@/state/workspace-store";
 
 type Sheet = "palette" | "properties" | "analysis" | null;
 
@@ -39,15 +40,11 @@ export default function LabPage() {
   const addEquipment = useWorkspace((s) => s.addEquipment);
   const select = useWorkspace((s) => s.select);
   const moveItem = useWorkspace((s) => s.moveItem);
-  const addSubstanceStore = useWorkspace((s) => s.addSubstance);
-  const transfer = useWorkspace((s) => s.transfer);
-  const setTemperature = useWorkspace((s) => s.setTemperature);
-  const adjustTemperature = useWorkspace((s) => s.adjustTemperature);
-  const filterStore = useWorkspace((s) => s.filter);
-  const deliverStore = useWorkspace((s) => s.deliverTitrant);
-  const resetTitrationStore = useWorkspace((s) => s.resetTitration);
+  const operate = useWorkspace((s) => s.operate);
+  const repeatOperation = useWorkspace((s) => s.repeatOperation);
+  const operationLog = useWorkspace((s) => s.log);
+  const resetTitration = useWorkspace((s) => s.resetTitration);
   const titrationLogs = useWorkspace((s) => s.titration);
-  const clearContents = useWorkspace((s) => s.clearContents);
   const removeItem = useWorkspace((s) => s.removeItem);
   const clearWorkspace = useWorkspace((s) => s.clearWorkspace);
   const undo = useWorkspace((s) => s.undo);
@@ -161,11 +158,15 @@ export default function LabPage() {
     [savedList, loadWorkspace],
   );
 
-  /* ---------------- panel wrappers (mobile sheets) ---------------- */
+  /* ---------------- side panels: columns on desktop, sheets on phones ----------------
+     Both are bounded and flex, so the panel inside scrolls and its result line and
+     buttons stay on screen. `lg:` rules win over the sheet, whatever `sheet` says. */
   const sheetClasses = (which: Sheet) =>
-    sheet === which
-      ? "fixed inset-x-0 bottom-0 z-40 max-h-[72vh] overflow-hidden p-2 pb-16 animate-[slideUp_.2s_ease-out]"
-      : "hidden lg:flex lg:flex-col lg:min-h-0";
+    `${
+      sheet === which
+        ? "fixed inset-x-0 bottom-0 z-40 flex max-h-[72vh] p-2 animate-[slideUp_.2s_ease-out] lg:animate-none"
+        : "hidden"
+    } flex-col lg:flex lg:sticky lg:inset-auto lg:top-[4.5rem] lg:z-auto lg:self-start lg:max-h-[calc(100vh-10rem)] lg:p-0`;
 
   return (
     <div className="mx-auto max-w-[1500px] px-3 sm:px-4 py-4 flex flex-col gap-3 min-h-[calc(100vh-8rem)]">
@@ -294,11 +295,13 @@ export default function LabPage() {
             />
           </div>
 
+          <OperationLog log={operationLog} onRepeat={repeatOperation} />
+
           {/* analysis — bottom panel (desktop) / sheet (mobile) */}
           <div
             className={
               sheet === "analysis"
-                ? "fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto bg-surface border-t border-border p-3 pb-16"
+                ? "fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto bg-surface border-t border-border p-3 lg:static lg:z-auto lg:max-h-none lg:overflow-visible lg:border-0 lg:bg-transparent lg:p-0"
                 : "hidden lg:block"
             }
             data-testid="analysis-wrap"
@@ -318,21 +321,11 @@ export default function LabPage() {
             analysis={selectedAnalysis}
             otherContainers={otherContainers}
             pendingChemical={pendingChemical}
-            onAddSubstance={(payload: AddSubstancePayload) => {
-              if (!selected) return { ok: false, error: "Select a container first." };
-              return addSubstanceStore(selected.instanceId, payload);
-            }}
-            onTransfer={(toId) => {
-              if (!selected) return { ok: false, error: "Nothing selected." };
-              return transfer(selected.instanceId, toId);
-            }}
-            onSetTemperature={(c) => selected && setTemperature(selected.instanceId, c)}
-            onAdjustTemperature={(d) => selected && adjustTemperature(selected.instanceId, d)}
-            onAdjustTemperatureFor={(instanceId, d) => adjustTemperature(instanceId, d)}
-            onFilter={(sourceId, targetId) => filterStore(sourceId, targetId)}
-            onDeliver={(fromId, toId, mL) => deliverStore(fromId, toId, mL)}
-            onResetTitration={(flaskId) => resetTitrationStore(flaskId)}
-            onClearContents={() => selected && clearContents(selected.instanceId)}
+            onOperate={operate}
+            onRepeat={repeatOperation}
+            lastOperation={operationLog.at(-1)?.n ?? 0}
+            onSelect={select}
+            onResetTitration={resetTitration}
             onRemove={() => selected && removeItem(selected.instanceId)}
           />
         </div>

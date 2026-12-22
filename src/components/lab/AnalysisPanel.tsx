@@ -8,7 +8,8 @@
 import type { LabItem, SimulationResult, TitrationLog } from "@/domain/types";
 import { useL } from "@/i18n/I18nProvider";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
-import { liquidVolumeMl } from "@/state/workspace-store";
+import { liquidVolumeMl } from "@/engines/bench/contents";
+import { formatC, formatMl } from "@/engines/bench/format";
 import { PhStrip } from "./PhStrip";
 import { TitrationCurve } from "./TitrationCurve";
 
@@ -54,10 +55,10 @@ export function AnalysisPanel({ item, analysis, titration }: AnalysisPanelProps)
         aria-label={L("Live readings", "সরাসরি রিডিং")}
       >
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-text-muted">
-          V = {Math.round(vol * 10) / 10} mL
+          V = {formatMl(vol)} mL
         </span>
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-amber-300">
-          T = {item.temperatureC} °C
+          T = {formatC(item.temperatureC)} °C
         </span>
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-sky-300" data-testid="analysis-ph">
           pH = {analysis?.ph ? analysis.ph.value.toFixed(2) : "—"}

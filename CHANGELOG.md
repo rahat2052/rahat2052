@@ -3,6 +3,48 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
+## [Unreleased] — 2026-12-22 (Laboratory operations)
+
+The "Phase 4" of the current project brief. Entries below use the older numbering.
+
+### Added
+- **Bench engine** (`src/engines/bench/`): one pure function, `performOperation`, applies every
+  laboratory operation or refuses it with the reason, in English and Bangla.
+- **Pour a chosen volume**, **combine** two containers (liquid, solids and residue), **stir**
+  (dissolves solids up to their recorded solubility), **read a volume** off the vessel's own
+  scale with its uncertainty, **set an exact temperature**, **empty** a container.
+- **Lab notebook** under the bench: every operation, newest first, each with a repeat button, and
+  the list of model assumptions. Saved with the bench; undo and redo include it.
+- Limits: chemicals only in forms that exist, no solution stronger than can be made, solids take
+  up room, measuring glassware is not heated, narrow vessels are not stirred and take no solids.
+- Room-temperature solubility for nine salts, strengths of concentrated reagents, and the liquid
+  range of water, ethanol and acetic acid, with sources.
+- Scale marks on the glass now sit at their true volume; the conical flask fills to scale.
+- [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md); 112 tests; browser journeys 24–28.
+
+### Fixed
+- Adding the same solid twice left 0 g. Amounts in mmol weighed 0 g and never reached the engine.
+- Pouring kept the warmer of the two temperatures; it is now the volume-weighted average, and
+  adding room-temperature stock cools a hot container.
+- Boiling water away kept its moles. Hydrochloric acid dried to "solid HCl"; it now leaves as vapour.
+- A fully precipitated solution was filtered into 1/1000 of its water.
+- Emptying a container kept its filter residue and titration log.
+- "Sodium chloride solution" from the shelf was not recognised as dissolved sodium chloride, so
+  it showed no reaction with silver nitrate.
+- Infinite, astronomically large and unreadable amounts and temperatures were accepted.
+- Two beakers had the same name. They are now numbered.
+- On phones the properties sheet could not be scrolled and was see-through; on desktop it covered
+  the bench after picking a chemical and hid the result of an operation.
+- Undo dropped the selection; dragging an item or running the burner used up the undo history.
+
+### Changed
+- One entry per compound and phase in a container, so two strengths of one stock merge.
+- Mass of a solution now includes the solute (50 mL of 0.1 M HCl: 50.182 g).
+- Empty containers can no longer be heated; temperatures stay within 0–100 °C, also for solids.
+- Two existing tests asserted impossible states (solid HCl, 4 M KNO₃ at 25 °C) and were corrected.
+- Quality gates: **428/428 tests across 18 files**, **28/28 real-browser journeys**, `tsc` 0,
+  eslint 0, and production build passes.
+
 ## [Unreleased] — 2026-12-18 (Phase 6: particle mini-view + per-rule tutorials)
 
 ### Added

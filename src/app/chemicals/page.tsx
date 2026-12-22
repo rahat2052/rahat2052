@@ -120,7 +120,7 @@ export default function ChemicalsPage() {
                         <span className="label">{t("chemicals.solubility")}</span>
                         <p className="mt-0.5">
                           {c.solubilityG100g !== null && c.solubilityG100g !== undefined
-                            ? `${c.solubilityG100g} g / 100 g water (≈25 °C)`
+                            ? `${c.solubilityG100g} g / 100 g water (20–25 °C)`
                             : t("periodic.unavailable")}
                         </p>
                       </div>

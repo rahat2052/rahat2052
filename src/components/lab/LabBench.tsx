@@ -10,7 +10,9 @@ import type { LabItem } from "@/domain/types";
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { VesselGlyph } from "./VesselGlyph";
 import type { VesselVisual } from "./visuals";
-import { useL } from "@/i18n/I18nProvider";
+import { useI18n, useL } from "@/i18n/I18nProvider";
+import { formatMl } from "@/engines/bench/format";
+import { itemName } from "@/engines/bench/names";
 
 export interface LabBenchProps {
   items: LabItem[];
@@ -34,6 +36,7 @@ export function LabBench({
   onPourTarget,
 }: LabBenchProps) {
   const L = useL();
+  const { locale } = useI18n();
   const benchRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
 
@@ -130,6 +133,7 @@ export function LabBench({
         };
         const selected = item.instanceId === selectedId;
         const isPourSource = item.instanceId === pourSourceId;
+        const name = itemName(item, locale);
         return (
           <div
             key={item.instanceId}
@@ -161,7 +165,7 @@ export function LabBench({
               height={155}
               role="button"
               tabIndex={0}
-              aria-label={`${item.label ?? eq?.name ?? item.equipmentId}, ${Math.round(v.volumeMl)} mL${
+              aria-label={`${name}, ${formatMl(v.volumeMl)} mL${
                 selected ? ", selected" : ""
               }`}
               onClick={() => onSelect(item.instanceId)}
@@ -184,14 +188,14 @@ export function LabBench({
                 precipitateColor={v.precipitateColor}
                 precipitateG={v.precipitateG}
                 exothermic={v.exothermic}
-                label={item.label ?? eq?.name ?? item.equipmentId}
+                label={name}
               />
             </svg>
             <div
               className={`text-[10px] text-center truncate ${selected ? "text-sky-300" : "text-text-faint"}`}
-              title={item.label}
+              title={name}
             >
-              {item.label ?? eq?.name}
+              {name}
             </div>
           </div>
         );

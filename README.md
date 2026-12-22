@@ -14,9 +14,13 @@ Physics and Biology are honest "coming later" stubs (no simulated behavior is fa
   - **Searchable chemical inventory** (68 sourced compounds: acids, bases, salts,
     metals, indicators, solvents, oxides and organics) with formula, molar mass, state,
     solubility, safety and model data
-  - **Add** solids (g/mol), solutions (M × mL) or liquids (mL); **pour**
-    between containers; heat/cool; clear/remove; **undo/redo**; save & reopen
-    locally
+  - **Add** solids (g/mol), solutions (M × mL) or liquids (mL)
+  - **Laboratory operations**: pour a chosen volume, combine containers, stir and
+    dissolve, read volumes off each vessel's own scale, heat, cool, set a temperature,
+    filter, titrate, empty, and **repeat** any of them. Impossible operations are refused
+    with the reason, mass and amounts are conserved, and every step is written in a lab
+    notebook ([docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md))
+  - **Undo/redo**; save & reopen locally
   - **Right properties panel** + **bottom analysis panel** (live volume,
     temperature, pH, color chips + observations, calculated quantities,
     warnings, limitations); a particle mini-view uses engine product/unreacted moles and
@@ -57,9 +61,9 @@ npm run dev        # http://localhost:3000
 Other commands:
 
 ```bash
-npm test           # 282 unit tests
-npx vitest run      # full suite: 316 tests (282 unit + 34 integration; 15 files)
-npm run test:browser  # 23 real-Chromium journeys (needs `npm run build` + start)
+npm test           # 379 unit tests
+npx vitest run      # full suite: 428 tests (379 unit + 49 integration; 18 files)
+npm run test:browser  # 28 real-Chromium journeys (needs `npm run build` + start)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint
 npm run build      # production build (next build)
@@ -72,6 +76,7 @@ npm run build      # production build (next build)
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, data flow, state, rendering decisions |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Milestones and acceptance criteria |
 | [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | What is done / in progress / deferred |
+| [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md) | Every bench operation: effect, limits, model assumptions and their error |
 | [docs/SCIENTIFIC_VALIDATION.md](docs/SCIENTIFIC_VALIDATION.md) | Equations, assumptions, test-verified reference values |
 | [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | Dataset provenance and licenses |
 | [docs/SECURITY.md](docs/SECURITY.md) | Data handling, privacy, threat notes |

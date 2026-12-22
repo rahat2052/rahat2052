@@ -5,7 +5,7 @@
  * from decoration constants.
  */
 import { COMPOUND_BY_ID } from "@/data/compounds";
-import { liquidVolumeMl } from "@/state/workspace-store";
+import { amountToG, liquidVolumeMl } from "@/engines/bench/contents";
 import type { LabItem, SimulationResult } from "@/domain/types";
 
 /** Observation key → precipitate colour on the bench. */
@@ -81,12 +81,7 @@ export function deriveVisuals(
     const precipitateG = precipObs ? num(precipObs.params?.massG) : 0;
     const contentsSolidG = item.contents
       .filter((c) => c.phase === "solid")
-      .reduce((a, c) => {
-        const rec = COMPOUND_BY_ID[c.compoundId];
-        const mol =
-          c.amount.unit === "mol" ? c.amount.value : c.amount.value / (rec?.molarMassGmol || 1);
-        return a + mol * (rec?.molarMassGmol || 0);
-      }, 0);
+      .reduce((a, c) => a + amountToG(c), 0);
 
     const residueG = (item.residue ?? []).reduce((a, r) => a + r.massG, 0);
 

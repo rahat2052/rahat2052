@@ -357,6 +357,42 @@ describe("VesselGlyph renders engine numbers", () => {
   });
 });
 
+describe("scale marks", () => {
+  it.each([
+    ["beaker", 250],
+    ["conical-flask", 250],
+    ["measuring-cylinder", 100],
+    ["burette", 50],
+    ["pipette", 10],
+  ] as const)("%s: every mark is exactly where the liquid stands at that volume", (equipmentId, capacityMl) => {
+    const glyph = (volumeMl: number) =>
+      render(<VesselGlyph equipmentId={equipmentId} capacityMl={capacityMl} volumeMl={volumeMl} label="v" />);
+    const empty = glyph(0);
+    const marks = empty.getAllByTestId("scale-mark").map((m) => ({
+      ml: Number(m.getAttribute("data-ml")),
+      y: Number(m.getAttribute("data-y")),
+    }));
+    empty.unmount();
+    expect(marks.length).toBeGreaterThanOrEqual(4);
+    for (const { ml, y } of marks) {
+      // A burette's scale counts what has been delivered, from 0 at the top.
+      const { getByTestId, unmount } = glyph(equipmentId === "burette" ? capacityMl - ml : ml);
+      expect(Number(getByTestId("liquid-surface").getAttribute("y1")), `${equipmentId} ${ml} mL`).toBeCloseTo(y, 1);
+      unmount();
+    }
+  });
+
+  it("vessels without a scale show none", () => {
+    for (const equipmentId of ["test-tube", "watch-glass", "evaporating-dish", "dropper"]) {
+      const { queryAllByTestId, unmount } = render(
+        <VesselGlyph equipmentId={equipmentId} capacityMl={50} volumeMl={10} label="v" />,
+      );
+      expect(queryAllByTestId("scale-mark"), equipmentId).toHaveLength(0);
+      unmount();
+    }
+  });
+});
+
 describe("PhStrip marker = engine pH", () => {
   it("neutral pH sits at the centre of the scale", () => {
     const { getByTestId } = render(<PhStrip ph={7} />);

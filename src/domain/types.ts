@@ -217,6 +217,18 @@ export interface CompoundRecord {
   safety: SafetyData;
   /** Solubility in water at ~20–25 °C, g per 100 g water; null = not recorded. */
   solubilityG100g?: number | null;
+  /** Practically insoluble in water (< 0.01 g per 100 g) although no figure is recorded. */
+  insoluble?: boolean;
+  /**
+   * Strongest aqueous solution available at 25 °C, mol/L: the concentrated
+   * reagent for acids and ammonia, saturation at 1 atm for a gas.
+   */
+  maxMolarity?: number;
+  /**
+   * Melting and boiling point (°C, 1 atm) of a pure liquid. Only records that
+   * carry this range can be poured as a pure ("neat") liquid.
+   */
+  liquidRangeC?: { min: number; max: number };
   /** Data provenance: source ids referencing DATA_SOURCES. */
   sources: string[];
   dataStatus: "sourced" | "approximate" | "unavailable";
@@ -505,13 +517,19 @@ export type EquipmentId =
   | "burner"
   | "stirrer";
 
+/**
+ * What a container physically allows. Pouring and emptying work for every
+ * container; reading a volume needs a scale (`graduationStepMl`).
+ */
+export type ContainerAction = "heat" | "stir" | "solids";
+
 export interface EquipmentRecord {
   id: EquipmentId;
   name: string;
   nameBn?: string;
   /** Capacity in mL where relevant (null for tools without capacity). */
   capacityMl: number | null;
-  /** Graduation step in mL (visual scale of the container). */
+  /** Smallest scale division in mL; omitted when the vessel has no scale. */
   graduationStepMl?: number;
   /** Container (holds contents) vs tool. */
   category: "container" | "tool";
@@ -521,7 +539,8 @@ export interface EquipmentRecord {
   instructions?: string;
   /** Measurement range text, e.g. "0–100 °C". */
   measurementRange?: string;
-  supportedActions?: string[];
+  /** Containers only: heating/cooling, stirring, and holding solids. */
+  supportedActions?: ContainerAction[];
   accessibilityLabel?: string;
 }
 
@@ -563,6 +582,98 @@ export interface LabItem {
    * engine (the product ions were deducted from the liquid contents).
    */
   residue?: Array<{ formula: string; massG: number }>;
+  /**
+   * false: something was added or poured in and has not been stirred yet.
+   * true: stirred since then. Absent: nothing to mix (empty, or one liquid).
+   */
+  mixed?: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+/* Laboratory operations                                               */
+/* ------------------------------------------------------------------ */
+
+/** solid = weighed; solution = molar stock; liquid = pure liquid or indicator drops. */
+export type DispenseMode = "solid" | "solution" | "liquid";
+
+/** A portion of one chemical taken from the shelf (always at 25 °C). */
+export interface AddSubstancePayload {
+  compoundId: string;
+  mode: DispenseMode;
+  /** For solids. */
+  solidValue?: number;
+  solidUnit?: "mol" | "mmol" | "g";
+  /** For solutions. */
+  concentrationM?: number;
+  /** For solutions and liquids. */
+  volumeMl?: number;
+}
+
+/**
+ * One laboratory operation, as plain data. The same value is validated,
+ * applied, written to the notebook, and replayed by "repeat".
+ */
+export type LabOperation =
+  | { kind: "add"; itemId: string; substance: AddSubstancePayload }
+  /** Pours liquid; undissolved solids stay behind. No volume = all that fits. */
+  | { kind: "transfer"; fromId: string; toId: string; volumeMl?: number }
+  /** Tips in everything, solids included. */
+  | { kind: "combine"; fromId: string; toId: string }
+  | { kind: "stir"; itemId: string }
+  | { kind: "measure"; itemId: string }
+  /** Positive heats, negative cools. */
+  | { kind: "heat"; itemId: string; deltaC: number }
+  | { kind: "set-temperature"; itemId: string; celsius: number }
+  | { kind: "filter"; fromId: string; toId: string }
+  | { kind: "deliver"; fromId: string; toId: string; volumeMl: number }
+  | { kind: "empty"; itemId: string };
+
+/** A volume read off a vessel's scale. The true volume lies within ± uncertaintyMl. */
+export interface VolumeReading {
+  valueMl: number;
+  uncertaintyMl: number;
+  divisionMl: number;
+  /** Burettes are numbered from the top: the figure printed on the scale. */
+  scaleMl?: number;
+}
+
+export type UndissolvedReason = "saturated" | "insoluble" | "no-data" | "no-water";
+
+/** What an operation did. Volume, mass and temperature describe the (receiving) container afterwards. */
+export interface OperationOutcome {
+  volumeMl?: number;
+  massG?: number;
+  temperatureC?: number;
+  /** Liquid moved between containers. */
+  movedMl?: number;
+  /** Solids moved by a combine. */
+  movedSolidG?: number;
+  /** Filtration residue (engine precipitate) now in the source. */
+  residueG?: number;
+  /** Undissolved solids the filter held back in the source. */
+  retainedSolidG?: number;
+  /** Flask pH after a titration delivery (from the chemistry engine). */
+  ph?: number;
+  dissolved?: Array<{ compoundId: string; massG: number }>;
+  undissolved?: Array<{ compoundId: string; massG: number; reason: UndissolvedReason }>;
+  reading?: VolumeReading;
+  /** Liquid lost from an open dish while heating. */
+  evaporatedMl?: number;
+  evaporatedG?: number;
+  /** What an "empty" threw away. */
+  discardedMl?: number;
+  discardedG?: number;
+}
+
+/** A line in the lab notebook. Names are stored because containers can be removed later. */
+export interface OperationRecord {
+  n: number;
+  op: LabOperation;
+  outcome: OperationOutcome;
+  /** The container worked on, or the source of a pour. */
+  item: { en: string; bn: string };
+  /** The receiving container, for operations that have one. */
+  target?: { en: string; bn: string };
 }
 
 /** One recorded point of a titration curve (volume delivered vs engine pH). */
@@ -583,6 +694,8 @@ export interface LabWorkspace {
   items: LabItem[];
   /** Titration logs by flask instance (survives save/undo; Phase 4). */
   titration?: Record<string, TitrationLog>;
+  /** Lab notebook: the operations that led to this bench. Absent in older saves. */
+  log?: OperationRecord[];
 }
 
 export interface SavedExperiment {

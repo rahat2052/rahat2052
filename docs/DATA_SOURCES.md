@@ -21,14 +21,17 @@ remains under CC BY-SA 3.0.
 
 ## 2. Chemical compounds (curated inventory)
 
-File: `src/data/compounds.ts` (8 records: HCl, NaOH, H₂SO₄, NaCl, AgNO₃, ZnCl₂, Zn, H₂O —
-plus related species as encoded)
+File: `src/data/compounds.ts` (68 records)
 
 | Field | Source basis |
 | --- | --- |
 | Molar masses | Computed by the engine formula parser from standard atomic weights; stored values cross-checked in tests (< 0.01 g/mol tolerance) |
 | Acid/base class, Ka/Kb | Standard textbook values (strong acids/bases = complete dissociation; acetic Ka = 1.8×10⁻⁵) |
-| Solubility (g/100 g water) | Standard solubility tables at ~25 °C; `null` where not recorded |
+| Solubility (g/100 g water) | Standard solubility tables at 20–25 °C; `null` where not recorded |
+| Solubility added 2026-12-22, all at 20 °C | KBr 65.9, KI 144.5, AlCl₃ 45.6, Al₂(SO₄)₃ 36.4, FeCl₂ 62.4, Pb(NO₃)₂ 52.2, NiCl₂ 55.3, ZnSO₄ 53.8 (`s6-solubility-table`, BOC Sciences table); Ba(OH)₂ 3.89 (Wikipedia table) |
+| Strongest solution (`maxMolarity`, mol/L) | HCl 12.1, HNO₃ 15.9, H₂SO₄ 18, H₃PO₄ 14.8, CH₃COOH 17.4, NH₃ 14.5, HF 28.9, HBr 8.8 (`s7-reagent-strengths`); CO₂ 0.034 at 1 atm (`s8-henry-constants`: 3.4×10⁻⁴ mol/(m³·Pa) × 101 325 Pa) |
+| Liquid range (`liquidRangeC`) | Water 0–100 °C, ethanol −114.1–78.2 °C, acetic acid 16.6–117.9 °C (CRC values as listed by PubChem and organicchemistrydata.org) |
+| `insoluble` | Al(OH)₃, Mg(OH)₂ (consistent with the Ksp values in `rules/data.ts`) and SiO₂ |
 | GHS pictograms / hazard statements | GHS-inspired educational wording derived from public SDS hazard classes — **not** a substitute for an official SDS |
 | Source ids | `s1-crc-handbook`, `s2-merck-index`, `s3-rsc-chemedu`, `s4-iupac-green-book`, `s5-nist-webbook` (see §4) |
 
@@ -71,6 +74,9 @@ stoichiometry in [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md).
 | `s4-solubility-products` | CRC solubility-product data and reference tables |
 | `s4-crc-activity-series` | CRC standard-potential / activity-series reference data |
 | `s5-nist-webbook` | NIST Chemistry WebBook (thermochemical data) |
+| `s6-solubility-table` | Solubility in water by temperature: [BOC Sciences](https://www.bocsci.com/support-documents/water-solubility-table-at-temperatures.html) and [Wikipedia](https://en.wikipedia.org/wiki/Solubility_table) |
+| `s7-reagent-strengths` | Concentrated reagents: [Ricca Chemical](http://www.riccachemical.com/Ricca/media/Documents/Technical%20Reference%20Documents/Ricca_Acids_Bases.pdf), [Avantor](https://www.avantorsciences.com/pages/en/ask-avantor); 48% HBr from [Wikipedia](https://en.wikipedia.org/wiki/Hydrobromic_acid) |
+| `s8-henry-constants` | R. Sander, Compilation of Henry's law constants (version 5.0.0), [CO₂](https://henrys-law.org/henry/casrn/124-38-9) |
 
 ## 5. Code & assets
 

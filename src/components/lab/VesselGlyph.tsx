@@ -5,13 +5,14 @@
  * Every visual is derived from real state: liquid level, contents color,
  * precipitate layer, gas bubbles, temperature reading.
  */
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { bubbleCount, precipitateHeightPx } from "./visuals";
 
 const GLASS = "#7dd3fc";
 const GLASS_DIM = "rgba(125, 211, 252, 0.35)";
 const SELECT = "#22d3ee";
 const LIQUID_DEFAULT = "rgba(148, 197, 233, 0.45)";
+const SCALE = "rgba(203, 213, 225, 0.75)";
 
 export interface VesselGlyphProps {
   equipmentId: string;
@@ -41,7 +42,15 @@ function Badge({ temp }: { temp?: number }) {
   return (
     <g aria-hidden="true">
       <rect x={86} y={-4} width={34} height={16} rx={4} fill="#0e1626" stroke="#334155" />
-      <text x={103} y={7} fontSize={9} fill="#fbbf24" textAnchor="middle" fontFamily="monospace">
+      <text
+        x={103}
+        y={7}
+        fontSize={9}
+        fill="#fbbf24"
+        textAnchor="middle"
+        fontFamily="monospace"
+        data-testid="vessel-temp"
+      >
         {Math.round(temp * 10) / 10}°C
       </text>
     </g>
@@ -121,6 +130,34 @@ function ExothermicBadge() {
   );
 }
 
+/** One labelled line of a vessel's scale, drawn at the height its volume reaches. */
+function ScaleMark({ x1, x2, y, ml, side }: { x1: number; x2: number; y: number; ml: number; side: "left" | "right" }) {
+  return (
+    <g aria-hidden="true" data-testid="scale-mark" data-ml={ml} data-y={Math.round(y * 100) / 100}>
+      <line x1={x1} y1={y} x2={x2} y2={y} stroke={SCALE} strokeWidth={1.2} />
+      <text
+        x={side === "left" ? x1 - 2 : x2 + 2}
+        y={y + 2.5}
+        fontSize={7}
+        fill={SCALE}
+        textAnchor={side === "left" ? "end" : "start"}
+        fontFamily="monospace"
+      >
+        {ml}
+      </text>
+    </g>
+  );
+}
+
+/** Conical flask: a cone from the base (y 115, half-width 40) up to the neck (y 48, half-width 14). */
+const FLASK_PATH =
+  "M46 14 h28 v34 l26 52 a10 10 0 0 1 -9 15 h-62 a10 10 0 0 1 -9 -15 l26 -52 z";
+/** Height of the liquid in the flask: the cone narrows, so equal volumes stand taller further up. */
+function flaskLevel(fraction: number): number {
+  const half = Math.cbrt(40 ** 3 - fraction * (40 ** 3 - 14 ** 3));
+  return 115 - ((40 - half) / 26) * 67;
+}
+
 /** Generic liquid body for rect vessels (beaker / cylinder / dish …). */
 function LiquidRect({
   x,
@@ -157,6 +194,7 @@ function LiquidRect({
         y2={y + (h - lh)}
         stroke="rgba(255,255,255,0.35)"
         strokeWidth={1}
+        data-testid="liquid-surface"
       />
     </>
   );
@@ -212,6 +250,7 @@ export function VesselGlyph({
   const cap = capacityMl ?? 250;
   const fraction = cap > 0 ? Math.min(1, Math.max(0, volumeMl / cap)) : 0;
   const solids = solidG > 0;
+  const flaskClip = `flask-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
 
   const body = (inner: ReactNode) => (
     <>
@@ -242,8 +281,8 @@ export function VesselGlyph({
             <PrecipitateLayer x={12} w={96} yBottom={138} color={precipitateColor} massG={precipitateG} />
           )}
           {solids && <SolidPieces x={30} w={60} yBottom={136} massG={solidG} />}
-          {[46, 78, 110].map((yy) => (
-            <line key={yy} x1={100} y1={yy} x2={108} y2={yy} stroke={GLASS_DIM} strokeWidth={1.5} />
+          {[50, 100, 150, 200].map((ml) => (
+            <ScaleMark key={ml} x1={98} x2={108} y={138 - (122 * ml) / cap} ml={ml} side="left" />
           ))}
         </>,
       );
@@ -267,21 +306,22 @@ export function VesselGlyph({
     case "conical-flask":
       return body(
         <>
-          <path
-            d="M46 14 h28 v34 l26 52 a10 10 0 0 1 -9 15 h-62 a10 10 0 0 1 -9 -15 l26 -52 z"
-            fill="rgba(125,211,252,0.06)"
-            stroke={stroke}
-            strokeWidth={sw}
-          />
-          <path
-            d={`M${58 - 30 * fraction} ${115 - 40 * fraction} h${60 * fraction} l${10 * (1 - fraction)} ${20 * fraction + 8} h${-80 * fraction} z`}
-            fill={fraction > 0 ? color : "transparent"}
-            className="transition-all duration-500"
-          />
+          <clipPath id={flaskClip}>
+            <path d={FLASK_PATH} />
+          </clipPath>
+          {fraction > 0 && (
+            <g clipPath={`url(#${flaskClip})`}>
+              <LiquidRect x={20} y={flaskLevel(fraction)} w={80} h={115 - flaskLevel(fraction)} fill={1} color={color} />
+            </g>
+          )}
+          <path d={FLASK_PATH} fill="rgba(125,211,252,0.06)" stroke={stroke} strokeWidth={sw} />
           {precipitateColor && fraction > 0 && (
             <PrecipitateLayer x={28} w={64} yBottom={113} color={precipitateColor} massG={precipitateG} />
           )}
           {solids && <SolidPieces x={44} w={32} yBottom={113} massG={solidG} />}
+          {[50, 100, 150, 200].map((ml) => (
+            <ScaleMark key={ml} x1={62} x2={72} y={flaskLevel(ml / cap)} ml={ml} side="left" />
+          ))}
           <line x1={44} y1={14} x2={76} y2={14} stroke={stroke} strokeWidth={sw} />
         </>,
       );
@@ -304,8 +344,8 @@ export function VesselGlyph({
             <PrecipitateLayer x={40} w={40} yBottom={126} color={precipitateColor} massG={precipitateG} />
           )}
           {solids && <SolidPieces x={46} w={28} yBottom={126} massG={solidG} />}
-          {[38, 62, 86, 110].map((yy) => (
-            <line key={yy} x1={72} y1={yy} x2={80} y2={yy} stroke={GLASS_DIM} strokeWidth={1.5} />
+          {[20, 40, 60, 80].map((ml) => (
+            <ScaleMark key={ml} x1={70} x2={80} y={128 - (112 * ml) / cap} ml={ml} side="left" />
           ))}
         </>,
       );
@@ -325,8 +365,9 @@ export function VesselGlyph({
           <LiquidRect x={54} y={8} w={12} h={100} fill={fraction} color={color} />
           <rect x={54} y={110} width={12} height={14} rx={2} fill="rgba(125,211,252,0.2)" stroke={stroke} strokeWidth={1.5} />
           <path d="M56 124 h8 l-4 10 z" fill={GLASS_DIM} stroke={stroke} strokeWidth={1} />
-          {[24, 44, 64, 84].map((yy) => (
-            <line key={yy} x1={68} y1={yy} x2={76} y2={yy} stroke={GLASS_DIM} strokeWidth={1.5} />
+          {/* numbered downwards: the scale shows how much has been delivered */}
+          {[0, 10, 20, 30, 40].map((ml) => (
+            <ScaleMark key={ml} x1={68} x2={74} y={8 + (100 * ml) / cap} ml={ml} side="right" />
           ))}
         </>,
       );
@@ -346,6 +387,10 @@ export function VesselGlyph({
           />
           <ellipse cx={60} cy={20} rx={10} ry={12} fill="rgba(125,211,252,0.2)" stroke={stroke} strokeWidth={1.5} />
           <LiquidRect x={55} y={28} w={10} h={60} fill={fraction} color={color} />
+          {equipmentId === "pipette" &&
+            [2, 4, 6, 8].map((ml) => (
+              <ScaleMark key={ml} x1={66} x2={71} y={88 - (60 * ml) / cap} ml={ml} side="right" />
+            ))}
           <path d="M56 90 h8 l-4 12 z" fill={GLASS_DIM} stroke={stroke} strokeWidth={1} />
           <text x={60} y={130} fontSize={10} fill="#9aabca" textAnchor="middle">
             {equipmentId === "pipette" ? "Pipette" : "Dropper"}
