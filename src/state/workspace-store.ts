@@ -21,7 +21,7 @@ import type {
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { COMPOUND_BY_ID } from "@/data/compounds";
 import { MODEL_VERSION } from "@/engines/chemistry/simulate";
-import { runSimulationCached } from "@/engines/chemistry/memo";
+import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { parseIonCounts } from "@/engines/chemistry/ions";
 import {
   allowedModes,
@@ -126,9 +126,9 @@ function amountToMol(c: LabContent): number {
 /** Engine pH for one item's current contents (null when not modeled). */
 function enginePh(item: LabItem): number | null {
   try {
-    const input = buildWorkspaceInput(item);
-    if (input.substances.length === 0) return null;
-    return runSimulationCached(input).ph?.value ?? null;
+    // Centralized engine reads actual container contents — never hardcoded scripts
+    if (item.contents.length === 0) return null;
+    return ChemistryEngine.simulateFromContainer(item).ph?.value ?? null;
   } catch {
     return null;
   }
@@ -677,11 +677,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const free = capacityOf(dst) - liquidVolumeMl(dst);
       if (free <= 0) return { ok: false, error: "Receiving container is full" };
 
-      // Engine view of the source right now — the same result the panel shows.
+      // Centralized engine reads actual container contents — same result the panel shows.
       let res: SimulationResult | null = null;
       try {
-        const input = buildWorkspaceInput(src);
-        if (input.substances.length > 0) res = runSimulationCached(input);
+        if (src.contents.length > 0) res = ChemistryEngine.simulateFromContainer(src);
       } catch {
         res = null;
       }

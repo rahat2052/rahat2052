@@ -50,8 +50,9 @@ Format loosely follows Keep a Changelog.
   `convertQuantity` applied the 273.15 offset to uncertainties (now a difference).
 
 ### Changed
-- Quality gates: **364/364 tests across 17 files** (322 unit + 42 integration),
-  **25/25 real-browser journeys**, `tsc` 0, eslint 0, production build passes.
+- Quality gates (after merging `main`'s Phase-5/6 engine work): **438/438 tests
+  across 19 files** (396 unit + 42 integration), **25/25 real-browser journeys**,
+  `tsc` 0, eslint 0, production build passes.
 
 ## [Unreleased] — 2026-12-18 (Phase 6: particle mini-view + per-rule tutorials)
 

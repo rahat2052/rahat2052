@@ -60,6 +60,22 @@ const browser = await puppeteer.launch({
 });
 
 const page = await browser.newPage();
+
+/** Fresh storage for each journey: clears cookies + web storage so saved
+ *  benches/experiments from a previous journey can't leak into this one. */
+const resetStorage = async () => {
+  const client = await page.createCDPSession().catch(() => null);
+  if (!client) return;
+  await client.send("Network.clearBrowserCookies").catch(() => {});
+  // IndexedDB (saved experiments live under origin http://localhost:3100)
+  await client
+    .send("Storage.clearDataForOrigin", {
+      origin: "http://localhost:3100",
+      storageTypes: "local_storage,session_storage,indexeddb",
+    })
+    .catch(() => {});
+  await client.detach().catch(() => {});
+};
 page.on("console", (m) => {
   if (m.type() === "error") issues.push({ kind: "console", text: m.text(), url: page.url() });
 });
@@ -133,6 +149,9 @@ const setInput = (testid, value) =>
   );
 
 async function step(name, fn) {
+  // Clean storage slate per journey (see resetStorage above).
+  await page.goto("about:blank", { waitUntil: "commit" }).catch(() => {});
+  await resetStorage();
   try {
     await fn();
     console.log("OK  ", name);
@@ -388,7 +407,12 @@ await step("11-locale-persists", async () => {
   await clickTestId("palette-beaker"); // places + auto-selects (bn name via nameBn)
   await waitText("বিকার (২৫০ মিলি)"); // equipment nameBn in the palette card
   await waitText("বৈশিষ্ট্য"); // properties heading
-  await waitText("ফলাফলের জন্য পরীক্ষণ চালান।"); // analysis empty state (lab.noResult)
+  // Analysis empty state: main's Phase-6 panel defaults to the Overview tab
+  // (ExperimentResultPanel "এখনো কোনো ফলাফল নেই।"), so the old lab.noResult
+  // copy lives in the Analysis tab — click it and confirm it renders too.
+  await waitText("এখনো কোনো ফলাফল নেই।"); // overview empty state
+  await clickTestId("tab-analysis");
+  await waitText("ফলাফলের জন্য পরীক্ষণ চালান।"); // analysis-tab empty state (lab.noResult)
   // back to English for later runs (header toggle shows "EN" / "বাংলা")
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   await page.evaluate(() => {
@@ -950,6 +974,8 @@ await step("22-palette-categories-why", async () => {
   await clickTestId("add-substance");
   await waitText("HCl + NaOH → NaCl + H2O");
 
+  // Phase-6 panel: why-block + particles live in the Analysis tab.
+  await clickTestId("tab-analysis");
   await page.waitForSelector('[data-testid="analysis-why"]', { timeout: 5000 });
   const whyText = await page.evaluate(
     () => document.querySelector('[data-testid="analysis-why"]')?.innerText ?? "",
@@ -969,6 +995,7 @@ await step("23-carbonate-seed-particles", async () => {
   await clickButton("Start in lab");
   await page.waitForFunction(() => location.pathname === "/lab", { timeout: 10000 });
   await waitText("Na2CO3 + 2HCl → 2NaCl + H2O + CO2");
+  await clickTestId("tab-analysis");
   await page.waitForSelector('[data-testid="particle-view"]', { timeout: 5000 });
   await page.evaluate(() =>
     document.querySelector('[data-testid="particle-view"]')?.scrollIntoView({ block: "center" }),

@@ -57,9 +57,9 @@ npm run dev        # http://localhost:3000
 Other commands:
 
 ```bash
-npm test           # 282 unit tests
-npx vitest run      # full suite: 364 tests (322 unit + 42 integration; 17 files)
-npm run test:browser  # 23 real-Chromium journeys (needs `npm run build` + start)
+npm test           # 396 unit tests
+npx vitest run      # full suite: 438 tests (396 unit + 42 integration; 19 files)
+npm run test:browser  # 25 real-Chromium journeys (needs `npm run build` + start)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint
 npm run build      # production build (next build)
