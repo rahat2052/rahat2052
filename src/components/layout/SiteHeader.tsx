@@ -71,7 +71,7 @@ export function SiteHeader() {
 
           <div className="flex items-center gap-2 shrink-0">
             <div
-              className="flex rounded-md border border-border overflow-hidden text-xs"
+              className="flex rounded-full border border-border overflow-hidden text-xs shadow-sm"
               role="group"
               aria-label={t("common.language")}
             >
@@ -79,7 +79,7 @@ export function SiteHeader() {
                 type="button"
                 onClick={() => setLocale("en")}
                 aria-pressed={locale === "en"}
-                className={`px-2 py-1.5 ${locale === "en" ? "bg-accent text-accent-contrast font-bold" : "text-text-muted hover:bg-bg-panel"}`}
+                className={`px-3 py-1.5 transition-colors ${locale === "en" ? "bg-accent text-accent-contrast font-bold" : "text-text-muted hover:bg-bg-panel"}`}
               >
                 EN
               </button>
@@ -87,7 +87,7 @@ export function SiteHeader() {
                 type="button"
                 onClick={() => setLocale("bn")}
                 aria-pressed={locale === "bn"}
-                className={`px-2 py-1.5 ${locale === "bn" ? "bg-accent text-accent-contrast font-bold" : "text-text-muted hover:bg-bg-panel"}`}
+                className={`px-3 py-1.5 transition-colors ${locale === "bn" ? "bg-accent text-accent-contrast font-bold" : "text-text-muted hover:bg-bg-panel"}`}
               >
                 বাংলা
               </button>
@@ -95,12 +95,13 @@ export function SiteHeader() {
 
             <button
               type="button"
-              className="lg:hidden btn btn-secondary !min-h-9 !px-3 !py-1.5"
+              className="lg:hidden btn btn-secondary !min-h-9 !px-3 !py-1.5 gap-1.5"
               aria-expanded={menuOpen}
               aria-controls="mobile-menu"
               onClick={() => setMenuOpen((v) => !v)}
             >
-              {menuOpen ? t("nav.closeMenu") : t("nav.openMenu")}
+              <span aria-hidden className="text-base leading-none">{menuOpen ? "✕" : "☰"}</span>
+              <span className="text-xs">{menuOpen ? t("nav.closeMenu") : t("nav.openMenu")}</span>
             </button>
           </div>
         </div>

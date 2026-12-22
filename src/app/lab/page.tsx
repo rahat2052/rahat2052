@@ -9,7 +9,7 @@
  * Predefined experiments live in the Experiment Library as tutorials.
  */
 import { useCallback, useMemo, useState } from "react";
-import type { CompoundRecord, EquipmentId, SimulationResult } from "@/domain/types";
+import type { CompoundRecord, EquipmentId } from "@/domain/types";
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { isContainer } from "@/data/equipment";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -157,7 +157,7 @@ export default function LabPage() {
   /* ---------------- panel wrappers (mobile sheets) ---------------- */
   const sheetClasses = (which: Sheet) =>
     sheet === which
-      ? "fixed inset-x-0 bottom-0 z-40 max-h-[72vh] overflow-hidden p-2 pb-16 animate-[slideUp_.2s_ease-out]"
+      ? "fixed inset-x-0 bottom-0 z-40 max-h-[78vh] overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-2xl p-2 pb-[max(1rem,env(safe-area-inset-bottom))] animate-[slideUp_.2s_ease-out]"
       : "hidden lg:flex lg:flex-col lg:min-h-0";
 
   return (
@@ -291,7 +291,7 @@ export default function LabPage() {
           <div
             className={
               sheet === "analysis"
-                ? "fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto bg-surface border-t border-border p-3 pb-16"
+                ? "fixed inset-x-0 bottom-0 z-40 max-h-[78vh] overflow-y-auto rounded-t-2xl border-t border-border bg-surface shadow-2xl p-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
                 : "hidden lg:block"
             }
             data-testid="analysis-wrap"
@@ -335,7 +335,7 @@ export default function LabPage() {
       {sheet && (
         <button
           onClick={() => setSheet(null)}
-          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/40 backdrop-blur-[1px] lg:hidden"
           aria-label={L("Close panel", "প্যানেল বন্ধ")}
         />
       )}

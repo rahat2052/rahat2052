@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useI18n } from "@/i18n/I18nProvider";
 import { EXPERIMENTS } from "@/data/experiments";
+import { COMPOUNDS } from "@/data/compounds";
+import { EQUIPMENT } from "@/data/equipment";
+import { REACTIONS } from "@/data/reactions";
 
 const STEPS = [
   { n: 1, titleKey: "home.step1", bodyKey: "home.step1Body" },
@@ -12,7 +15,8 @@ const STEPS = [
 ] as const;
 
 export default function HomePage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isBn = locale === "bn";
 
   return (
     <div className="space-y-10 pb-6">
@@ -74,8 +78,9 @@ export default function HomePage() {
               <span className="badge badge-success">{t("home.chemistryStatus")}</span>
             </div>
             <p className="mt-2 text-sm text-text-muted">
-              4 validated demonstration experiments, periodic table with 118 elements, chemical
-              explorer, 7 scientific calculators.
+              {isBn
+                ? `${EXPERIMENTS.length} টিউটোরিয়াল পরীক্ষণ, ${REACTIONS.length} যাচাইকৃত প্রতিক্রিয়া, ১১৮ মৌলের পর্যায় সারণি, ${COMPOUNDS.length} রসায়নিক, ${EQUIPMENT.length} ল্যাব সরঞ্জাম, ৭ বৈজ্ঞানিক ক্যালকুলেটর।`
+                : `${EXPERIMENTS.length} tutorial experiments, ${REACTIONS.length} validated reactions, periodic table with 118 elements, ${COMPOUNDS.length} chemicals in the explorer, ${EQUIPMENT.length} lab pieces, 7 scientific calculators.`}
             </p>
             <ul className="mt-3 space-y-1.5 text-sm">
               {EXPERIMENTS.map((e) => (

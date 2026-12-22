@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Phase 5 — Centralized deterministic chemistry simulation engine.
  *
@@ -11,16 +12,11 @@
 import { describe, it, expect } from "vitest";
 import { ChemistryEngine, buildInputFromContents, CHEMISTRY_ENGINE_VERSION } from "@/engines/chemistry/chemistry-engine";
 import { getReactionDatabase, isSupportedPair } from "@/engines/chemistry/reaction-database";
-import { calculateConcentration, calculateDilution } from "@/engines/chemistry/concentration";
-import { evaluateSolubility, evaluateKsp } from "@/engines/chemistry/solubility";
-import { buildTitrationCurve } from "@/engines/chemistry/titration";
-import { evaluateEquilibrium, isBufferNotModeled } from "@/engines/chemistry/equilibrium";
 import { MODEL_VERSION } from "@/engines/chemistry/simulate";
+import { isBufferNotModeled } from "@/engines/chemistry/equilibrium";
 import type { LabItem, LabContent } from "@/domain/types";
-import { COMPOUND_BY_ID } from "@/data/compounds";
 
 function labItem(contents: LabContent[], temp = 25): LabItem {
-  const vol = contents.reduce((a, c) => a + (c.volumeMl ?? 0), 0);
   return {
     instanceId: "test-vessel",
     equipmentId: "beaker",
@@ -510,8 +506,6 @@ describe("Phase 5 — integration with laboratory operations (container contents
   });
 
   it("pour/transfer equivalent: two containers → combined chemistry", () => {
-    const beakerA = labItem([{ compoundId:"hcl", amount:{value:0.005, unit:"mol"}, phase:"aqueous", volumeMl:50 }]);
-    const beakerB = labItem([{ compoundId:"naoh", amount:{value:0.005, unit:"mol"}, phase:"aqueous", volumeMl:50 }]);
     // After pour, combined beaker should equal HCl+NaOH reaction
     const combined = labItem([
       { compoundId:"hcl", amount:{value:0.005, unit:"mol"}, phase:"aqueous", volumeMl:50 },
