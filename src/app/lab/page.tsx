@@ -7,8 +7,11 @@
  * heat/cool; the centralized chemistry engine computes outcomes from the
  * actual contents of each container (never from predefined scripts).
  * Predefined experiments live in the Experiment Library as tutorials.
+ *
+ * Phase-6: experiment history tracking — every engine result is recorded
+ * in a session history and displayed in the Analysis panel's History tab.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CompoundRecord, EquipmentId, SimulationResult } from "@/domain/types";
 import { runSimulationCached } from "@/engines/chemistry/memo";
 import { isContainer } from "@/data/equipment";
@@ -24,6 +27,8 @@ import { PalettePanel } from "@/components/lab/PalettePanel";
 import { PropertiesPanel } from "@/components/lab/PropertiesPanel";
 import { AnalysisPanel } from "@/components/lab/AnalysisPanel";
 import { deriveVisuals } from "@/components/lab/visuals";
+import { createHistoryEntry } from "@/components/lab/ExperimentHistory";
+import type { HistoryEntry } from "@/components/lab/ExperimentHistory";
 import type { AddSubstancePayload } from "@/state/workspace-store";
 
 type Sheet = "palette" | "properties" | "analysis" | null;
@@ -65,6 +70,11 @@ export default function LabPage() {
   const [savedList, setSavedList] = useState<Awaited<ReturnType<typeof listSavedExperiments>>>([]);
   const [openMsg, setOpenMsg] = useState<string | null>(null);
 
+  /** Phase-6 experiment history: recorded every engine result this session. */
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  /** Track which container+result combos we already recorded (avoid duplicates). */
+  const recordedRef = useRef<Set<string>>(new Set());
+
   const selected = useMemo(
     () => items.find((i) => i.instanceId === selectedId) ?? null,
     [items, selectedId],
@@ -84,6 +94,27 @@ export default function LabPage() {
   }, [items]);
 
   const selectedAnalysis = selected ? analyses[selected.instanceId] ?? null : null;
+
+  /** Phase-6: record history entries for new analysis results. */
+  useEffect(() => {
+    for (const [containerId, result] of Object.entries(analyses)) {
+      if (!result) continue;
+      // Only record results with a matched reaction or explicit status
+      if (result.validationStatus === "not-modeled" && !result.balancedEquation) continue;
+      const item = items.find((i) => i.instanceId === containerId);
+      if (!item) continue;
+      // De-duplication key: containerId + balancedEquation + pH (to detect changes)
+      const key = `${containerId}|${result.balancedEquation ?? "none"}|${result.ph?.value ?? "none"}|${result.validationStatus}`;
+      if (recordedRef.current.has(key)) continue;
+      recordedRef.current.add(key);
+      const entry = createHistoryEntry(
+        containerId,
+        item.label ?? item.equipmentId,
+        result,
+      );
+      setHistory((prev) => [...prev, entry]);
+    }
+  }, [analyses, items]);
 
   /** Visuals per bench item — engine numbers only (Phase 3). */
   const visuals = useMemo(() => deriveVisuals(items, analyses), [items, analyses]);
@@ -307,6 +338,8 @@ export default function LabPage() {
               item={selected}
               analysis={selectedAnalysis}
               titration={selected ? titrationLogs[selected.instanceId] ?? null : null}
+              history={history}
+              onSelectContainer={(containerId) => select(containerId)}
             />
           </div>
         </div>
