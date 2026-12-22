@@ -10,7 +10,7 @@
  */
 import { useCallback, useMemo, useState } from "react";
 import type { CompoundRecord, EquipmentId, SimulationResult } from "@/domain/types";
-import { runSimulationCached } from "@/engines/chemistry/memo";
+import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { isContainer } from "@/data/equipment";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useWorkspace, buildWorkspaceInput } from "@/state/workspace-store";
@@ -70,17 +70,10 @@ export default function LabPage() {
     [items, selectedId],
   );
 
-  /** Engine analysis for every container (deterministic, from contents). */
+  /** Engine analysis for every container — centralized deterministic engine reads actual contents. */
   const analyses = useMemo(() => {
-    const out: Record<string, SimulationResult> = {};
-    for (const item of items) {
-      if (!isContainer(item.equipmentId)) continue;
-      if (item.contents.length === 0) continue;
-      const input = buildWorkspaceInput(item);
-      if (input.substances.length === 0) continue;
-      out[item.instanceId] = runSimulationCached(input);
-    }
-    return out;
+    // ChemistryEngine.simulateFromContainer reads LabItem.contents directly (not hardcoded scripts)
+    return ChemistryEngine.simulateFromContainers(items);
   }, [items]);
 
   const selectedAnalysis = selected ? analyses[selected.instanceId] ?? null : null;
