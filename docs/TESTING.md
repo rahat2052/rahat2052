@@ -15,10 +15,11 @@
 ## Running
 
 ```bash
-npm test           # unit suite: vitest run tests/unit/ → 537 unit tests
-npx vitest run      # full suite: 603 tests (537 unit + 66 integration; 24 files)
+npm test           # unit suite: vitest run tests/unit/ → 546 unit tests
+npx vitest run      # full suite: 612 tests (546 unit + 66 integration; 26 files)
 npm run test:watch # unit watch mode
 npm run test:browser  # real-browser journeys (needs a running prod server, see below)
+node scripts/phase7-audit.mjs  # quality audit in a real browser, 51 checks (same server)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint .
 npm run build      # next build
@@ -61,6 +62,8 @@ Notes:
 | `tests/unit/chemical-management.test.ts` | 40 | **Chemical selection & management (Phase 3)**: unicode-subscript/tokenised search, derived categories, mode suitability per chemical, quantity→moles conversion (mol/mmol/g/mg/kg), unit guards (non-finite, below absolute zero, uncertainty-as-difference), store validation (∞/1000 M/1e9 g rejected, solubility warning not block), exact merging across units, density-aware mass, pour/filtration/evaporation conservation, clear + restore hygiene, recorded-density completeness |
 | `tests/unit/chemistry-engine.phase5.test.ts` | 75 | **Phase-5 centralized chemistry engine**: concentration/dilution, solubility + Ksp, titration curves (including Ba(OH)₂ and H₂SO₄, where one mole is not one equivalent), validated equilibrium paths — honest fallbacks instead of invented numbers; container-derived inputs, determinism; **the same result for every curated reaction whether a chemical came from one stock or two** |
 | `tests/unit/phase6.test.ts` | 28 | **Phase-6 scientific visual feedback**: engine-driven visuals, molecular visualization support, experiment history |
+| `tests/unit/phase7-audit.test.ts` | 7 | **Phase-7 audit** regressions: solids add up in every unit, mmol weighs and reaches the engine, one undo step per drag |
+| `tests/unit/phase7-report.test.tsx` | 2 | **Phase-7 audit**: a report is complete for sessions saved without a result, and honest for unknown ids |
 | `tests/unit/storage.test.ts` | 5 | **IndexedDB round-trips against fake-indexeddb**: save/list/get/overwrite/delete, newest-first ordering, locale persistence, id uniqueness |
 | `tests/integration/lab-journey.test.tsx` | 13 | Open-ended workbench journeys: two containers → add → pour → pH 7.00 validated; Try a reaction; Zn pinned numbers (0.41 / 36.3 °C / H₂ 0.388 L); honest no-reaction; precipitation 0.1433 g; CO₂ gas; indicator pink at pH 12.99; undo/redo/clear; save→clear→reopen; detail + list-page tutorial Start seed the bench (including the Ca + water rule); challenge quiz feedback; **bench tools** (thermometer reads 25→35 °C, balance weighs, burner heats a target) |
 | `tests/integration/chemical-selection.test.tsx` | 8 | **Chemical selection UI**: palette pick preselects and manual dropdown changes stick (snap-back regression), mode options shrink per chemical, chem-info shows formula/density/solubility/hazards, live above-solubility warning at 4 M KNO₃, mg + g entries merge to one exact row with per-substance totals, 100 mM × 0.05 L entry converts exactly, invalid entries refused, two stock concentrations listed separately |
@@ -68,8 +71,9 @@ Notes:
 | `tests/integration/views-modes-sweep.test.tsx` | 22 | Crash sweep: analysis provenance for all 7 tutorial seeds; Zn numbers in UI; palette/search/filters; mobile sheet toggles; quick start; save→My Experiments→reopen→report; all 7 calculator tabs; all 7 detail-page Start buttons seed the exact template contents; honest rule-derived and educational-approximation badges |
 | `scripts/browser-journeys.mjs` | 41 journeys | Real Chromium against the production build: home, tutorial→workbench (pH 7.00), open workbench flow (**drag** + add + pour → pH 7.00), honest no-reaction, precipitation, undo/redo/clear, save→clear→reopen, periodic (118 cells), calculators, **mobile 390×844 bottom sheets** + pH 1.00, Bangla locale persistence (incl. workbench copy) across reload, **bench tools measure/weigh/heat**, **tablet 768×1024** (no overflow, sheets + pH 1.00), **rule-engine KI+Pb(NO₃)₂ → yellow PbI₂ (validated)**, **Na + HCl → honest not-modeled**,
   **kitchen-sink bench** (acid+base → pH 7.00 in beaker A, carbonate+acid → CO₂ in beaker B, Zn+HCl → H₂ in a test tube — each vessel's analysis isolated), **gradual burner heat + live thermometer/stirrer**, **evaporation crystallisation (6 M NaCl → V = 10 mL + ≈3.41 g crystals)**, **filtration splits both vessels (0.143 g residue stays, filtrate stays clear)**, **titration curve + endpoint pinned at 25 mL**, **dropper draw → dispense (10 mL steps)**, **Phase-5 palette oxide/organic chips filter the list + bilingual why-block names the curated source**, and **Journey 23** starts the carbonate tutorial from its detail page, verifies CO₂ gas phase + 10 schematic dots, and checks the English/Bangla note plus Bangla gas-phase label. **Redesigned lab (24–31)**: try a reaction, pour by tapping the receiver on a phone, empty state and navigation, calculator guidance, guided experiments on a phone. **Chemical selection (32–33)**: palette pick then manual change sticks, Zn single-mode, mg/kg/mM/L conversions with the totals line, Chemical Explorer filter and densities. **Laboratory operations (34–39)**: two containers combined with the result line on screen, measure/pour/repeat/dissolve/empty, the same operations **on a phone with real touch swipes**, in Bangla with no English left in the controls, the side panel staying in place with its result line always in sight, and the analysis and history following every pour. **40** loads two pages ten times with Bangla saved on a slowed-down CPU. **41** checks on five screen sizes that eight vessels stand apart, inside the bench, with readable names |
+| `scripts/phase7-audit.mjs` | 51 checks | Real Chromium: the full workflow in one session, 54 screen and page combinations without sideways scrolling, touch, performance budgets, axe-core WCAG A/AA, 404s and refused input, undo and save round trips, security headers and XSS probes, printable report |
 
-**Current status: 603/603 vitest tests passing (537 unit + 66 integration; 24 files) · browser journeys 41/41 with zero
+**Current status: 612/612 vitest tests passing (546 unit + 66 integration; 26 files) · quality audit 51/51 · browser journeys 41/41 with zero
 console/page/request errors.**
 
 ## Incident log (why each layer exists)

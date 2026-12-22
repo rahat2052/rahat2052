@@ -53,8 +53,7 @@ export function SiteHeader() {
         <div className="flex items-center justify-between h-16 gap-3">
           <Link
             href="/"
-            className="flex items-center gap-2.5 font-bold text-sm sm:text-base shrink-0"
-            aria-label={t("app.name")}
+            className="flex items-center gap-2 font-bold text-sm sm:text-base shrink-0"
           >
             <span
               aria-hidden
@@ -68,13 +67,12 @@ export function SiteHeader() {
 
           <nav
             aria-label={t("nav.menu")}
-            className="hidden lg:flex items-center gap-1 flex-1 justify-end"
+            className="hidden xl:flex items-center gap-0.5 flex-1 justify-center"
           >
             {DESKTOP_NAV.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                aria-label={t(item.key)}
                 aria-current={isActive(item.href) ? "page" : undefined}
                 onClick={() => setMoreOpen(false)}
                 className={`site-nav-link rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors ${
@@ -169,7 +167,7 @@ export function SiteHeader() {
 
             <button
               type="button"
-              className="lg:hidden btn btn-secondary !min-h-9 !px-3 !py-1.5 max-[359px]:!px-1.5"
+              className="xl:hidden btn btn-secondary !min-h-9 !px-3 !py-1.5 max-[359px]:!px-1.5"
               aria-expanded={menuOpen}
               aria-controls="mobile-menu"
               onClick={() => setMenuOpen((open) => !open)}
@@ -184,7 +182,7 @@ export function SiteHeader() {
         <nav
           id="mobile-menu"
           aria-label={t("nav.menu")}
-          className="lg:hidden border-t border-border bg-bg-elevated/98 shadow-xl"
+          className="xl:hidden border-t border-border bg-bg-elevated"
         >
           <ul className="max-w-[1400px] mx-auto px-3 py-3 grid gap-1 sm:grid-cols-2 lg:px-6">
             {PRIMARY_NAV.map((item) => (

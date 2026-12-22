@@ -13,7 +13,13 @@
  * in a session history and displayed in the Analysis panel's History tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CompoundRecord, EquipmentId, ExperimentTemplate, LabOperation } from "@/domain/types";
+import type {
+  CompoundRecord,
+  EquipmentId,
+  ExperimentTemplate,
+  LabOperation,
+  SimulationResult,
+} from "@/domain/types";
 import { itemNames } from "@/engines/bench/names";
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { isContainer } from "@/data/equipment";
@@ -228,8 +234,21 @@ export default function LabPage() {
 
   /** Engine analysis for every container — centralized deterministic engine reads actual contents. */
   const analyses = useMemo(() => {
-    // ChemistryEngine.simulateFromContainer reads LabItem.contents directly (not hardcoded scripts)
-    return ChemistryEngine.simulateFromContainers(items);
+    // ChemistryEngine.simulateFromContainer reads LabItem.contents directly
+    // (not hardcoded scripts). Phase-7: per-container try/catch so one
+    // corrupt container must never crash the bench — it simply shows no
+    // analysis (engine validation covers normal data).
+    const out: Record<string, SimulationResult> = {};
+    for (const item of items) {
+      if (!isContainer(item.equipmentId)) continue;
+      if (item.contents.length === 0) continue;
+      try {
+        out[item.instanceId] = ChemistryEngine.simulateFromContainer(item);
+      } catch {
+        /* skip corrupt container */
+      }
+    }
+    return out;
   }, [items]);
 
   const selectedAnalysis = selected ? analyses[selected.instanceId] ?? null : null;
@@ -305,21 +324,39 @@ export default function LabPage() {
   const doSave = useCallback(async () => {
     const name = saveName.trim() || L("Workbench session", "ওয়ার্কবেঞ্চ সেশন");
     const now = new Date().toISOString();
-    const input = selected
-      ? buildWorkspaceInput(selected)
+    // Phase-7 audit fix: the saved `input`/`result` must come from a real
+    // container — the selected one if it has contents, otherwise the first
+    // populated container — and the engine result is stored so My
+    // Experiments badges and printable reports are never hollow.
+    const primary =
+      (selected && selected.contents.length > 0 ? selected : null) ??
+      items.find((i) => isContainer(i.equipmentId) && i.contents.length > 0) ??
+      null;
+    const input = primary
+      ? buildWorkspaceInput(primary)
       : { substances: [], temperatureC: 25, totalVolumeMl: 0, modelVersion: "chem-sim/1.0.0" };
+    let result: SimulationResult | undefined;
+    if (input.substances.length > 0) {
+      try {
+        result = ChemistryEngine.simulate(input);
+      } catch {
+        result = undefined; // save still succeeds; report falls back honestly
+      }
+    }
     await saveExperiment({
       id: newId("ws"),
       name,
       createdAt: now,
       updatedAt: now,
       input,
+      result,
       workspace: getSnapshot(),
       notes: [],
     });
     setSaveMsg(L("Saved locally.", "স্থানীয়ভাবে সংরক্ষিত হয়েছে।"));
     setSaveName("");
-  }, [saveName, selected, getSnapshot, L]);
+    setSaveOpen(false); // close the dialog; the status line stays in the toolbar
+  }, [saveName, selected, items, getSnapshot, L]);
 
   const refreshSaved = useCallback(async () => {
     const list = await listSavedExperiments();
@@ -481,6 +518,15 @@ export default function LabPage() {
               {t("common.open")}
             </button>
           </div>
+          {saveMsg && (
+            <p
+              className="w-full text-right sm:text-left text-xs text-emerald-300"
+              role="status"
+              data-testid="save-status"
+            >
+              {saveMsg}
+            </p>
+          )}
         </div>
       </header>
 

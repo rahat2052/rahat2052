@@ -224,6 +224,7 @@ function LiquidRect({
         fill={color}
         rx={3}
         className="transition-all duration-500"
+        data-testid="vessel-fill"
       />
       <line
         x1={x}

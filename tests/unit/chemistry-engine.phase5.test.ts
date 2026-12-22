@@ -7,6 +7,10 @@
  *
  * Engine reads actual container contents via buildWorkspaceInput
  * (LabItem.contents), not hardcoded experiment scripts.
+ *
+ * The engine helpers return discriminated unions (supported: true/false);
+ * these tests deliberately assert on the success shape, so the union is
+ * widened locally instead of narrowing every branch.
  */
 import { describe, it, expect } from "vitest";
 import { ChemistryEngine, buildInputFromContents, CHEMISTRY_ENGINE_VERSION } from "@/engines/chemistry/chemistry-engine";

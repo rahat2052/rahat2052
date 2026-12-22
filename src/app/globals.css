@@ -6,18 +6,21 @@
  * surfaces and a calm teal instrument accent.
  */
 :root {
-  --bg: #080f1d;
-  --bg-elevated: #101a2b;
-  --bg-panel: #15233a;
-  --bg-input: #0c1627;
-  --border: #293a54;
-  --border-strong: #3c5473;
-  --text: #edf4ff;
-  --text-muted: #adbed5;
-  --text-faint: #8296b2;
-  --accent: #36d8dc;
-  --accent-strong: #1bbfc9;
-  --accent-contrast: #062329;
+  --bg: #0b1220;
+  --bg-elevated: #111a2e;
+  --bg-panel: #151f36;
+  --bg-input: #0e1626;
+  --border: #26324b;
+  --border-strong: #3a4a6b;
+  --text: #e6edf7;
+  /* Phase-7 WCAG audit: muted/faint brightened so every usage clears
+     4.5:1 on all dark surfaces (incl. 13% category tints in the
+     periodic table — worst case was 3.38:1 before). */
+  --text-muted: #b6c4de;
+  --text-faint: #8fa0c2;
+  --accent: #22d3ee;
+  --accent-strong: #06b6d4;
+  --accent-contrast: #04212a;
   --caution: #fbbf24;
   --danger: #fb7185;
   --success: #34d399;

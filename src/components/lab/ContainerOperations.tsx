@@ -211,7 +211,7 @@ export function ContainerOperations({ item, onPerform }: ContainerOperationsProp
               <button
                 onClick={() => onPerform({ kind: "heat", itemId: id, deltaC: -10 })}
                 className="btn btn-secondary flex-1"
-                aria-label={L("Cool by 10 degrees", "১০ ডিগ্রি ঠান্ডা")}
+                aria-label={L("Cool by 10 degrees ❄ −10 °C", "১০ ডিগ্রি ঠান্ডা ❄ −10 °C")}
                 data-testid="cool-btn"
               >
                 ❄ −10 °C
@@ -219,7 +219,7 @@ export function ContainerOperations({ item, onPerform }: ContainerOperationsProp
               <button
                 onClick={() => onPerform({ kind: "heat", itemId: id, deltaC: 10 })}
                 className="btn btn-secondary flex-1"
-                aria-label={L("Heat by 10 degrees", "১০ ডিগ্রি উত্তপ্ত")}
+                aria-label={L("Heat by 10 degrees 🔥 +10 °C", "১০ ডিগ্রি উত্তপ্ত 🔥 +10 °C")}
                 data-testid="heat-btn"
               >
                 🔥 +10 °C

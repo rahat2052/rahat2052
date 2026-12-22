@@ -50,10 +50,11 @@ The "Phase 4" of the current project brief. Entries below use the older numberin
 - After a combine, as after a pour, the receiving container is selected.
 - With more than two containers on the bench the receiving one has to be chosen.
 - Mass of a solution now includes the solute (50 mL of 0.1 M HCl: 50.182 g).
-- Empty containers can no longer be heated; temperatures stay within 0–100 °C, also for solids.
+- Empty containers can no longer be heated; temperatures stay within 0–100 °C, also for solids. A
+  temperature outside that range is refused with the reason instead of being moved to the limit.
 - One earlier test asserted an impossible state (solid HCl) and was corrected.
-- Quality gates: **603/603 tests across 24 files**, **41/41 real-browser journeys**, `tsc` 0,
-  eslint 0, and production build passes.
+- Quality gates: **612/612 tests across 26 files**, **41/41 real-browser journeys**, **51/51
+  audit checks**, `tsc` 0, eslint 0, and production build passes.
 
 ## [Unreleased] — 2026-12-22 (Chemical selection & management — user-requested Phase 3)
 

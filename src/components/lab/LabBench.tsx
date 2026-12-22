@@ -11,7 +11,7 @@ import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { VesselGlyph } from "./VesselGlyph";
 import type { VesselVisual } from "./visuals";
 import { useI18n, useL } from "@/i18n/I18nProvider";
-import { formatMl } from "@/engines/bench/format";
+import { formatC, formatMl } from "@/engines/bench/format";
 import { itemName } from "@/engines/bench/names";
 
 export interface LabBenchProps {
@@ -192,17 +192,7 @@ export function LabBench({
             <svg
               viewBox="0 -5 120 160"
               className="block w-full h-auto"
-              role="button"
-              tabIndex={0}
-              aria-label={`${name}, ${formatMl(v.volumeMl)} mL${
-                selected ? ", selected" : ""
-              }`}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  choose(item);
-                }
-              }}
+              aria-hidden="true"
             >
               <VesselGlyph
                 equipmentId={item.equipmentId}
@@ -221,6 +211,17 @@ export function LabBench({
                 reactionGlow={v.reactionGlow}
               />
             </svg>
+            {/* Phase-7 a11y: transparent overlay button carries the accessible
+                name (glyph readings stay decorative) and gives native keyboard
+                activation. Its clicks, like those on the drawing, reach the
+                wrapper above. */}
+            <button
+              type="button"
+              className="absolute inset-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+              aria-label={`${name}, ${formatMl(v.volumeMl)} mL, ${formatC(item.temperatureC)} °C${
+                selected ? L(", selected", ", নির্বাচিত") : ""
+              }`}
+            />
             <div
               className={`text-[10px] leading-[1.15] text-center line-clamp-3 break-words ${selected ? "text-sky-300" : "text-text-faint"}`}
               title={name}

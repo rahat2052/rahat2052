@@ -11,12 +11,12 @@ audit → document → implement → test → fix → deploy.
 | M2 | Chemistry engine core | Formula parser, molar mass, rational equation balancer, stoichiometry, pH, gas laws — unit-tested | ✅ done |
 | M3 | Curated datasets | 118 elements, 68 compounds, 15 equipment, 15 curated reactions, 7 guided tutorial templates | ✅ done |
 | M4 | Simulation service | `validateInput` + `runSimulation`, curated matching, `not-modeled` honesty path, provenance | ✅ done |
-| M5 | Scientific test suite | 603/603 Vitest tests across 24 files, including seven tutorial seeds, deterministic engine outputs, conservation under random operations, and fallback honesty; 41 browser journeys run separately | ✅ done |
+| M5 | Scientific test suite | 612/612 Vitest tests across 26 files, including seven tutorial seeds, deterministic engine outputs, conservation under random operations, and fallback honesty; 41 browser journeys run separately | ✅ done |
 | M6 | UI shell & state | Layout/nav (9 sections), i18n, design tokens, zustand store, IndexedDB storage | ✅ done |
 | M7 | 3-view lab workspace | Laboratory + Molecules + Analysis on one versioned state; guided/free/challenge modes; quiz | ✅ done |
 | M8 | Supporting pages | Home, Experiment Library + detail, Periodic Table, Chemical Explorer, Calculators (7), Learning, My Experiments, About | ✅ done |
 | M9 | Save + report | Save/reopen sessions (IndexedDB); printable/PDF virtual report | ✅ done |
-| M10 | Quality gates | `tsc` clean, eslint 0, 603/603 tests, `next build`, and 41/41 real-browser journeys | ✅ done |
+| M10 | Quality gates | `tsc` clean, eslint 0, 612/612 tests, `next build`, and 41/41 real-browser journeys | ✅ done |
 | M11 | Documentation set | README, ARCHITECTURE, PLAN, STATUS, VALIDATION, DATA_SOURCES, SECURITY, TESTING, CHANGELOG, .env.example | ✅ done |
 | M12 | Deployment | Phase-5 baseline promoted to Vercel; production deploys follow the `main`-branch PR workflow | ✅ baseline promoted |
 | M13 | Pull request | PR #15 opened from the active branch to `main` after branch QA | ✅ opened |

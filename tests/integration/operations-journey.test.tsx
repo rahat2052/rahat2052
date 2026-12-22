@@ -179,8 +179,8 @@ describe("pouring", () => {
     click("begin-bench-pour");
     choose(thermometer); // not a container: selected, and the pour still waits
     expect(screen.getByTestId("cancel-bench-pour")).toBeInTheDocument();
-    // Keyboard users choose the container with Enter.
-    fireEvent.keyDown(screen.getByTestId("bench-item-test-tube").querySelector("svg")!, { key: "Enter" });
+    // Keyboard users choose the container with its button.
+    fireEvent.click(screen.getByRole("button", { name: "Test tube (30 mL), 0 mL, 25 °C" }));
     expect(st().selectedId).toBe(a);
     expect(error()).toBe("Only 30 mL more fits in the receiving container.");
     expect(liquidVolumeMl(item(tube))).toBe(0);
