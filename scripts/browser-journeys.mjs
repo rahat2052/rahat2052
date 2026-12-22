@@ -1015,6 +1015,84 @@ await step("23-carbonate-seed-particles", async () => {
   }
 });
 
+
+await step("24-chemical-selection-units", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  // Journey 23 ends in Bangla; this journey drives the English labels.
+  const langNow = await page.evaluate(() => document.documentElement.lang);
+  if (langNow === "bn") {
+    await page.evaluate(() => {
+      const el = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent.trim() === "EN",
+      );
+      if (!el) throw new Error("EN language toggle not found");
+      el.click();
+    });
+    await page.waitForFunction(() => document.documentElement.lang === "en", { timeout: 5000 });
+  }
+  await waitText("The bench is empty");
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+  // Palette pick opens the add form with that chemical preselected.
+  await clickButton("Chemicals");
+  await clickTestId("chem-hcl");
+  const picked = await page.evaluate(
+    () => document.querySelector('[data-testid="add-chem-select"]')?.value ?? "",
+  );
+  if (picked !== "hcl") throw new Error(`palette pick did not preselect HCl (got "${picked}")`);
+  // Manual dropdown change must stick (no snap-back to the palette pick).
+  await selectOption("add-chem-select", "naoh");
+  const manual = await page.evaluate(
+    () => document.querySelector('[data-testid="add-chem-select"]')?.value ?? "",
+  );
+  if (manual !== "naoh") throw new Error(`manual chemical change snapped back (got "${manual}")`);
+  // Recorded properties are shown while choosing.
+  await waitText("NaOH");
+  // A metal offers only the solid mode; add it by mass and read the totals line.
+  await selectOption("add-chem-select", "zn");
+  const modeCount = await page.evaluate(
+    () => document.querySelector('[data-testid="add-mode"]')?.options.length ?? 0,
+  );
+  if (modeCount !== 1) throw new Error(`Zn should offer exactly one mode, got ${modeCount}`);
+  await setInput("solid-value", "0.13");
+  await clickTestId("add-substance");
+  await waitText("Added Zinc");
+  await waitText("Totals:");
+  // Concentration/volume unit choices: 100 mM x 0.05 L = 0.1 M x 50 mL.
+  await selectOption("add-chem-select", "hcl");
+  await selectOption("conc-unit", "mM");
+  await setInput("conc-value", "100");
+  await selectOption("sol-volume-unit", "L");
+  await setInput("volume-value", "0.05");
+  await clickTestId("add-substance");
+  await waitText("Added Hydrochloric acid");
+  await waitText("pH =");
+});
+
+await step("25-chemical-explorer-filter", async () => {
+  await page.goto(`${BASE}/chemicals`, { waitUntil: "networkidle0" });
+  await waitText("Chemical Explorer");
+  await clickTestId("chemicals-cat-salt");
+  await waitText("Sodium chloride");
+  await waitText("2.17"); // recorded density badge in the list (CSS-uppercased unit)
+  // Opening a record shows density + category + safety detail.
+  // Let hydration settle so the click lands on the hydrated button.
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="chemicals-cat-salt"]') !== null,
+    { timeout: 5000 },
+  );
+  await new Promise((r) => setTimeout(r, 1200));
+  await page.evaluate(() => {
+    const btns = [...document.querySelectorAll("button")];
+    const hit = btns.find((b) => b.textContent.includes("NaCl") && b.textContent.includes("Sodium chloride"));
+    if (!hit) throw new Error("NaCl record button not found");
+    hit.click();
+  });
+  await waitText("Density");
+  await waitText("Category");
+});
+
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));
 const fatal = issues.filter((i) => i.kind === "pageerror" || i.kind === "step");
 console.log(`\nTOTAL ISSUES: ${issues.length} (fatal: ${fatal.length})`);

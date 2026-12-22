@@ -5,6 +5,7 @@
  * from decoration constants.
  */
 import { COMPOUND_BY_ID } from "@/data/compounds";
+import { contentMoles } from "@/domain/chemical-management";
 import { liquidVolumeMl } from "@/state/workspace-store";
 import type { LabItem, SimulationResult } from "@/domain/types";
 
@@ -83,9 +84,9 @@ export function deriveVisuals(
       .filter((c) => c.phase === "solid")
       .reduce((a, c) => {
         const rec = COMPOUND_BY_ID[c.compoundId];
-        const mol =
-          c.amount.unit === "mol" ? c.amount.value : c.amount.value / (rec?.molarMassGmol || 1);
-        return a + mol * (rec?.molarMassGmol || 0);
+        if (!rec?.molarMassGmol) return a;
+        const mol = contentMoles(c, rec);
+        return a + (mol !== null && Number.isFinite(mol) ? mol * rec.molarMassGmol : 0);
       }, 0);
 
     const residueG = (item.residue ?? []).reduce((a, r) => a + r.massG, 0);

@@ -8,7 +8,7 @@
 import { useMemo, useState } from "react";
 import { useI18n, useL } from "@/i18n/I18nProvider";
 import { EQUIPMENT } from "@/data/equipment";
-import { COMPOUNDS, searchCompounds } from "@/data/compounds";
+import { COMPOUNDS, categoryOf, searchCompounds } from "@/data/compounds";
 import type { CompoundRecord, EquipmentId } from "@/domain/types";
 
 export interface PalettePanelProps {
@@ -54,17 +54,6 @@ const PHASE_BN: Record<string, string> = {
   liquid: "তরল",
   gas: "গ্যাস",
 };
-
-function categoryOf(c: CompoundRecord): string {
-  if (c.inventoryCategory) return c.inventoryCategory;
-  if (c.indicator) return "indicator";
-  if (c.acidBase?.includes("acid")) return "acid";
-  if (c.acidBase?.includes("base")) return "base";
-  if (c.metal) return "metal";
-  if (c.formula === "H2O") return "solvent";
-  if (c.ions) return "salt"; // ionic compound without an explicit grouping
-  return "other";
-}
 
 export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected }: PalettePanelProps) {
   const L = useL();
@@ -182,6 +171,7 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                       <span className="text-[10px] font-mono text-sky-300/90 truncate">{c.formula}</span>
                       <span className="text-[10px] text-text-faint shrink-0">
                         {c.molarMassGmol ?? "—"} g/mol · {L(c.phase, PHASE_BN[c.phase] ?? c.phase)}
+                        {c.densityGcm3 != null ? ` · ${c.densityGcm3} g/cm³` : ""}
                       </span>
                     </span>
                     <span className="block text-[10px] text-text-faint truncate">

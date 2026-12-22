@@ -71,14 +71,24 @@ export function isConvertible(from: Unit, to: Unit): boolean {
  * Temperature conversions are exact (absolute scale).
  */
 export function convert(value: number, from: Unit, to: Unit): number {
+  if (!Number.isFinite(value)) {
+    throw new Error(`Cannot convert a non-finite value (${value}) from ${from} to ${to}`);
+  }
   if (from === to) return value;
   if (!isConvertible(from, to)) {
     throw new Error(`Cannot convert ${from} to ${to}: incompatible dimensions`);
   }
   const d = dimensionOf(from);
   if (d === "temperature") {
-    if (from === "C" && to === "K") return value + 273.15;
-    if (from === "K" && to === "C") return value - 273.15;
+    if (from === "C" && to === "K") {
+      const k = value + 273.15;
+      if (k < 0) throw new Error(`Temperature ${value} °C is below absolute zero`);
+      return k;
+    }
+    if (from === "K" && to === "C") {
+      if (value < 0) throw new Error(`Temperature ${value} K is below absolute zero`);
+      return value - 273.15;
+    }
     throw new Error(`Unsupported temperature conversion ${from} → ${to}`);
   }
   if (d === "particles") return value;
@@ -89,8 +99,18 @@ export function convert(value: number, from: Unit, to: Unit): number {
 
 export function convertQuantity(q: Quantity, to: Unit): Quantity {
   const value = convert(q.value, q.unit, to);
-  const uncertainty =
-    q.uncertainty !== undefined ? convert(q.uncertainty, q.unit, to) : undefined;
+  let uncertainty: number | undefined;
+  if (q.uncertainty !== undefined) {
+    if (!Number.isFinite(q.uncertainty) || q.uncertainty < 0) {
+      throw new Error(`Invalid uncertainty ${q.uncertainty} ${q.unit}: must be finite and ≥ 0`);
+    }
+    // An uncertainty is a temperature *difference*: °C and K increments are
+    // equal, so the 273.15 offset must never be applied to it.
+    uncertainty =
+      dimensionOf(q.unit) === "temperature" && dimensionOf(to) === "temperature"
+        ? q.uncertainty
+        : convert(q.uncertainty, q.unit, to);
+  }
   return { value, unit: to, uncertainty, conditions: q.conditions };
 }
 

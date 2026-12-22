@@ -58,7 +58,7 @@ Other commands:
 
 ```bash
 npm test           # 282 unit tests
-npx vitest run      # full suite: 316 tests (282 unit + 34 integration; 15 files)
+npx vitest run      # full suite: 364 tests (322 unit + 42 integration; 17 files)
 npm run test:browser  # 23 real-Chromium journeys (needs `npm run build` + start)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint
