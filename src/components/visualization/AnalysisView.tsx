@@ -18,7 +18,7 @@ function fmt(v: number): string {
 }
 
 /** Reactions that followed the headline one in the same mixture. */
-function FurtherReactions({ results }: { results: SimulationResult[] }) {
+export function FurtherReactions({ results }: { results: SimulationResult[] }) {
   const L = useL();
   return (
     <section className="panel p-4" aria-labelledby="further-h" data-testid="further-reactions">

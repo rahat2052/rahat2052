@@ -10,6 +10,7 @@ import { VesselGlyph } from "@/components/lab/VesselGlyph";
 import { PhStrip } from "@/components/lab/PhStrip";
 import { executeExperiment } from "@/engines/chemistry/execute";
 import { runSimulation, MODEL_VERSION } from "@/engines/chemistry/simulate";
+import { containerView } from "@/state/container-view";
 import type {
   LabItem,
   LabContent,
@@ -205,6 +206,23 @@ describe("visuals of a reaction that was carried out", () => {
     const v = drawn([content("ca", 0.01, "solid"), content("hcl", 0.01, "aqueous", 100)]);
     expect(v.gasMoles).toBeCloseTo(0.01, 6); // 0.005 + 0.005 mol H2
     expect(v.solidG).toBe(0);
+  });
+
+  it("pH strip and colour follow the contents once the vessel was changed", () => {
+    // The report still says pH 7, colourless; copper sulfate went in afterwards.
+    const input = [content("hcl", 0.005, "aqueous", 50), content("naoh", 0.005, "aqueous", 50)];
+    const o = outcomeOf(input);
+    const vessel: LabItem = {
+      ...itemWith([...o.contents, content("cuso4", 0.005, "aqueous", 50)]),
+      run: { input, startTemperatureC: 25, closed: true },
+    };
+    const { result, live } = containerView(vessel)!;
+    const v = deriveVisuals([vessel], { v1: result }, { v1: live }).v1;
+    expect(result.ph!.value).toBe(7);
+    expect(v.phValue).toBeCloseTo(live.ph!.value, 10);
+    expect(v.phValue).toBeLessThan(6);
+    expect(v.color).toBe(live.solutionColor!.hex);
+    expect(v.reactionGlow).toBe(0); // that reaction is over
   });
 
   it("the precipitate layer weighs what is in the vessel, in its own colour", () => {

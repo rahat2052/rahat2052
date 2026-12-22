@@ -5,9 +5,10 @@
  * transfers, heating/cooling, undo/redo, and snapshots for save/load.
  *
  * Whenever substances meet (adding a reagent, pouring, titrating, stirring,
- * filtering) the store calls the one execution function, `executeExperiment`,
- * and writes its outcome back: products replace reactants, gas leaves, the
- * temperature changes. The results panel reads the same outcome.
+ * filtering) the store calls the one execution function, `ChemistryEngine.execute`
+ * (engines/chemistry/execute.ts), and writes its outcome back: products replace
+ * reactants, gas leaves, the temperature changes. The results panel reads the
+ * same outcome.
  */
 import { create } from "zustand";
 import type {
@@ -22,7 +23,7 @@ import type {
 } from "@/domain/types";
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { COMPOUND_BY_ID } from "@/data/compounds";
-import { runSimulationCached } from "@/engines/chemistry/memo";
+import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { parseIonCounts } from "@/engines/chemistry/ions";
 import { resolveSpecies } from "@/engines/chemistry/species";
 import {
@@ -36,7 +37,6 @@ import {
 } from "@/engines/chemistry/container";
 import {
   engineInputFor,
-  executeExperiment,
   executeExperimentCached,
   type ExperimentOutcome,
 } from "@/engines/chemistry/execute";
@@ -92,9 +92,9 @@ export function buildWorkspaceInput(item: LabItem): ExperimentInput {
 /** Engine pH for one item's current contents (null when not modeled). */
 function enginePh(item: LabItem): number | null {
   try {
-    const input = buildWorkspaceInput(item);
-    if (input.substances.length === 0) return null;
-    return runSimulationCached(input).ph?.value ?? null;
+    // Centralized engine reads actual container contents — never hardcoded scripts
+    if (item.contents.length === 0) return null;
+    return ChemistryEngine.simulateFromContainer(item).ph?.value ?? null;
   } catch {
     return null;
   }
@@ -248,7 +248,7 @@ function mixInto(
   const portion = { contents: added, temperatureC: addedTemperatureC };
   const mixture = mergeContents(item.contents, added);
   const startTemperatureC = mixTemperature(item, portion);
-  const outcome = executeExperiment(mixture, startTemperatureC);
+  const outcome = ChemistryEngine.execute(mixture, startTemperatureC);
 
   let state: Pick<LabItem, "contents" | "temperatureC"> = outcome;
   let run: ReactionRun | undefined =
@@ -534,7 +534,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       if (item.contents.length === 0) {
         return fail("Nothing to mix: the container is empty", "মেশানোর কিছু নেই: পাত্রটি খালি");
       }
-      const outcome = executeExperiment(item.contents, item.temperatureC);
+      const outcome = ChemistryEngine.execute(item.contents, item.temperatureC);
       if (outcome.contents === item.contents) return { ok: true, reaction: outcome };
       commit();
       updateItems({
@@ -655,7 +655,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const free = capacityOf(dst) - liquidVolumeMl(dst);
       if (free <= 1e-9) return fail("Receiving container is full", "গ্রহণকারী পাত্রটি পূর্ণ");
 
-      const settled = executeExperiment(src.contents, src.temperatureC);
+      const settled = ChemistryEngine.execute(src.contents, src.temperatureC);
       for (const step of settled.steps) {
         if (step.reactionType !== "precipitation") continue;
         const solid = step.products.find((p) => p.phase === "s")?.formula ?? "";

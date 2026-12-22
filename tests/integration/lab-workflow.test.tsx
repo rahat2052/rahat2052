@@ -341,6 +341,69 @@ describe("temperature", () => {
   });
 });
 
+describe("result tabs and session history", () => {
+  const entries = () => screen.queryAllByTestId(/^history-entry-/);
+
+  it("overview and analysis show the same reaction, coefficients included", () => {
+    combine(solution("h2so4", "0.1", "20"), solution("naoh", "0.1", "40"));
+    const drawn = within(screen.getByTestId("reaction-equation"));
+    expect(drawn.getByText("2NaOH")).toBeInTheDocument();
+    expect(drawn.getByText("2H₂O")).toBeInTheDocument();
+    expect(within(screen.getByTestId("result-quantities")).getByText("7.00")).toBeInTheDocument();
+    press("tab-analysis");
+    expect(screen.queryByTestId("experiment-result-panel")).not.toBeInTheDocument();
+    expect(screen.getByText("H2SO4 + 2NaOH → Na2SO4 + 2H2O")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Balanced equation" })).toBeInTheDocument();
+  });
+
+  it("records what reacted and leads back to its container", () => {
+    combine(solution("hcl", "0.1", "50"), solution("naoh", "0.1", "50"));
+    selectBeaker(0);
+    press("tab-history");
+    const reacted = entries().filter((e) => e.textContent!.includes("HCl + NaOH → NaCl + H2O"));
+    expect(reacted).toHaveLength(1);
+    expect(reacted[0]).toHaveTextContent("Beaker (250 mL) #2");
+    fireEvent.click(reacted[0]);
+    expect(screen.getByTestId("props-title")).toHaveTextContent("Beaker (250 mL) #2");
+
+    // The entry outlives its container; pressing it then changes nothing.
+    selectBeaker(1);
+    press("remove-item");
+    expect(beakers()).toHaveLength(1);
+    selectBeaker(0);
+    fireEvent.click(entries().find((e) => e.textContent!.includes("HCl + NaOH"))!);
+    expect(useWorkspace.getState().selectedId).toBe(useWorkspace.getState().items[0].instanceId);
+  });
+
+  it("does not record a set-up before it is mixed", () => {
+    const store = useWorkspace.getState();
+    const id = store.addEquipment("beaker");
+    store.addSubstance(id, { compoundId: "hcl", mode: "solution", concentrationM: 0.1, volumeMl: 50 });
+    store.addSubstance(id, { compoundId: "naoh", mode: "solution", concentrationM: 0.1, volumeMl: 50 });
+    openLab();
+    press("tab-history");
+    expect(entries()).toHaveLength(0);
+    press("mix-btn");
+    expect(entries()).toHaveLength(1);
+  });
+
+  it("a new result comes to the front even while the history is open", () => {
+    openLab();
+    press("palette-beaker");
+    press("palette-beaker");
+    openTab("Chemicals");
+    selectBeaker(0);
+    addFromInventory(solution("agno3", "0.1", "20"));
+    selectBeaker(1);
+    addFromInventory(solution("nacl", "0.1", "20"));
+    selectBeaker(0);
+    press("tab-history");
+    press("transfer-btn");
+    expect(screen.queryByTestId("experiment-history")).not.toBeInTheDocument();
+    expect(screen.getByText(/White precipitate forms: 0\.287 g AgCl/)).toBeInTheDocument();
+  });
+});
+
 describe("saving", () => {
   it("keeps the result, so My Experiments and the report can show it", async () => {
     combine(solution("agno3", "0.1", "10"), solution("nacl", "0.1", "10"));

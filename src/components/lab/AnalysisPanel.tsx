@@ -1,9 +1,12 @@
 "use client";
 
 /**
- * Bottom analysis panel: live status chips (volume / temperature / pH /
- * validation) plus the full engine analysis (observations, calculated
- * quantities, warnings, limitations) via AnalysisView.
+ * Phase-6 analysis panel — tabbed interface with:
+ * - Overview: the full ExperimentResultPanel (equation, quantities, observations, molecular viz)
+ * - Analysis: the detailed engine analysis (calculated quantities, graph, warnings, limitations)
+ * - History: the session experiment history
+ *
+ * All data comes from the engine's SimulationResult — no invented chemistry.
  */
 import type { LabItem, TitrationLog } from "@/domain/types";
 import type { ContainerView } from "@/state/container-view";
@@ -12,6 +15,11 @@ import { AnalysisView } from "@/components/visualization/AnalysisView";
 import { liquidVolumeMl } from "@/state/workspace-store";
 import { PhStrip } from "./PhStrip";
 import { TitrationCurve } from "./TitrationCurve";
+import { ExperimentResultPanel } from "./ExperimentResultPanel";
+import { ExperimentHistory } from "./ExperimentHistory";
+import type { HistoryEntry } from "./ExperimentHistory";
+
+export type ResultTab = "overview" | "analysis" | "history";
 
 export interface AnalysisPanelProps {
   item: LabItem | null;
@@ -20,6 +28,12 @@ export interface AnalysisPanelProps {
   view: ContainerView | null;
   /** Titration log for this flask (Phase 4 curve graph). */
   titration?: TitrationLog | null;
+  tab: ResultTab;
+  onTab: (tab: ResultTab) => void;
+  /** Session experiment history (Phase-6). */
+  history?: HistoryEntry[];
+  /** Callback to jump to a container from history (Phase-6). */
+  onSelectContainer?: (containerId: string) => void;
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -29,7 +43,16 @@ const STATUS_STYLE: Record<string, string> = {
   "not-modeled": "bg-rose-500/15 text-rose-300",
 };
 
-export function AnalysisPanel({ item, name, view, titration }: AnalysisPanelProps) {
+export function AnalysisPanel({
+  item,
+  name,
+  view,
+  titration,
+  tab,
+  onTab,
+  history,
+  onSelectContainer,
+}: AnalysisPanelProps) {
   const L = useL();
   if (!item) {
     return (
@@ -46,10 +69,17 @@ export function AnalysisPanel({ item, name, view, titration }: AnalysisPanelProp
   }
 
   const vol = liquidVolumeMl(item);
-  const status = view?.result.validationStatus;
+  const result = view?.result ?? null;
+  const status = result?.validationStatus;
   // Readings describe the container as it is now; the report below describes
   // the reaction that led here.
   const live = view?.unmixed ? view.result : view?.live;
+
+  const tabs: Array<{ key: ResultTab; label: string }> = [
+    { key: "overview", label: L("Overview", "সংক্ষিপ্তসার") },
+    { key: "analysis", label: L("Analysis", "বিশ্লেষণ") },
+    { key: "history", label: L("History", "ইতিহাস") },
+  ];
 
   return (
     <div className="flex flex-col gap-3" data-testid="analysis-panel">
@@ -57,6 +87,7 @@ export function AnalysisPanel({ item, name, view, titration }: AnalysisPanelProp
         {L("Results", "ফলাফল")}
         {name && <span className="text-text"> · {name}</span>}
       </h2>
+      {/* Live readings strip */}
       <div
         className="flex flex-wrap items-center gap-2"
         aria-label={L("Live readings", "সরাসরি রিডিং")}
@@ -108,7 +139,27 @@ export function AnalysisPanel({ item, name, view, titration }: AnalysisPanelProp
         <TitrationCurve points={titration.points} />
       )}
 
-      {view?.unmixed && (
+      {/* Tab navigation (Phase-6) */}
+      <div className="flex gap-1 border-b border-border" role="tablist" data-testid="analysis-tabs">
+        {tabs.map(({ key, label }) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => onTab(key)}
+            className={`px-3 py-1.5 text-xs font-medium rounded-t transition-colors ${
+              tab === key
+                ? "bg-surface text-accent border-b-2 border-accent"
+                : "text-text-faint hover:text-text-muted"
+            }`}
+            data-testid={`tab-${key}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab !== "history" && view?.unmixed && (
         <p
           className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
           data-testid="analysis-unmixed"
@@ -119,7 +170,7 @@ export function AnalysisPanel({ item, name, view, titration }: AnalysisPanelProp
           )}
         </p>
       )}
-      {view?.changedSince && (
+      {tab !== "history" && view?.changedSince && (
         <p
           className="rounded-md bg-sky-500/10 px-3 py-2 text-xs text-sky-300"
           data-testid="analysis-changed"
@@ -131,7 +182,15 @@ export function AnalysisPanel({ item, name, view, titration }: AnalysisPanelProp
         </p>
       )}
 
-      <AnalysisView result={view?.result ?? null} />
+      {/* Tab content */}
+      {tab === "overview" && <ExperimentResultPanel result={result} />}
+      {tab === "analysis" && <AnalysisView result={result} />}
+      {tab === "history" && (
+        <ExperimentHistory
+          entries={history ?? []}
+          onSelectContainer={onSelectContainer}
+        />
+      )}
     </div>
   );
 }

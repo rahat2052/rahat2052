@@ -170,7 +170,9 @@ class Learner {
           const r = n.parentElement.getBoundingClientRect();
           const x = r.x + Math.min(r.width / 2, 40);
           const y = r.y + r.height / 2;
-          if (r.height === 0 || y < 0 || y > innerHeight || x < 0 || x > innerWidth) continue;
+          // One pixel or less: text for screen readers only.
+          if (r.height <= 1 || r.width <= 1) continue;
+          if (y < 0 || y > innerHeight || x < 0 || x > innerWidth) continue;
           const top = document.elementFromPoint(x, y);
           if (top && (n.parentElement.contains(top) || top.contains(n.parentElement))) return true;
         }
@@ -186,6 +188,30 @@ class Learner {
       await sleep(100);
     }
     throw new Error(`"${text}" is not visible on screen`);
+  }
+
+  /** The reaction equation as drawn (H₂O, phases in small print), fully on screen. */
+  async waitToSeeEquation(equation) {
+    const plain = (text) =>
+      text
+        .replace(/[₀-₉]/g, (d) => "₀₁₂₃₄₅₆₇₈₉".indexOf(d))
+        .replace(/\((s|l|g|aq)\)|\s/g, "");
+    let drawn = null;
+    for (let i = 0; i < 30; i++) {
+      drawn = await this.page.evaluate((sel) => {
+        const row = document.querySelector(`${sel} [aria-hidden="true"]`)?.parentElement;
+        if (!row) return null;
+        const r = row.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x + 20, r.y + r.height / 2);
+        return {
+          text: row.textContent,
+          seen: r.top >= 0 && r.bottom <= innerHeight && !!top && row.contains(top),
+        };
+      }, byId("reaction-equation"));
+      if (drawn?.seen && plain(drawn.text) === plain(equation)) return;
+      await sleep(100);
+    }
+    throw new Error(`"${equation}" is not visible on screen (drawn: ${JSON.stringify(drawn)})`);
   }
 
   /* ---------------- the lab ---------------- */
@@ -293,7 +319,7 @@ const SCENARIOS = {
         near(c.NaOH.mol, 0.005, 1e-6, "NaOH in beaker 2");
       },
     );
-    await lab.waitToSee("HCl + NaOH → NaCl + H2O", byId("analysis-panel"));
+    await lab.waitToSeeEquation("HCl + NaOH → NaCl + H2O");
     await lab.waitToSee("pH = 7.00", byId("analysis-panel"));
     const text = await lab.resultText();
     check(/validated/.test(text), "result is marked validated");
@@ -326,7 +352,7 @@ const SCENARIOS = {
       () => lab.addSolution("hcl", "0.1", "50"),
       () => lab.addSolid("nahco3", "1"),
     );
-    await lab.waitToSee("NaHCO3 + HCl → NaCl + H2O + CO2", byId("analysis-panel"));
+    await lab.waitToSeeEquation("NaHCO3 + HCl → NaCl + H2O + CO2");
     const text = await lab.resultText();
     check(/CO₂ gas produced\s+0\.005 mol/.test(text), "0.005 mol CO2 in the results");
     check(/0\.122 L/.test(text), "CO2 volume 0.122 L");
@@ -347,7 +373,7 @@ const SCENARIOS = {
       () => lab.addSolution("agno3", "0.1", "20"),
       () => lab.addSolution("nacl", "0.2", "20"),
     );
-    await lab.waitToSee("AgNO3 + NaCl → AgCl(s) + NaNO3", byId("analysis-panel"));
+    await lab.waitToSeeEquation("AgNO3 + NaCl → AgCl(s) + NaNO3");
     const text = await lab.resultText();
     check(/0\.2866 g/.test(text), "AgCl mass 0.2866 g in the results");
     check(/White precipitate forms/.test(text), "white precipitate is observed");

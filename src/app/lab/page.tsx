@@ -7,6 +7,9 @@
  * heat/cool; the centralized chemistry engine computes outcomes from the
  * actual contents of each container (never from predefined scripts).
  * Predefined experiments live in the Experiment Library as tutorials.
+ *
+ * Phase-6: experiment history tracking — every engine result is recorded
+ * in a session history and displayed in the Analysis panel's History tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CompoundRecord, EquipmentId, LabItem, SimulationResult } from "@/domain/types";
@@ -24,8 +27,10 @@ import {
 import { LabBench } from "@/components/lab/LabBench";
 import { PalettePanel } from "@/components/lab/PalettePanel";
 import { PropertiesPanel } from "@/components/lab/PropertiesPanel";
-import { AnalysisPanel } from "@/components/lab/AnalysisPanel";
+import { AnalysisPanel, type ResultTab } from "@/components/lab/AnalysisPanel";
 import { deriveVisuals } from "@/components/lab/visuals";
+import { createHistoryEntry } from "@/components/lab/ExperimentHistory";
+import type { HistoryEntry } from "@/components/lab/ExperimentHistory";
 import type { AddSubstancePayload } from "@/state/workspace-store";
 
 type Sheet = "palette" | "properties" | "analysis" | null;
@@ -76,6 +81,7 @@ export default function LabPage() {
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const [resultTick, setResultTick] = useState(0);
+  const [resultTab, setResultTab] = useState<ResultTab>("overview");
   const [sheet, setSheet] = useState<Sheet>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
@@ -83,6 +89,11 @@ export default function LabPage() {
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [savedList, setSavedList] = useState<Awaited<ReturnType<typeof listSavedExperiments>>>([]);
   const [openMsg, setOpenMsg] = useState<string | null>(null);
+
+  /** Phase-6 experiment history: recorded every engine result this session. */
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  /** Track which container+result combos we already recorded (avoid duplicates). */
+  const recordedRef = useRef<Set<string>>(new Set());
 
   const selected = useMemo(
     () => items.find((i) => i.instanceId === selectedId) ?? null,
@@ -99,12 +110,35 @@ export default function LabPage() {
     return out;
   }, [items]);
 
+  /** Phase-6: record history entries for new results. */
+  useEffect(() => {
+    for (const item of items) {
+      const view = views[item.instanceId];
+      // A set-up that is not mixed yet only has a prediction: nothing happened.
+      if (!view || view.unmixed) continue;
+      const { result } = view;
+      // Only record results with a matched reaction or explicit status
+      if (result.validationStatus === "not-modeled" && !result.balancedEquation) continue;
+      // De-duplication key: containerId + balancedEquation + pH (to detect changes)
+      const key = `${item.instanceId}|${result.balancedEquation ?? "none"}|${result.ph?.value ?? "none"}|${result.validationStatus}`;
+      if (recordedRef.current.has(key)) continue;
+      recordedRef.current.add(key);
+      const entry = createHistoryEntry(item.instanceId, itemName(item, locale), result);
+      setHistory((prev) => [...prev, entry]);
+    }
+  }, [items, views, locale]);
+
   /** Visuals per bench item — engine numbers only (Phase 3). */
   const visuals = useMemo(() => {
     const results: Record<string, SimulationResult> = {};
-    // A set-up that is not mixed yet shows its reagents, not the outcome.
-    for (const [id, view] of Object.entries(views)) if (!view.unmixed) results[id] = view.result;
-    return deriveVisuals(items, results);
+    const readings: Record<string, SimulationResult> = {};
+    for (const [id, view] of Object.entries(views)) {
+      // A set-up that is not mixed yet shows its reagents, not the outcome.
+      if (view.unmixed) continue;
+      results[id] = view.result;
+      readings[id] = view.live;
+    }
+    return deriveVisuals(items, results, readings);
   }, [items, views]);
 
   const otherContainers = useMemo(
@@ -138,6 +172,7 @@ export default function LabPage() {
   /** Bring the results panel into view: opens its sheet on a phone. */
   const showResults = useCallback(() => {
     if (!isDesktop()) setSheet("analysis");
+    setResultTab((tab) => (tab === "history" ? "overview" : tab));
     setResultTick((n) => n + 1);
   }, []);
 
@@ -438,6 +473,13 @@ export default function LabPage() {
               name={shown ? name(shown) : undefined}
               view={shownView}
               titration={shown ? (titrationLogs[shown.instanceId] ?? null) : null}
+              tab={resultTab}
+              onTab={setResultTab}
+              history={history}
+              onSelectContainer={(id) => {
+                // Its container may have left the bench since.
+                if (byId(id)) selectItem(id);
+              }}
             />
           </div>
         </div>

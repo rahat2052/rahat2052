@@ -137,6 +137,14 @@ export function LabBench({
           precipitateColor: null,
           precipitateG: 0,
           exothermic: false,
+          phValue: null,
+          phStripColor: null,
+          reactionGlow: 0,
+          status: "not-modeled",
+          reactionType: null,
+          balancedEquation: null,
+          solutionOpacity: 0.45,
+          engineTempC: null,
         };
         const selected = item.instanceId === selectedId;
         const isPourSource = item.instanceId === pourSourceId;
@@ -196,6 +204,8 @@ export function LabBench({
                 precipitateG={v.precipitateG}
                 exothermic={v.exothermic}
                 label={label}
+                phStripColor={v.phStripColor ?? null}
+                reactionGlow={v.reactionGlow}
               />
             </svg>
             <div

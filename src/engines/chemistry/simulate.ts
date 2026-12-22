@@ -916,8 +916,9 @@ type PhModel = { ph: number; method: string; assumptions: string[] };
 
 /**
  * pH of everything in the vessel, or null when the composition is not modeled
- * (e.g. buffers). Undissolved solids do not count — except hydroxides, whose
- * saturated solution is basic: Ksp then fixes [OH⁻] (limewater ≈ pH 12.3).
+ * (e.g. different weak acids and bases together). Undissolved solids do not
+ * count — except hydroxides, whose saturated solution is basic: Ksp then fixes
+ * [OH⁻] (limewater ≈ pH 12.3).
  */
 function solutionPh(present: Present[], volumeL: number): PhModel | null {
   if (volumeL <= 0) return null;
@@ -1010,7 +1011,7 @@ const CONJUGATE_PAIRS = new Set(["CH3COO", "F", "NO2", "NH3", "CO3"]);
 /**
  * pH from the dissolved species keyed by formula.
  * Uses only sourced acid/base data (strong/weak, n-protons, Ka/Kb).
- * Returns null when the composition is not modeled (e.g. buffers).
+ * Returns null when the composition is not modeled (e.g. acetic acid + ammonia).
  */
 function phFromRemainingMoles(
   molesByFormula: Record<string, number>,
