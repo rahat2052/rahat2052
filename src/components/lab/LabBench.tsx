@@ -130,6 +130,14 @@ export function LabBench({
           precipitateColor: null,
           precipitateG: 0,
           exothermic: false,
+          phValue: null,
+          phStripColor: null,
+          reactionGlow: 0,
+          status: "not-modeled",
+          reactionType: null,
+          balancedEquation: null,
+          solutionOpacity: 0.45,
+          engineTempC: null,
         };
         const selected = item.instanceId === selectedId;
         const isPourSource = item.instanceId === pourSourceId;
@@ -160,7 +168,7 @@ export function LabBench({
               </div>
             )}
             <svg
-              viewBox="0 0 120 160"
+              viewBox="0 -5 120 160"
               width={116}
               height={155}
               role="button"
@@ -189,6 +197,8 @@ export function LabBench({
                 precipitateG={v.precipitateG}
                 exothermic={v.exothermic}
                 label={name}
+                phStripColor={v.phStripColor ?? null}
+                reactionGlow={v.reactionGlow}
               />
             </svg>
             <div

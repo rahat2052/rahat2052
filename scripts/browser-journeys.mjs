@@ -388,7 +388,9 @@ await step("11-locale-persists", async () => {
   await clickTestId("palette-beaker"); // places + auto-selects (bn name via nameBn)
   await waitText("বিকার (২৫০ মিলি)"); // equipment nameBn in the palette card
   await waitText("বৈশিষ্ট্য"); // properties heading
-  await waitText("ফলাফলের জন্য পরীক্ষণ চালান।"); // analysis empty state (lab.noResult)
+  await waitText("এখনো কোনো ফলাফল নেই।"); // analysis empty state, overview tab
+  await clickTestId("tab-analysis");
+  await waitText("ফলাফলের জন্য পরীক্ষণ চালান।"); // analysis tab (lab.noResult)
   // back to English for later runs (header toggle shows "EN" / "বাংলা")
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   await page.evaluate(() => {
@@ -948,6 +950,7 @@ await step("22-palette-categories-why", async () => {
   await clickTestId("add-substance");
   await waitText("HCl + NaOH → NaCl + H2O");
 
+  await clickTestId("tab-analysis");
   await page.waitForSelector('[data-testid="analysis-why"]', { timeout: 5000 });
   const whyText = await page.evaluate(
     () => document.querySelector('[data-testid="analysis-why"]')?.innerText ?? "",
@@ -967,6 +970,7 @@ await step("23-carbonate-seed-particles", async () => {
   await clickButton("Start in lab");
   await page.waitForFunction(() => location.pathname === "/lab", { timeout: 10000 });
   await waitText("Na2CO3 + 2HCl → 2NaCl + H2O + CO2");
+  await clickTestId("tab-analysis");
   await page.waitForSelector('[data-testid="particle-view"]', { timeout: 5000 });
   await page.evaluate(() =>
     document.querySelector('[data-testid="particle-view"]')?.scrollIntoView({ block: "center" }),
@@ -1236,6 +1240,77 @@ await step("28-side-panel-stays-in-place", async () => {
   if (after.x !== before.x || after.w !== before.w) {
     throw new Error(`panel moved: ${JSON.stringify({ before, after })}`);
   }
+});
+
+await step("29-analysis-follows-every-pour", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  const addSolution = async (id, molarity, ml) => {
+    await selectOption("add-chem-select", id);
+    await selectOption("add-mode", "solution");
+    await setInput("conc-value", molarity);
+    await setInput("volume-value", ml);
+    await clickTestId("add-substance");
+  };
+  await clickTestId("palette-beaker");
+  await addSolution("agno3", "0.1", "50");
+  await clickTestId("palette-conical-flask");
+  await addSolution("nacl", "0.1", "50");
+
+  // Pour 10 mL of silver nitrate into the salt, twice.
+  await selectVesselAt("bench-item-beaker", 0);
+  await setInput("transfer-volume", "10");
+  await clickTestId("transfer-btn");
+  await clickTestId("props-repeat");
+  await expectText("props-info", "Poured 10 mL");
+
+  // The overview is about the flask as it is now: 2 mmol AgCl = 0.287 g.
+  await selectVesselAt("bench-item-conical-flask", 0);
+  await expectText("result-calculated", "0.2866");
+  const layer = await page.$eval(
+    '[data-testid="bench-item-conical-flask"] [data-testid="precipitate-layer"]',
+    (el) => Number(el.dataset.massG),
+  );
+  if (layer !== 0.287) throw new Error(`the bench shows ${layer} g of precipitate, expected 0.287`);
+
+  // The history has one line per pour, newest first, with the amount readable.
+  await clickTestId("tab-history");
+  const lines = await page.$$eval('[data-testid^="history-entry-"]', (els) =>
+    els.map((el) => ({ text: el.innerText, cut: el.scrollWidth > el.clientWidth })),
+  );
+  const pours = lines.filter((l) => l.text.includes("precipitate"));
+  if (pours.length !== 2 || !pours[0].text.includes("0.287 g") || !pours[1].text.includes("0.143 g")) {
+    throw new Error(`history does not follow the pours: ${JSON.stringify(lines)}`);
+  }
+  if (lines.some((l) => l.cut)) throw new Error("a history line is cut off");
+  // A line leads back to its container.
+  await page.$$eval('[data-testid^="history-entry-"]', (els) => els.at(-1).click());
+  await expectText("props-title", "Beaker (250 mL)");
+});
+
+await step("30-saved-bangla-on-a-slow-device", async () => {
+  // The site header hydrates last. On a slow device the saved language used to
+  // arrive first, and React threw the server's header away (error #418).
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
+  await useLanguage("bn");
+  const seen = issues.length;
+  const cdp = await page.createCDPSession();
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  for (const path of ["/", "/lab", "/", "/lab", "/", "/lab", "/", "/lab", "/", "/lab"]) {
+    await page.goto(`${BASE}${path}`, { waitUntil: "load" });
+    await page.waitForFunction(() => document.documentElement.lang === "bn", { timeout: 20000 });
+    await page.waitForFunction(
+      () => document.querySelector("header")?.innerText.includes("ইউনিভার্সাল"),
+      { timeout: 20000 },
+    );
+  }
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await cdp.detach();
+  const errors = issues.slice(seen);
+  if (errors.length > 0) {
+    throw new Error(`${errors.length} of 10 loads logged an error: ${errors[0].text.slice(0, 90)}`);
+  }
+  await useLanguage("en");
 });
 
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));

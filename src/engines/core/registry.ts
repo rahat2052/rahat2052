@@ -26,28 +26,40 @@ export interface RunnableEngine {
   run(input: ExperimentInput): SimulationResult;
 }
 
-import { MODEL_VERSION, runSimulation, validateInput } from "../chemistry/simulate";
+import { ChemistryEngine } from "../chemistry/chemistry-engine";
+
+const _coreRun = ChemistryEngine.simulate.bind(ChemistryEngine);
+const _coreValidate = ChemistryEngine.validateInput.bind(ChemistryEngine);
 
 export const CHEMISTRY_ENGINE: RunnableEngine = {
   descriptor: {
     id: "chemistry",
     discipline: "chemistry",
-    modelVersion: MODEL_VERSION,
+    modelVersion: ChemistryEngine.version,
     supportedExperimentTypes: [
+      "reaction-detection",
+      "balanced-equations",
+      "stoichiometry",
+      "limiting-reagents",
+      "concentration",
+      "dilution",
       "acid-base-neutralization",
+      "ph",
       "precipitation",
+      "solubility",
+      "gas-formation",
+      "titration",
+      "equilibrium-validated",
+      // legacy aliases
       "metal-acid",
       "single-displacement",
-      "synthesis",
-      "decomposition",
-      "redox",
     ],
     status: "implemented",
     notes:
-      "Deterministic stoichiometric simulation over a curated reaction registry. pH, temperature and gas volume are modeled only where stated; everything else is explicitly not modeled.",
+      "Centralized deterministic engine chem-sim/1.0.0: reads actual container contents & quantities, computes from current experimental state via structured validated reaction database (curated 15 reactions + Ksp/Q + activity series + hydrolysis). Unsupported combinations return explicit 'cannot be reliably predicted' — never invented. Covers: reaction detection, balanced equations, stoichiometry, limiting reagents, concentration, dilution, acid-base, pH, precipitation, solubility, gas formation, titration, equilibrium where validated.",
   },
-  validate: validateInput,
-  run: runSimulation,
+  validate: _coreValidate,
+  run: _coreRun,
 };
 
 export const PLANNED_ENGINES: EngineDescriptor[] = [

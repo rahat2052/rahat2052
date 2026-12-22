@@ -185,6 +185,31 @@ describe("pouring", () => {
     expect(liquidVolumeMl(item(b))).toBe(0);
   });
 
+  it("each portion poured is a new line in the analysis history, newest first", () => {
+    const a = place("beaker");
+    addSolution("agno3", "0.1", "50");
+    const b = place("conical-flask");
+    addSolution("nacl", "0.1", "50");
+    choose(a);
+    type("transfer-volume", "10");
+    click("transfer-btn");
+    click("props-repeat");
+
+    click("tab-history");
+    const precipitates = within(screen.getByTestId("experiment-history"))
+      .getAllByRole("button")
+      .map((entry) => entry.textContent!)
+      .filter((text) => text.includes("precipitate"));
+    expect(precipitates).toEqual([
+      expect.stringMatching(/^Conical flask .*precipitate 0\.287 g/),
+      expect.stringMatching(/^Conical flask .*precipitate 0\.143 g/),
+    ]);
+
+    // A line in the history leads back to its container.
+    fireEvent.click(within(screen.getByTestId("experiment-history")).getAllByRole("button")[0]);
+    expect(st().selectedId).toBe(b);
+  });
+
   it("asks for a target when there is more than one", () => {
     const a = place("beaker");
     addLiquid("h2o", "50");

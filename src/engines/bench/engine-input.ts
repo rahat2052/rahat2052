@@ -4,7 +4,6 @@
  */
 import type { ExperimentInput, LabItem } from "@/domain/types";
 import { MODEL_VERSION } from "@/engines/chemistry/simulate";
-import { runSimulationCached } from "@/engines/chemistry/memo";
 import { amountToMol, liquidVolumeMl } from "./contents";
 
 export function buildWorkspaceInput(item: LabItem): ExperimentInput {
@@ -22,15 +21,4 @@ export function buildWorkspaceInput(item: LabItem): ExperimentInput {
     totalVolumeMl: liquidVolumeMl(item),
     modelVersion: MODEL_VERSION,
   };
-}
-
-/** Engine pH of a container's current contents (null when not modeled). */
-export function enginePh(item: LabItem): number | null {
-  const input = buildWorkspaceInput(item);
-  if (input.substances.length === 0) return null;
-  try {
-    return runSimulationCached(input).ph?.value ?? null;
-  } catch {
-    return null;
-  }
 }

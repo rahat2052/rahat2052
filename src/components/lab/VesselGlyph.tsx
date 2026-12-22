@@ -35,6 +35,10 @@ export interface VesselGlyphProps {
   exothermic?: boolean;
   /** Equipment label (aria). */
   label: string;
+  /** Engine pH strip color (Phase-6): null when engine didn't compute pH. */
+  phStripColor?: string | null;
+  /** Engine reaction glow intensity 0..1 (Phase-6). */
+  reactionGlow?: number;
 }
 
 function Badge({ temp }: { temp?: number }) {
@@ -158,6 +162,40 @@ function flaskLevel(fraction: number): number {
   return 115 - ((40 - half) / 26) * 67;
 }
 
+/** Engine pH strip: a small color bar on the vessel showing the engine's pH (Phase-6). */
+function PhStripBadge({ color }: { color: string }) {
+  return (
+    <g aria-hidden="true" data-testid="vessel-ph-strip">
+      <rect x={2} y={-4} width={36} height={16} rx={4} fill="#0e1626" stroke="#334155" />
+      <rect x={6} y={-1} width={28} height={10} rx={2} fill={color} opacity={0.9} />
+      <text x={20} y={7} fontSize={7} fill="#ffffff" textAnchor="middle" fontFamily="monospace">
+        pH
+      </text>
+    </g>
+  );
+}
+
+/** Reaction glow: a soft aura around the vessel when the engine reports active chemistry (Phase-6). */
+function ReactionGlow({ intensity }: { intensity: number }) {
+  if (intensity <= 0) return null;
+  return (
+    <rect
+      x={0}
+      y={0}
+      width={120}
+      height={150}
+      rx={10}
+      fill="none"
+      stroke="#f59e0b"
+      strokeWidth={intensity * 3}
+      opacity={intensity * 0.5}
+      className="transition-all duration-700"
+      data-testid="vessel-reaction-glow"
+      data-intensity={intensity}
+    />
+  );
+}
+
 /** Generic liquid body for rect vessels (beaker / cylinder / dish …). */
 function LiquidRect({
   x,
@@ -244,6 +282,8 @@ export function VesselGlyph({
   precipitateColor = null,
   precipitateG = 0,
   exothermic = false,
+  phStripColor = null,
+  reactionGlow = 0,
 }: VesselGlyphProps) {
   const stroke = selected ? SELECT : GLASS;
   const sw = selected ? 3 : 2;
@@ -254,9 +294,11 @@ export function VesselGlyph({
 
   const body = (inner: ReactNode) => (
     <>
+      {reactionGlow > 0 && <ReactionGlow intensity={reactionGlow} />}
       {inner}
       {gasMoles > 0 && <Bubbles moles={gasMoles} />}
       {exothermic && <ExothermicBadge />}
+      {phStripColor && <PhStripBadge color={phStripColor} />}
       <Badge temp={temperatureC} />
     </>
   );

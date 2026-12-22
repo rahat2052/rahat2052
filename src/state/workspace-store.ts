@@ -171,7 +171,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const items = get().items;
       const n = items.length;
       const px = x ?? 12 + (n % 4) * 22;
-      const py = y ?? 30 + Math.floor(n / 4) * 32;
+      const py = y ?? 30 + Math.floor(n / 4) * 34;
       const instanceId = `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
       const item: LabItem = {
         instanceId,

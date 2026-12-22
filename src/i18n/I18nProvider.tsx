@@ -5,7 +5,15 @@
  */
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { loadPreferences, persistPreferences } from "@/services/storage";
 
 export type Locale = "en" | "bn";
@@ -430,45 +438,85 @@ interface I18nContextValue {
   t: (key: TranslationKey) => string;
 }
 
-const I18nContext = createContext<I18nContextValue | null>(null);
+/** The language every page is prerendered in. */
+const SERVER_LOCALE: Locale = "en";
+
+/** The current language, outside React state. See useI18n for why. */
+interface LocaleStore {
+  get: () => Locale;
+  set: (locale: Locale) => void;
+  subscribe: (onChange: () => void) => () => void;
+}
+
+function createLocaleStore(): LocaleStore {
+  let locale = SERVER_LOCALE;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => locale,
+    set(next) {
+      if (next === locale) return;
+      locale = next;
+      listeners.forEach((onChange) => onChange());
+    },
+    subscribe(onChange) {
+      listeners.add(onChange);
+      return () => listeners.delete(onChange);
+    },
+  };
+}
+
+const LocaleContext = createContext<LocaleStore | null>(null);
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>("en");
-  const [hydrated, setHydrated] = useState(false);
+  const [store] = useState(createLocaleStore);
+
+  // <html lang> says which language the page is in.
+  useEffect(() => {
+    const mirror = () => {
+      document.documentElement.lang = store.get();
+    };
+    mirror();
+    return store.subscribe(mirror);
+  }, [store]);
 
   useEffect(() => {
     let cancelled = false;
     loadPreferences().then((prefs) => {
-      if (!cancelled && prefs.locale) setLocaleState(prefs.locale);
-      if (!cancelled) setHydrated(true);
+      if (!cancelled && prefs.locale) store.set(prefs.locale);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [store]);
 
-  useEffect(() => {
-    if (hydrated) document.documentElement.lang = locale;
-  }, [locale, hydrated]);
+  return <LocaleContext.Provider value={store}>{children}</LocaleContext.Provider>;
+}
 
-  const setLocale = useCallback((l: Locale) => {
-    setLocaleState(l);
-    void persistPreferences({ locale: l });
-  }, []);
+/**
+ * Current language and translations.
+ *
+ * Read with useSyncExternalStore, not from a context value: React hydrates a
+ * Suspense boundary (the site header) after the page around it, and the saved
+ * language can arrive in between. The server snapshot makes each component
+ * hydrate in the language of its HTML first, wherever it is, and then switch.
+ */
+export function useI18n(): I18nContextValue {
+  const store = useContext(LocaleContext);
+  if (!store) throw new Error("useI18n must be used inside I18nProvider");
+  const locale = useSyncExternalStore(store.subscribe, store.get, () => SERVER_LOCALE);
 
+  const setLocale = useCallback(
+    (next: Locale) => {
+      store.set(next);
+      void persistPreferences({ locale: next });
+    },
+    [store],
+  );
   const t = useCallback(
     (key: TranslationKey) => dictionaries[locale][key] ?? en[key] ?? key,
     [locale],
   );
-
-  const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
-}
-
-export function useI18n(): I18nContextValue {
-  const ctx = useContext(I18nContext);
-  if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
-  return ctx;
+  return useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
 }
 
 /**

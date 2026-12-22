@@ -23,9 +23,8 @@ import type {
 } from "@/domain/types";
 import { COMPOUND_BY_ID } from "@/data/compounds";
 import { isContainer } from "@/data/equipment";
+import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { parseIonCounts } from "@/engines/chemistry/ions";
-import { runSimulationCached } from "@/engines/chemistry/memo";
-import { buildWorkspaceInput, enginePh } from "./engine-input";
 import { formatC, formatMl } from "./format";
 import {
   AMBIENT_C,
@@ -165,6 +164,19 @@ function pour(from: LabItem, to: LabItem, volumeMl: number): { from: LabItem; to
     pouredMl,
   };
 }
+
+/** What the central chemistry engine makes of a container's actual contents. */
+function engineResult(item: LabItem): SimulationResult | null {
+  if (item.contents.length === 0) return null;
+  try {
+    return ChemistryEngine.simulateFromContainer(item);
+  } catch {
+    return null;
+  }
+}
+
+/** Engine pH of a container (null when not modeled). */
+const enginePh = (item: LabItem): number | null => engineResult(item)?.ph?.value ?? null;
 
 const full = () => refuse("The receiving container is full.", "গ্রহণকারী পাত্রটি পূর্ণ।");
 
@@ -452,15 +464,8 @@ function filter(state: BenchState, op: Extract<LabOperation, { kind: "filter" }>
   const free = freeVolumeMl(to);
   if (free <= TRACE_ML) return full();
 
-  // Engine view of the source right now: the same result the analysis panel shows.
-  let result: SimulationResult | null = null;
-  try {
-    const input = buildWorkspaceInput(from);
-    if (input.substances.length > 0) result = runSimulationCached(input);
-  } catch {
-    result = null;
-  }
-  const precipitate = result?.observations.find((o) => o.key.startsWith("precipitate-"));
+  // The same result the analysis panel shows for this container right now.
+  const precipitate = engineResult(from)?.observations.find((o) => o.key.startsWith("precipitate-"));
 
   let source = from;
   if (precipitate) {
