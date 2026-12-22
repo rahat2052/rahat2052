@@ -3,6 +3,36 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
+## [Unreleased] — 2026-12-22 (working laboratory, engine `chem-sim/1.1.0`)
+
+Root causes, tested experiments and limitations are in `PROJECT_PROGRESS.md`.
+
+### Added
+- `executeExperiment`: carries out every supported reaction in a container and returns its new
+  contents, temperature, released gases and a structured result. Adding, pouring, mixing,
+  titrating and filtering use it, so products now replace reactants.
+- Species registry for products that are not on the shelf (AgCl, K₂SO₄, Cu(OH)₂ …).
+- Mix button, measured pours, pouring by tapping the receiver, amounts in moles, feedback next to
+  the button, bilingual error messages.
+- Rules: strong acid + salt of a weak acid, bicarbonate + strong base, calcium in any solution,
+  CO₂ from HNO₂ and H₂SO₃; pH of buffers and of saturated hydroxides.
+- `not-modeled` with a reason for combinations that are known to react but are not covered.
+- `npm run test:workflow`: the lab workflow with real clicks and taps at two screen sizes.
+
+### Fixed
+- After picking a chemical, "Add to container" could not be reached on laptops or phones.
+- The dropdown jumped back to the chemical picked before; two beakers had the same name.
+- Solids added twice in grams became 0 mol, mmol amounts were ignored, solids could not be poured,
+  and mixtures took the hotter vessel's temperature.
+- Precipitates below Ksp or between dry solids, "dissolved" solids that were in excess, wrong
+  products and pH values (details in `docs/SCIENTIFIC_VALIDATION.md`).
+- One drag or one continuous heating is a single undo step instead of dozens.
+- The bar chart of species drew no bars; saved sessions lost their result.
+
+### Changed
+- `coverage-matrix.snapshot.tsv` was regenerated after review: 474 of 2,278 lines differ.
+- Two visual tests now use enough acid for zinc to dissolve completely.
+
 ## [Unreleased] — 2026-12-18 (Phase 6: particle mini-view + per-rule tutorials)
 
 ### Added

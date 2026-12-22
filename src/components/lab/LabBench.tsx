@@ -5,12 +5,13 @@
  * bench surface. Selection, drag-to-move, and pour-target highlighting
  * are all driven by workspace state.
  */
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import type { LabItem } from "@/domain/types";
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { VesselGlyph } from "./VesselGlyph";
 import type { VesselVisual } from "./visuals";
-import { useL } from "@/i18n/I18nProvider";
+import { useI18n, useL } from "@/i18n/I18nProvider";
+import { itemName } from "./names";
 
 export interface LabBenchProps {
   items: LabItem[];
@@ -20,7 +21,8 @@ export interface LabBenchProps {
   /** When set, other containers are highlighted as pour targets. */
   pourSourceId: string | null;
   onSelect: (id: string) => void;
-  onMove: (id: string, x: number, y: number) => void;
+  /** `continuing` is false for the first move of a drag, true afterwards. */
+  onMove: (id: string, x: number, y: number, continuing: boolean) => void;
   onPourTarget: (id: string) => void;
 }
 
@@ -34,47 +36,54 @@ export function LabBench({
   onPourTarget,
 }: LabBenchProps) {
   const L = useL();
+  const { locale } = useI18n();
   const benchRef = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
+  const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
+
+  const canReceive = (item: LabItem) =>
+    pourSourceId !== null && pourSourceId !== item.instanceId && isContainer(item.equipmentId);
+
+  /** Click, tap or Enter: receive the pour when one is pending, else select. */
+  const activate = (item: LabItem) =>
+    canReceive(item) ? onPourTarget(item.instanceId) : onSelect(item.instanceId);
 
   const onPointerDown = (e: React.PointerEvent, item: LabItem) => {
-    if (pourSourceId && pourSourceId !== item.instanceId && isContainer(item.equipmentId)) {
-      onPourTarget(item.instanceId);
-      return;
-    }
+    if (canReceive(item)) return; // the click that follows completes the pour
     const rect = benchRef.current?.getBoundingClientRect();
     if (!rect) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag({
+    drag.current = {
       id: item.instanceId,
       dx: (e.clientX - rect.left) / rect.width - item.x / 100,
       dy: (e.clientY - rect.top) / rect.height - item.y / 100,
       moved: false,
-    });
+    };
     onSelect(item.instanceId);
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!drag) return;
+    const d = drag.current;
     const rect = benchRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const x = ((e.clientX - rect.left) / rect.width - drag.dx) * 100;
-    const y = ((e.clientY - rect.top) / rect.height - drag.dy) * 100;
-    if (!drag.moved) {
-      const item = items.find((i) => i.instanceId === drag.id);
+    if (!d || !rect) return;
+    const x = ((e.clientX - rect.left) / rect.width - d.dx) * 100;
+    const y = ((e.clientY - rect.top) / rect.height - d.dy) * 100;
+    if (!d.moved) {
+      const item = items.find((i) => i.instanceId === d.id);
       if (!item) return;
       if (Math.abs(x - item.x) < 1 && Math.abs(y - item.y) < 1) return;
-      setDrag({ ...drag, moved: true });
     }
-    onMove(drag.id, Math.max(1, Math.min(94, x)), Math.max(4, Math.min(90, y)));
+    onMove(d.id, Math.max(1, Math.min(94, x)), Math.max(4, Math.min(90, y)), d.moved);
+    d.moved = true;
   };
 
-  const endDrag = () => setDrag(null);
+  const endDrag = () => {
+    drag.current = null;
+  };
 
   return (
     <div
       ref={benchRef}
-      className="lab-bench-surface relative w-full h-full min-h-[420px] lg:min-h-[520px] rounded-xl border border-border overflow-hidden select-none touch-none"
+      className="lab-bench-surface relative w-full h-full min-h-[380px] rounded-xl border border-border overflow-hidden select-none"
       role="application"
       aria-label="Laboratory workbench"
       data-testid="lab-bench"
@@ -118,6 +127,7 @@ export function LabBench({
 
       {items.map((item) => {
         const eq = EQUIPMENT_BY_ID[item.equipmentId];
+        const label = itemName(item, locale);
         const v = visuals[item.instanceId] ?? {
           volumeMl: 0,
           color: "rgba(148, 197, 233, 0.45)",
@@ -133,7 +143,7 @@ export function LabBench({
         return (
           <div
             key={item.instanceId}
-            className={`absolute cursor-grab active:cursor-grabbing${
+            className={`absolute w-[74px] sm:w-[116px] touch-none cursor-grab active:cursor-grabbing${
               item.temperatureC >= 60
                 ? " lab-hot"
                 : item.temperatureC > 26 || v.exothermic
@@ -144,31 +154,32 @@ export function LabBench({
               left: `${item.x}%`,
               top: `${item.y}%`,
               transform: "translate(-50%, -30%)",
-              width: 116,
               zIndex: selected ? 20 : isPourSource ? 15 : 10,
             }}
             onPointerDown={(e) => onPointerDown(e, item)}
+            onClick={() => activate(item)}
             data-testid={`bench-item-${item.equipmentId}`}
           >
-            {isPourSource && (
-              <div className="absolute -top-6 left-0 right-0 text-center text-[10px] font-medium text-amber-300">
-                {L("tap destination", "গন্তব্য ট্যাপ করুন")}
+            {(isPourSource || canReceive(item)) && (
+              <div
+                className="absolute -top-5 left-0 right-0 text-center text-[10px] font-medium text-amber-300"
+                data-testid={isPourSource ? "pour-source" : "pour-target"}
+              >
+                {isPourSource ? L("pouring from", "এখান থেকে") : L("pour here", "এখানে ঢালুন")}
               </div>
             )}
             <svg
               viewBox="0 0 120 160"
-              width={116}
-              height={155}
+              className="block w-full h-auto"
               role="button"
               tabIndex={0}
-              aria-label={`${item.label ?? eq?.name ?? item.equipmentId}, ${Math.round(v.volumeMl)} mL${
+              aria-label={`${label}, ${Math.round(v.volumeMl)} mL${
                 selected ? ", selected" : ""
               }`}
-              onClick={() => onSelect(item.instanceId)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  onSelect(item.instanceId);
+                  activate(item);
                 }
               }}
             >
@@ -184,14 +195,14 @@ export function LabBench({
                 precipitateColor={v.precipitateColor}
                 precipitateG={v.precipitateG}
                 exothermic={v.exothermic}
-                label={item.label ?? eq?.name ?? item.equipmentId}
+                label={label}
               />
             </svg>
             <div
-              className={`text-[10px] text-center truncate ${selected ? "text-sky-300" : "text-text-faint"}`}
-              title={item.label}
+              className={`min-h-[2.5em] text-[10px] leading-tight text-center line-clamp-2 ${selected ? "text-sky-300" : "text-text-faint"}`}
+              title={label}
             >
-              {item.label ?? eq?.name}
+              {label}
             </div>
           </div>
         );

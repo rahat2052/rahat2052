@@ -3,8 +3,11 @@
  *
  * One persistent bench: equipment placement, per-container contents,
  * transfers, heating/cooling, undo/redo, and snapshots for save/load.
- * All chemistry outcomes come from the chemistry engine applied to
- * actual container contents (see buildWorkspaceInput → runSimulation).
+ *
+ * Whenever substances meet (adding a reagent, pouring, titrating, stirring,
+ * filtering) the store calls the one execution function, `executeExperiment`,
+ * and writes its outcome back: products replace reactants, gas leaves, the
+ * temperature changes. The results panel reads the same outcome.
  */
 import { create } from "zustand";
 import type {
@@ -13,18 +16,36 @@ import type {
   LabContent,
   LabItem,
   LabWorkspace,
-  SimulationResult,
-  SubstancePhase,
+  ReactionRun,
   TitrationLog,
   TitrationPoint,
 } from "@/domain/types";
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { COMPOUND_BY_ID } from "@/data/compounds";
-import { MODEL_VERSION } from "@/engines/chemistry/simulate";
 import { runSimulationCached } from "@/engines/chemistry/memo";
 import { parseIonCounts } from "@/engines/chemistry/ions";
+import { resolveSpecies } from "@/engines/chemistry/species";
+import {
+  contentGrams,
+  contentMoles,
+  liquidMl,
+  mergeContents,
+  mixTemperature,
+  splitContents,
+  tidy,
+} from "@/engines/chemistry/container";
+import {
+  engineInputFor,
+  executeExperiment,
+  executeExperimentCached,
+  type ExperimentOutcome,
+} from "@/engines/chemistry/execute";
 
 const HISTORY_LIMIT = 50;
+/** Reagents come from the shelf at room temperature (°C). */
+const ROOM_C = 25;
+/** Narrow tools that take up liquid only; solids stay behind. */
+const LIQUID_ONLY = new Set<EquipmentId>(["pipette", "dropper", "burette"]);
 
 /* ------------------------------------------------------------------ */
 /* Pure helpers (deterministic, unit-testable)                         */
@@ -32,30 +53,13 @@ const HISTORY_LIMIT = 50;
 
 /** Liquid volume of a container's contents in mL (solids excluded). */
 export function liquidVolumeMl(item: LabItem): number {
-  return item.contents.reduce(
-    (acc, c) => acc + (c.phase !== "solid" ? (c.volumeMl ?? 0) : 0),
-    0,
-  );
+  return liquidMl(item.contents);
 }
 
 /** Total mass in grams: solids via molar mass, liquids via density (≈1 g/mL). */
 export function massG(item: LabItem): number {
-  let total = 0;
-  for (const c of item.contents) {
-    const rec = COMPOUND_BY_ID[c.compoundId];
-    if (!rec) continue;
-    const moles =
-      c.amount.unit === "mol"
-        ? c.amount.value
-        : c.amount.unit === "g"
-          ? c.amount.value / (rec.molarMassGmol || 1)
-          : 0;
-    if (c.phase === "solid") {
-      total += moles * (rec.molarMassGmol || 0);
-    } else {
-      total += c.volumeMl ?? 0; // dilute aqueous: density ≈ 1 g/mL
-    }
-  }
+  let total = liquidMl(item.contents); // dilute aqueous: density ≈ 1 g/mL
+  for (const c of item.contents) if (c.phase === "solid") total += contentGrams(c);
   for (const r of item.residue ?? []) total += r.massG;
   return Math.round(total * 1000) / 1000;
 }
@@ -80,45 +84,9 @@ function snapshot(items: LabItem[], titration: Record<string, TitrationLog>): La
   return { version: 1, items: cloneItems(items), titration: structuredClone(titration) };
 }
 
-function liquidContents(item: LabItem): LabContent[] {
-  return item.contents.filter((c) => c.phase !== "solid" && (c.volumeMl ?? 0) > 0);
-}
-
-/**
- * Build the engine input for one container from its actual contents.
- * This is the single bridge between workspace state and the chemistry engine.
- */
+/** Engine input for one container, built from its actual contents. */
 export function buildWorkspaceInput(item: LabItem): ExperimentInput {
-  return {
-    substances: item.contents
-      .filter((c) => {
-        const moles =
-          c.amount.unit === "mol"
-            ? c.amount.value
-            : c.amount.unit === "g"
-              ? c.amount.value
-              : 0;
-        return moles > 0;
-      })
-      .map((c) => ({
-        compoundId: c.compoundId,
-        amount: c.amount,
-        concentration: c.concentration,
-        phase: c.phase as SubstancePhase,
-      })),
-    temperatureC: item.temperatureC,
-    totalVolumeMl: liquidVolumeMl(item),
-    modelVersion: MODEL_VERSION,
-  };
-}
-
-/** Content amount → moles (mol / g / mmol). */
-function amountToMol(c: LabContent): number {
-  if (c.amount.unit === "mol") return c.amount.value;
-  if (c.amount.unit === "mmol") return c.amount.value / 1000;
-  const rec = COMPOUND_BY_ID[c.compoundId];
-  if (c.amount.unit === "g" && rec?.molarMassGmol) return c.amount.value / rec.molarMassGmol;
-  return 0;
+  return engineInputFor(item.contents, item.temperatureC);
 }
 
 /** Engine pH for one item's current contents (null when not modeled). */
@@ -137,7 +105,8 @@ function enginePh(item: LabItem): number | null {
  * volumes scale down proportionally (idealised water≈ aqueous volume), then
  * aqueous solutes beyond their sourced solubility (g/100 g water) — or ALL of
  * it once the solvent is gone — crystallise into solid contents. Mass is
- * conserved: what leaves the solution appears as solids.
+ * conserved: what leaves the solution appears as solids. The vessel's total
+ * liquid counts, since dissolved species may carry no volume of their own.
  */
 export function evaporateContents(contents: LabContent[], evapMl: number): LabContent[] {
   if (!(evapMl > 0)) return contents;
@@ -148,26 +117,30 @@ export function evaporateContents(contents: LabContent[], evapMl: number): LabCo
   const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
   const round9 = (x: number) => Math.round(x * 1e9) / 1e9;
 
-  const shrunk = contents.map((c) =>
-    c.phase === "solid" ? c : { ...c, volumeMl: round6((c.volumeMl ?? 0) * scale) },
-  );
+  const shrunk = contents.map((c) => {
+    if (c.phase === "solid") return c;
+    const volumeMl = round6((c.volumeMl ?? 0) * scale);
+    // Solutes stay behind; a liquid itself (water) boils away with its volume.
+    return c.phase === "aqueous"
+      ? { ...c, volumeMl }
+      : { ...c, volumeMl, amount: { ...c.amount, value: tidy(c.amount.value * scale) } };
+  });
   const waterNow = shrunk.reduce((a, c) => a + (c.phase !== "solid" ? (c.volumeMl ?? 0) : 0), 0);
 
   const out: LabContent[] = [];
   const crystals: Array<{ compoundId: string; grams: number }> = [];
   for (const c of shrunk) {
     if (c.phase !== "aqueous") {
-      if (!(c.phase === "solid") && (c.volumeMl ?? 0) <= 1e-6 && amountToMol(c) <= 1e-12) continue;
+      if (c.phase !== "solid" && (c.volumeMl ?? 0) <= 1e-6) continue;
       out.push(c);
       continue;
     }
-    const rec = COMPOUND_BY_ID[c.compoundId];
-    const vol = c.volumeMl ?? 0;
-    const mol = amountToMol(c);
+    const rec = resolveSpecies(c.compoundId);
+    const mol = contentMoles(c);
     const mm = rec?.molarMassGmol ?? 0;
     const sol = rec?.solubilityG100g ?? null;
     let excessMol = 0;
-    if (vol <= 1e-6) {
+    if (waterNow <= 1e-6) {
       excessMol = mol; // no solvent left → everything solidifies (no data needed)
     } else if (sol !== null && mm > 0) {
       const maxG = (sol * waterNow) / 100;
@@ -178,7 +151,7 @@ export function evaporateContents(contents: LabContent[], evapMl: number): LabCo
     if (excessMol > 1e-12 && mm > 0) {
       crystals.push({ compoundId: c.compoundId, grams: round6(excessMol * mm) });
     }
-    if (vol > 1e-6 && remain > 1e-12) {
+    if (waterNow > 1e-6 && remain > 1e-12) {
       out.push({ ...c, amount: { value: round9(remain), unit: "mol" } });
     }
     // else: entry dropped — its solute mass moved into `crystals` (or it was empty)
@@ -188,13 +161,10 @@ export function evaporateContents(contents: LabContent[], evapMl: number): LabCo
     const idx = out.findIndex((x) => x.phase === "solid" && x.compoundId === cr.compoundId);
     if (idx >= 0) {
       const prev = out[idx];
-      const prevG =
-        prev.amount.unit === "g"
-          ? prev.amount.value
-          : prev.amount.unit === "mol"
-            ? prev.amount.value * (COMPOUND_BY_ID[prev.compoundId]?.molarMassGmol ?? 0)
-            : (prev.amount.value / 1000) * (COMPOUND_BY_ID[prev.compoundId]?.molarMassGmol ?? 0);
-      out[idx] = { ...prev, amount: { value: round6(prevG + cr.grams), unit: "g" } };
+      out[idx] = {
+        ...prev,
+        amount: { value: round6(contentGrams(prev) + cr.grams), unit: "g" },
+      };
     } else {
       out.push({ compoundId: cr.compoundId, amount: { value: cr.grams, unit: "g" }, phase: "solid" });
     }
@@ -214,10 +184,17 @@ export interface AddSubstancePayload {
   volumeMl?: number;
 }
 
-export interface TransferResult {
+/** Outcome of a bench action; `error` explains why nothing was changed. */
+export interface ActionResult {
   ok: boolean;
-  movedMl?: number;
   error?: string;
+  errorBn?: string;
+  /** What happened when the substances met (absent when nothing was mixed). */
+  reaction?: ExperimentOutcome;
+}
+
+export interface TransferResult extends ActionResult {
+  movedMl?: number;
 }
 
 /** Filtration result: liquid moved + insoluble residue left behind (Phase 4). */
@@ -226,11 +203,102 @@ export interface FilterResult extends TransferResult {
 }
 
 /** Measured burette delivery with the flask's engine pH after the addition. */
-export interface DeliverResult {
-  ok: boolean;
-  movedMl?: number;
+export interface DeliverResult extends TransferResult {
   ph?: number;
-  error?: string;
+}
+
+const fail = (error: string, errorBn: string) => ({ ok: false as const, error, errorBn });
+const ml = (x: number) => Math.round(x * 10) / 10;
+
+/* ------------------------------------------------------------------ */
+/* Mixing                                                              */
+/* ------------------------------------------------------------------ */
+
+const reactionIds = (o: ExperimentOutcome) => o.steps.map((s) => s.reactionId).join("|");
+
+/** Same substances in the same amounts (up to rounding)? */
+function sameComposition(a: LabContent[], b: LabContent[]): boolean {
+  const amounts = new Map<string, number>();
+  const add = (list: LabContent[], sign: 1 | -1) => {
+    for (const c of list) {
+      const key = `${c.compoundId}|${c.phase === "solid"}`;
+      amounts.set(key, (amounts.get(key) ?? 0) + sign * contentMoles(c));
+    }
+  };
+  add(a, 1);
+  add(b, -1);
+  // Water runs to several moles, so rounding there is larger.
+  return [...amounts].every(([key, d]) => Math.abs(d) < (key.startsWith("h2o") ? 1e-6 : 1e-9));
+}
+
+/**
+ * Put `added` into a container, let everything react, and return the updated
+ * container together with what happened in this step.
+ *
+ * The report keeps growing while the same reaction continues (a titration, or
+ * more of the same reagent), so its amounts cover everything that went in. It
+ * starts afresh as soon as the sequence matters — for example when gas has
+ * already escaped — because then the earlier mixture cannot be replayed.
+ */
+function mixInto(
+  item: LabItem,
+  added: LabContent[],
+  addedTemperatureC: number,
+): { item: LabItem; outcome: ExperimentOutcome } {
+  const portion = { contents: added, temperatureC: addedTemperatureC };
+  const mixture = mergeContents(item.contents, added);
+  const startTemperatureC = mixTemperature(item, portion);
+  const outcome = executeExperiment(mixture, startTemperatureC);
+
+  let state: Pick<LabItem, "contents" | "temperatureC"> = outcome;
+  let run: ReactionRun | undefined =
+    outcome.steps.length > 0
+      ? { input: mixture, startTemperatureC }
+      : item.run && { ...item.run, closed: true };
+
+  if (item.run && !item.run.closed) {
+    const before = executeExperimentCached(item.run.input, item.run.startTemperatureC);
+    const input = mergeContents(item.run.input, added);
+    const start = mixTemperature(
+      { contents: item.run.input, temperatureC: item.run.startTemperatureC },
+      portion,
+    );
+    const whole = executeExperimentCached(input, start);
+    if (
+      reactionIds(whole) === reactionIds(before) &&
+      sameComposition(whole.contents, outcome.contents)
+    ) {
+      state = whole;
+      run = { input, startTemperatureC: start };
+    }
+  }
+  return {
+    item: { ...item, contents: state.contents, temperatureC: state.temperatureC, run },
+    outcome,
+  };
+}
+
+/** Keep the last report, but let the next addition start a new one. */
+const closeRun = (run: ReactionRun | undefined): ReactionRun | undefined =>
+  run && { ...run, closed: true };
+
+/** An ion of `formula` that more than one dissolved substance supplies. */
+function ambiguousIon(contents: LabContent[], formula: string): string | null {
+  const ionsOf = (f: string): Record<string, number> => {
+    try {
+      return parseIonCounts(f);
+    } catch {
+      return {};
+    }
+  };
+  for (const ion of Object.keys(ionsOf(formula))) {
+    const sources = contents.filter(
+      (c) =>
+        c.phase === "aqueous" && ionsOf(resolveSpecies(c.compoundId)?.formula ?? "")[ion] > 0,
+    );
+    if (sources.length > 1) return ion;
+  }
+  return null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -247,16 +315,26 @@ interface WorkspaceState {
 
   addEquipment: (equipmentId: EquipmentId, x?: number, y?: number) => string;
   removeItem: (instanceId: string) => void;
-  moveItem: (instanceId: string, x: number, y: number) => void;
+  /** `continuing` marks the later moves of one drag: they share an undo step. */
+  moveItem: (instanceId: string, x: number, y: number, continuing?: boolean) => void;
   select: (instanceId: string | null) => void;
   setLabel: (instanceId: string, label: string) => void;
-  addSubstance: (instanceId: string, payload: AddSubstancePayload) => { ok: boolean; error?: string };
-  transfer: (fromId: string, toId: string) => TransferResult;
+  /** With `react` the reagent is stirred in and any reaction carried out. */
+  addSubstance: (
+    instanceId: string,
+    payload: AddSubstancePayload,
+    options?: { react?: boolean },
+  ) => ActionResult;
+  /** Pour into another container (all of it, or `volumeMl`); the mixture reacts. */
+  transfer: (fromId: string, toId: string, volumeMl?: number) => TransferResult;
+  /** Stir a container: whatever in it can still react or dissolve does so. */
+  mix: (instanceId: string) => ActionResult;
   filter: (sourceId: string, targetId: string) => FilterResult;
   deliverTitrant: (fromId: string, toId: string, mL: number) => DeliverResult;
   resetTitration: (flaskId: string) => void;
   setTemperature: (instanceId: string, celsius: number) => void;
-  adjustTemperature: (instanceId: string, deltaC: number) => void;
+  /** `continuing` marks later ticks of one steady heating: one undo step. */
+  adjustTemperature: (instanceId: string, deltaC: number, continuing?: boolean) => void;
   clearContents: (instanceId: string) => void;
   clearWorkspace: () => void;
   undo: () => void;
@@ -273,6 +351,20 @@ function clampTemperature(item: LabItem, c: number): number {
   return Math.min(max, Math.max(min, Math.round(c * 10) / 10));
 }
 
+/** "Beaker (250 mL)", then "Beaker (250 mL) #2": two vessels never share a name. */
+function freeLabel(name: string, items: LabItem[]): string {
+  const taken = new Set(items.map((i) => i.label));
+  if (!taken.has(name)) return name;
+  let n = 2;
+  while (taken.has(`${name} #${n}`)) n += 1;
+  return `${name} #${n}`;
+}
+
+/** A container after some of its contents left it; its last report is closed. */
+function poured(item: LabItem, left: LabContent[]): LabItem {
+  return { ...item, contents: left, run: left.length > 0 ? closeRun(item.run) : undefined };
+}
+
 export const useWorkspace = create<WorkspaceState>((set, get) => {
   /** Push current items onto the undo stack before a mutation. */
   const commit = () => {
@@ -285,6 +377,14 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
   };
 
   const findItem = (id: string) => get().items.find((i) => i.instanceId === id);
+
+  /** Undo and redo keep the selection as long as that item is on the bench. */
+  const stillThere = (items: LabItem[]) =>
+    items.some((i) => i.instanceId === get().selectedId) ? get().selectedId : null;
+
+  /** Replace individual items by id; all others keep their identity. */
+  const updateItems = (changes: Record<string, (item: LabItem) => LabItem>) =>
+    set({ items: get().items.map((i) => changes[i.instanceId]?.(i) ?? i) });
 
   return {
     items: [],
@@ -300,15 +400,14 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const px = x ?? 12 + (n % 4) * 22;
       const py = y ?? 30 + Math.floor(n / 4) * 32;
       const instanceId = `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-      const rec = EQUIPMENT_BY_ID[equipmentId];
       const item: LabItem = {
         instanceId,
         equipmentId,
         x: Math.min(92, Math.max(2, px)),
         y: Math.min(88, Math.max(6, py)),
         contents: [],
-        temperatureC: 25,
-        label: rec?.name,
+        temperatureC: ROOM_C,
+        label: freeLabel(EQUIPMENT_BY_ID[equipmentId]?.name ?? equipmentId, items),
       };
       set({ items: [...items, item], selectedId: instanceId });
       return instanceId;
@@ -325,19 +424,17 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       });
     },
 
-    moveItem: (instanceId, x, y) => {
-      // Dragging is frequent: commit once at drag start via beginMove? For
-      // simplicity we coalesce: only commit when position changes > 0.5%.
+    moveItem: (instanceId, x, y, continuing = false) => {
       const item = findItem(instanceId);
       if (!item) return;
       if (Math.abs(item.x - x) < 0.5 && Math.abs(item.y - y) < 0.5) return;
-      commit();
-      set({
-        items: get().items.map((i) =>
-          i.instanceId === instanceId
-            ? { ...i, x: Math.min(94, Math.max(1, x)), y: Math.min(90, Math.max(4, y)) }
-            : i,
-        ),
+      if (!continuing) commit(); // one undo step per drag, not one per pixel
+      updateItems({
+        [instanceId]: (i) => ({
+          ...i,
+          x: Math.min(94, Math.max(1, x)),
+          y: Math.min(90, Math.max(4, y)),
+        }),
       });
     },
 
@@ -345,183 +442,178 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
     setLabel: (instanceId, label) => {
       commit();
-      set({
-        items: get().items.map((i) => (i.instanceId === instanceId ? { ...i, label } : i)),
-      });
+      updateItems({ [instanceId]: (i) => ({ ...i, label }) });
     },
 
-    addSubstance: (instanceId, payload) => {
+    addSubstance: (instanceId, payload, options) => {
       const item = findItem(instanceId);
-      if (!item) return { ok: false, error: "Item not found" };
-      if (!isContainer(item.equipmentId)) return { ok: false, error: "This equipment cannot hold substances" };
+      if (!item) return fail("Item not found", "আইটেমটি পাওয়া যায়নি");
+      if (!isContainer(item.equipmentId)) {
+        return fail("This equipment cannot hold substances", "এই সরঞ্জামে পদার্থ রাখা যায় না");
+      }
       const rec = COMPOUND_BY_ID[payload.compoundId];
-      if (!rec) return { ok: false, error: `Unknown chemical: ${payload.compoundId}` };
+      if (!rec) {
+        return fail(`Unknown chemical: ${payload.compoundId}`, `অজানা রসায়ন: ${payload.compoundId}`);
+      }
+      const positive = (x: number | undefined): x is number =>
+        x !== undefined && Number.isFinite(x) && x > 0;
 
       let content: LabContent;
       if (payload.mode === "solid") {
-        const v = payload.solidValue ?? 0;
-        const unit = payload.solidUnit ?? "g";
-        if (!(v > 0)) return { ok: false, error: "Amount must be greater than zero" };
-        content = {
-          compoundId: rec.id,
-          amount: { value: v, unit },
-          phase: "solid",
-        };
-      } else if (payload.mode === "solution") {
-        const m = payload.concentrationM ?? 0;
-        const vol = payload.volumeMl ?? 0;
-        if (!(m > 0) || !(vol > 0)) {
-          return { ok: false, error: "Concentration and volume must be greater than zero" };
+        if (!positive(payload.solidValue)) {
+          return fail("Amount must be greater than zero", "পরিমাণ শূন্যের বেশি হতে হবে");
         }
         content = {
           compoundId: rec.id,
-          amount: { value: m * (vol / 1000), unit: "mol" },
-          concentration: { value: m, unit: "M" },
+          amount: { value: payload.solidValue, unit: payload.solidUnit ?? "g" },
+          phase: "solid",
+        };
+      } else if (payload.mode === "solution") {
+        const { concentrationM, volumeMl } = payload;
+        if (!positive(concentrationM) || !positive(volumeMl)) {
+          return fail(
+            "Concentration and volume must be greater than zero",
+            "ঘনমাত্রা ও আয়তন শূন্যের বেশি হতে হবে",
+          );
+        }
+        content = {
+          compoundId: rec.id,
+          amount: { value: tidy((concentrationM * volumeMl) / 1000), unit: "mol" },
+          concentration: { value: concentrationM, unit: "M" },
           phase: "aqueous",
-          volumeMl: vol,
+          volumeMl,
         };
       } else {
-        const vol = payload.volumeMl ?? 0;
-        if (!(vol > 0)) return { ok: false, error: "Volume must be greater than zero" };
+        const { volumeMl } = payload;
+        if (!positive(volumeMl)) {
+          return fail("Volume must be greater than zero", "আয়তন শূন্যের বেশি হতে হবে");
+        }
         // Neat liquid: moles from density (g/mL) and molar mass.
-        const density = rec.densityGcm3 ?? 1;
-        const grams = vol * density;
+        const grams = volumeMl * (rec.densityGcm3 ?? 1);
         const moles = rec.molarMassGmol ? grams / rec.molarMassGmol : 0;
         content = {
           compoundId: rec.id,
           amount: { value: Math.round(moles * 1e6) / 1e6, unit: "mol" },
           phase: rec.phase === "solid" ? "aqueous" : "liquid",
-          volumeMl: vol,
+          volumeMl,
         };
       }
 
       const cap = capacityOf(item);
       const currentVol = liquidVolumeMl(item);
-      const addedVol = content.phase !== "solid" ? (content.volumeMl ?? 0) : 0;
+      const addedVol = content.phase === "solid" ? 0 : (content.volumeMl ?? 0);
       if (cap > 0 && currentVol + addedVol > cap + 1e-9) {
-        return {
-          ok: false,
-          error: `Not enough space: ${Math.round((cap - currentVol) * 10) / 10} mL free of ${cap} mL`,
-        };
+        const free = Math.max(0, ml(cap - currentVol));
+        return fail(
+          `Not enough space for ${ml(addedVol)} mL: ${free} mL free of ${cap} mL`,
+          `${ml(addedVol)} mL-এর জন্য পর্যাপ্ত জায়গা নেই: ${cap} mL-এর মধ্যে ${free} mL খালি`,
+        );
       }
 
+      if (!options?.react) {
+        commit();
+        updateItems({
+          [instanceId]: (i) => ({ ...i, contents: mergeContents(i.contents, [content]) }),
+        });
+        return { ok: true };
+      }
+      // An empty vessel keeps the temperature the learner gave it.
+      const shelfC = item.contents.length === 0 ? item.temperatureC : ROOM_C;
+      const mixed = mixInto(item, [content], shelfC);
       commit();
-      set({
-        items: get().items.map((i) => {
-          if (i.instanceId !== instanceId) return i;
-          const contents = [...i.contents];
-          const idx = contents.findIndex(
-            (c) =>
-              c.compoundId === content.compoundId &&
-              c.phase === content.phase &&
-              (c.concentration?.value ?? -1) === (content.concentration?.value ?? -1),
-          );
-          if (idx >= 0) {
-            const prev = contents[idx];
-            const prevMol = prev.amount.unit === "mol" ? prev.amount.value : 0;
-            const addMol = content.amount.unit === "mol" ? content.amount.value : 0;
-            contents[idx] = {
-              ...prev,
-              amount: { value: prevMol + addMol, unit: "mol" },
-              volumeMl: (prev.volumeMl ?? 0) + (content.volumeMl ?? 0),
-            };
-          } else {
-            contents.push(content);
-          }
-          return { ...i, contents };
-        }),
-      });
-      return { ok: true };
+      updateItems({ [instanceId]: () => mixed.item });
+      return { ok: true, reaction: mixed.outcome };
     },
 
-    transfer: (fromId, toId) => {
-      const from = findItem(fromId);
-      const to = findItem(toId);
-      if (!from || !to) return { ok: false, error: "Container not found" };
-      if (fromId === toId) return { ok: false, error: "Cannot transfer into the same container" };
-      if (!isContainer(from.equipmentId) || !isContainer(to.equipmentId)) {
-        return { ok: false, error: "Both items must be containers" };
+    mix: (instanceId) => {
+      const item = findItem(instanceId);
+      if (!item) return fail("Item not found", "আইটেমটি পাওয়া যায়নি");
+      if (!isContainer(item.equipmentId)) {
+        return fail("Only containers can be stirred", "কেবল পাত্রের উপাদানই মেশানো যায়");
       }
-      const liquids = liquidContents(from);
-      const sourceVol = liquids.reduce((a, c) => a + (c.volumeMl ?? 0), 0);
-      if (sourceVol <= 0) return { ok: false, error: "Source container has no liquid to pour" };
-      const toCap = capacityOf(to);
-      const free = toCap - liquidVolumeMl(to);
-      if (free <= 0) return { ok: false, error: "Receiving container is full" };
-
-      const moved = Math.min(sourceVol, free);
-      const fraction = moved / sourceVol;
+      if (item.contents.length === 0) {
+        return fail("Nothing to mix: the container is empty", "মেশানোর কিছু নেই: পাত্রটি খালি");
+      }
+      const outcome = executeExperiment(item.contents, item.temperatureC);
+      if (outcome.contents === item.contents) return { ok: true, reaction: outcome };
       commit();
-      set({
-        items: get().items.map((i) => {
-          if (i.instanceId === fromId) {
-            const contents = i.contents
-              .map((c) => {
-                if (c.phase === "solid" || (c.volumeMl ?? 0) <= 0) return c;
-                const moveVol = (c.volumeMl ?? 0) * fraction;
-                const mol = c.amount.unit === "mol" ? c.amount.value : 0;
-                const moveMol = mol * fraction;
-                return {
-                  ...c,
-                  amount: { value: Math.round((mol - moveMol) * 1e9) / 1e9, unit: "mol" as const },
-                  volumeMl: Math.round(((c.volumeMl ?? 0) - moveVol) * 1e6) / 1e6,
-                };
-              })
-              .filter((c) => c.phase === "solid" || (c.volumeMl ?? 0) > 1e-6);
-            return { ...i, contents };
-          }
-          if (i.instanceId === toId) {
-            const contents = [...i.contents];
-            for (const c of liquids) {
-              const moveVol = (c.volumeMl ?? 0) * fraction;
-              const mol = c.amount.unit === "mol" ? c.amount.value : 0;
-              const moveMol = mol * fraction;
-              const idx = contents.findIndex(
-                (x) =>
-                  x.compoundId === c.compoundId &&
-                  x.phase === c.phase &&
-                  (x.concentration?.value ?? -1) === (c.concentration?.value ?? -1),
-              );
-              if (idx >= 0) {
-                const prev = contents[idx];
-                const prevMol = prev.amount.unit === "mol" ? prev.amount.value : 0;
-                contents[idx] = {
-                  ...prev,
-                  amount: { value: prevMol + moveMol, unit: "mol" },
-                  volumeMl: (prev.volumeMl ?? 0) + moveVol,
-                };
-              } else {
-                contents.push({
-                  compoundId: c.compoundId,
-                  amount: { value: moveMol, unit: "mol" },
-                  concentration: c.concentration,
-                  phase: c.phase,
-                  volumeMl: moveVol,
-                });
-              }
-            }
-            // Heat transfer: receiving contents adopt the warmer of the two.
-            const temperatureC = Math.max(i.temperatureC, from.temperatureC);
-            return { ...i, contents, temperatureC };
-          }
-          return i;
+      updateItems({
+        [instanceId]: (i) => ({
+          ...i,
+          contents: outcome.contents,
+          temperatureC: outcome.temperatureC,
+          run:
+            outcome.steps.length > 0
+              ? { input: i.contents, startTemperatureC: i.temperatureC }
+              : closeRun(i.run),
         }),
       });
-      return { ok: true, movedMl: Math.round(moved * 10) / 10 };
+      return { ok: true, reaction: outcome };
+    },
+
+    transfer: (fromId, toId, volumeMl) => {
+      const from = findItem(fromId);
+      const to = findItem(toId);
+      if (!from || !to) return fail("Container not found", "পাত্রটি পাওয়া যায়নি");
+      if (fromId === toId) {
+        return fail("Cannot transfer into the same container", "একই পাত্রে ঢালা যায় না");
+      }
+      if (!isContainer(from.equipmentId) || !isContainer(to.equipmentId)) {
+        return fail("Both items must be containers", "দুটি আইটেমই পাত্র হতে হবে");
+      }
+      const sourceVol = liquidVolumeMl(from);
+      const liquidOnly = LIQUID_ONLY.has(from.equipmentId) || LIQUID_ONLY.has(to.equipmentId);
+      if (from.contents.length === 0) {
+        return fail("Source container is empty: nothing to pour", "উৎস পাত্রটি খালি: ঢালার কিছু নেই");
+      }
+      if (sourceVol <= 0 && liquidOnly) {
+        return fail("Source container has no liquid to pour", "উৎস পাত্রে ঢালার মতো তরল নেই");
+      }
+      if (volumeMl !== undefined && sourceVol > 0) {
+        if (!(volumeMl > 0) || !Number.isFinite(volumeMl)) {
+          return fail("Volume must be greater than zero", "আয়তন শূন্যের বেশি হতে হবে");
+        }
+        if (volumeMl > sourceVol + 1e-9) {
+          return fail(
+            `Source holds only ${ml(sourceVol)} mL`,
+            `উৎসে আছে মাত্র ${ml(sourceVol)} mL`,
+          );
+        }
+      }
+      const free = capacityOf(to) - liquidVolumeMl(to);
+      if (sourceVol > 0 && free <= 1e-9) {
+        return fail("Receiving container is full", "গ্রহণকারী পাত্রটি পূর্ণ");
+      }
+      if (volumeMl !== undefined && sourceVol > 0 && volumeMl > free + 1e-9) {
+        return fail(
+          `Receiving container has only ${ml(free)} mL free`,
+          `গ্রহণকারী পাত্রে মাত্র ${ml(free)} mL জায়গা আছে`,
+        );
+      }
+
+      // Without a volume everything goes, as far as the receiver can take it.
+      const moved = Math.min(volumeMl ?? sourceVol, free, sourceVol);
+      const fraction = sourceVol > 0 ? moved / sourceVol : 1;
+      const { taken, left } = splitContents(from.contents, fraction, { solids: !liquidOnly });
+      const mixed = mixInto(to, taken, from.temperatureC);
+      commit();
+      updateItems({
+        [fromId]: (i) => poured(i, left),
+        [toId]: () => mixed.item,
+      });
+      return { ok: true, movedMl: ml(moved), reaction: mixed.outcome };
     },
 
     setTemperature: (instanceId, celsius) => {
       const item = findItem(instanceId);
-      if (!item) return;
+      if (!item || !Number.isFinite(celsius)) return;
+      const temperatureC = clampTemperature(item, celsius);
+      if (temperatureC === item.temperatureC) return;
       commit();
-      set({
-        items: get().items.map((i) =>
-          i.instanceId === instanceId ? { ...i, temperatureC: clampTemperature(i, celsius) } : i,
-        ),
-      });
+      updateItems({ [instanceId]: (i) => ({ ...i, temperatureC, run: closeRun(i.run) }) });
     },
 
-    adjustTemperature: (instanceId, deltaC) => {
+    adjustTemperature: (instanceId, deltaC, continuing = false) => {
       const item = findItem(instanceId);
       if (!item) return;
       const newT = clampTemperature(item, item.temperatureC + deltaC);
@@ -535,221 +627,110 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           : 0;
       const contents = evapMl > 0 ? evaporateContents(item.contents, evapMl) : item.contents;
       if (newT === item.temperatureC && contents === item.contents) return;
-      commit();
-      set({
-        items: get().items.map((i) =>
-          i.instanceId === instanceId ? { ...i, temperatureC: newT, contents } : i,
-        ),
+      if (!continuing) commit();
+      updateItems({
+        [instanceId]: (i) => ({ ...i, temperatureC: newT, contents, run: closeRun(i.run) }),
       });
     },
 
     /**
-     * Filtration (Phase 4): the engine's precipitate is deducted ion-by-ion
-     * from the source solution (unique source required — otherwise an honest
-     * "not modeled" error), materialised as residue on the source, and the
-     * clear liquid passes to the receiving vessel. Solids never move.
+     * Filtration (Phase 4): solids stay in the source, everything dissolved
+     * passes with the liquid. Reagents that have not been mixed yet react
+     * first; a precipitate with several possible ion sources is refused with
+     * an honest "not modeled" in that case, and nothing changes.
      */
     filter: (sourceId, targetId) => {
       const src = findItem(sourceId);
       const dst = findItem(targetId);
-      if (!src || !dst) return { ok: false, error: "Container not found" };
-      if (sourceId === targetId) return { ok: false, error: "Cannot filter into the same container" };
+      if (!src || !dst) return fail("Container not found", "পাত্রটি পাওয়া যায়নি");
+      if (sourceId === targetId) {
+        return fail("Cannot filter into the same container", "একই পাত্রে ছেঁকা যায় না");
+      }
       if (!isContainer(src.equipmentId) || !isContainer(dst.equipmentId)) {
-        return { ok: false, error: "Both items must be containers" };
+        return fail("Both items must be containers", "দুটি আইটেমই পাত্র হতে হবে");
       }
-      const srcVol0 = liquidContents(src).reduce((a, c) => a + (c.volumeMl ?? 0), 0);
-      if (srcVol0 <= 0) return { ok: false, error: "Source container has no liquid to filter" };
+      if (liquidVolumeMl(src) <= 0) {
+        return fail("Source container has no liquid to filter", "উৎস পাত্রে ছাঁকার মতো তরল নেই");
+      }
       const free = capacityOf(dst) - liquidVolumeMl(dst);
-      if (free <= 0) return { ok: false, error: "Receiving container is full" };
+      if (free <= 1e-9) return fail("Receiving container is full", "গ্রহণকারী পাত্রটি পূর্ণ");
 
-      // Engine view of the source right now — the same result the panel shows.
-      let res: SimulationResult | null = null;
-      try {
-        const input = buildWorkspaceInput(src);
-        if (input.substances.length > 0) res = runSimulationCached(input);
-      } catch {
-        res = null;
-      }
-      const precip = res?.observations.find((o) => o.key.startsWith("precipitate-"));
-
-      let contents = src.contents;
-      let residue = [...(src.residue ?? [])];
-      let precipG = 0;
-
-      if (precip) {
-        const formula = String(precip.params?.formula ?? "");
-        const precipMol = Number(precip.params?.moles);
-        precipG = Number(precip.params?.massG);
-        if (!formula || !(precipMol > 0) || !(precipG > 0)) {
-          return { ok: false, error: "Precipitate amount is not modeled — nothing was changed." };
-        }
-        let pIons: Record<string, number>;
-        try {
-          pIons = parseIonCounts(formula);
-        } catch {
-          return { ok: false, error: `Not modeled: cannot parse precipitate ${formula}.` };
-        }
-        const plan = new Map<number, number>();
-        for (const [ion, cnt] of Object.entries(pIons)) {
-          const need = precipMol * cnt;
-          const cands: Array<{ idx: number; per: number }> = [];
-          contents.forEach((c, idx) => {
-            if (c.phase !== "aqueous") return;
-            const rec = COMPOUND_BY_ID[c.compoundId];
-            if (!rec) return;
-            let ic: Record<string, number>;
-            try {
-              ic = parseIonCounts(rec.formula);
-            } catch {
-              return;
-            }
-            const per = ic[ion] ?? 0;
-            if (per > 0) cands.push({ idx, per });
-          });
-          if (cands.length === 0) {
-            return { ok: false, error: `Not modeled: no source of ${ion} in the vessel.` };
-          }
-          if (cands.length > 1) {
-            return {
-              ok: false,
-              error: `Not modeled: multiple sources of ${ion} — mixed precipitates are not separated automatically.`,
-            };
-          }
-          const { idx, per } = cands[0];
-          const avail = amountToMol(contents[idx]);
-          const take = need / per;
-          if (avail < take - 1e-9) {
-            return { ok: false, error: "Not modeled: contents changed since the reaction ran." };
-          }
-          plan.set(idx, (plan.get(idx) ?? 0) + take);
-        }
-        contents = contents
-          .map((c, idx) => {
-            const take = plan.get(idx);
-            if (!take) return c;
-            const mol = amountToMol(c);
-            const remain = Math.round((mol - take) * 1e9) / 1e9;
-            const vol = c.volumeMl ?? 0;
-            if (remain > 1e-9) return { ...c, amount: { value: remain, unit: "mol" as const } };
-            if (vol > 1e-6) {
-              // Solute fully precipitated: the solvent water stays and passes on.
-              return {
-                compoundId: "h2o",
-                amount: {
-                  value: Math.round((vol / 1000 / 18.01528) * 1e9) / 1e9,
-                  unit: "mol" as const,
-                },
-                phase: "liquid" as const,
-                volumeMl: vol,
-              };
-            }
-            return null;
-          })
-          .filter((c): c is LabContent => c !== null);
-        const rIdx = residue.findIndex((r) => r.formula === formula);
-        if (rIdx >= 0) {
-          residue = residue.map((r, i) =>
-            i === rIdx ? { ...r, massG: Math.round((r.massG + precipG) * 1e4) / 1e4 } : r,
+      const settled = executeExperiment(src.contents, src.temperatureC);
+      for (const step of settled.steps) {
+        if (step.reactionType !== "precipitation") continue;
+        const solid = step.products.find((p) => p.phase === "s")?.formula ?? "";
+        const ion = ambiguousIon(src.contents, solid);
+        if (ion) {
+          return fail(
+            `Not modeled: multiple sources of ${ion} — mixed precipitates are not separated automatically. Mix the contents first, then filter.`,
+            `মডেল করা হয়নি: ${ion}-এর একাধিক উৎস — মিশ্র অবক্ষেপ স্বয়ংক্রিয়ভাবে আলাদা হয় না। আগে উপাদান মেশান, তারপর ছাঁকুন।`,
           );
-        } else {
-          residue = [...residue, { formula, massG: precipG }];
         }
       }
 
-      // Move the filtrate (liquid) over; solids and residue stay in the source.
-      const liquids = contents.filter((c) => c.phase !== "solid" && (c.volumeMl ?? 0) > 0);
-      const srcVol = liquids.reduce((a, c) => a + (c.volumeMl ?? 0), 0);
-      const moved = Math.min(srcVol, free);
-      const fraction = srcVol > 0 ? moved / srcVol : 0;
-      const round9 = (x: number) => Math.round(x * 1e9) / 1e9;
+      const residue = [...(src.residue ?? [])];
+      const suspension: LabContent[] = [];
+      for (const c of settled.contents) {
+        if (!c.precipitate) {
+          suspension.push(c);
+          continue;
+        }
+        const formula = resolveSpecies(c.compoundId)?.formula ?? c.compoundId;
+        const grams = Math.round(contentGrams(c) * 1000) / 1000;
+        const i = residue.findIndex((r) => r.formula === formula);
+        if (i >= 0) residue[i] = { formula, massG: tidy(residue[i].massG + grams) };
+        else residue.push({ formula, massG: grams });
+      }
 
+      const srcVol = liquidMl(suspension);
+      const moved = Math.min(srcVol, free);
+      const { taken, left } = splitContents(suspension, moved / srcVol, { solids: false });
+      const mixed = mixInto(dst, taken, settled.temperatureC);
       commit();
-      set({
-        items: get().items.map((i) => {
-          if (i.instanceId === sourceId) {
-            const nextContents = contents
-              .map((c) => {
-                if (c.phase === "solid" || (c.volumeMl ?? 0) <= 0) return c;
-                const moveVol = (c.volumeMl ?? 0) * fraction;
-                const mol = amountToMol(c);
-                const moveMol = mol * fraction;
-                return {
-                  ...c,
-                  amount: { value: round9(mol - moveMol), unit: "mol" as const },
-                  volumeMl: Math.round(((c.volumeMl ?? 0) - moveVol) * 1e6) / 1e6,
-                };
-              })
-              .filter((c) => c.phase === "solid" || (c.volumeMl ?? 0) > 1e-6);
-            return { ...i, contents: nextContents, residue };
-          }
-          if (i.instanceId === targetId) {
-            const dstContents = [...i.contents];
-            for (const c of liquids) {
-              const moveVol = (c.volumeMl ?? 0) * fraction;
-              const moveMol = amountToMol(c) * fraction;
-              if (moveVol <= 1e-9 && moveMol <= 1e-12) continue;
-              const idx = dstContents.findIndex(
-                (x) =>
-                  x.compoundId === c.compoundId &&
-                  x.phase === c.phase &&
-                  (x.concentration?.value ?? -1) === (c.concentration?.value ?? -1),
-              );
-              if (idx >= 0) {
-                const prev = dstContents[idx];
-                dstContents[idx] = {
-                  ...prev,
-                  amount: { value: round9(amountToMol(prev) + moveMol), unit: "mol" },
-                  volumeMl: (prev.volumeMl ?? 0) + moveVol,
-                };
-              } else {
-                dstContents.push({
-                  compoundId: c.compoundId,
-                  amount: { value: round9(moveMol), unit: "mol" },
-                  concentration: c.concentration,
-                  phase: c.phase,
-                  volumeMl: moveVol,
-                });
-              }
-            }
-            return { ...i, contents: dstContents, temperatureC: Math.max(i.temperatureC, src.temperatureC) };
-          }
-          return i;
+      updateItems({
+        [sourceId]: (i) => ({
+          ...poured(i, left),
+          temperatureC: settled.temperatureC,
+          ...(residue.length > 0 ? { residue } : {}),
         }),
+        [targetId]: () => mixed.item,
       });
       return {
         ok: true,
-        movedMl: Math.round(moved * 10) / 10,
+        movedMl: ml(moved),
         residueG: Math.round(residue.reduce((a, r) => a + r.massG, 0) * 1e4) / 1e4,
+        reaction: mixed.outcome,
       };
     },
 
     /**
-     * Measured burette delivery (Phase 4): moves exactly `mL` of titrant,
-     * records the flask's engine pH as the next titration-curve point.
+     * Measured burette delivery (Phase 4): moves exactly `mL` of titrant and
+     * records the pH of what is then in the flask as the next curve point.
      */
     deliverTitrant: (fromId, toId, mL) => {
-      if (!(mL > 0)) return { ok: false, error: "Volume must be greater than zero" };
+      if (!(mL > 0)) return fail("Volume must be greater than zero", "আয়তন শূন্যের বেশি হতে হবে");
       const from = findItem(fromId);
       const to = findItem(toId);
-      if (!from || !to) return { ok: false, error: "Container not found" };
-      if (fromId === toId) return { ok: false, error: "Cannot deliver into the same container" };
+      if (!from || !to) return fail("Container not found", "পাত্রটি পাওয়া যায়নি");
+      if (fromId === toId) {
+        return fail("Cannot deliver into the same container", "একই পাত্রে নিঃসরণ করা যায় না");
+      }
       if (from.equipmentId !== "burette") {
-        return { ok: false, error: "Deliver titrant from a burette." };
+        return fail("Deliver titrant from a burette.", "টাইট্র্যান্ট ব্যুরেট থেকে দিতে হবে।");
       }
       if (!isContainer(to.equipmentId)) {
-        return { ok: false, error: "Receiving item is not a container." };
+        return fail("Receiving item is not a container.", "গ্রহণকারী আইটেমটি পাত্র নয়।");
       }
-      const liquids = liquidContents(from);
-      const srcVol = liquids.reduce((a, c) => a + (c.volumeMl ?? 0), 0);
+      const srcVol = liquidVolumeMl(from);
       if (srcVol < mL - 1e-9) {
-        return { ok: false, error: `Burette holds only ${Math.round(srcVol * 10) / 10} mL` };
+        return fail(`Burette holds only ${ml(srcVol)} mL`, `ব্যুরেটে আছে মাত্র ${ml(srcVol)} mL`);
       }
       const free = capacityOf(to) - liquidVolumeMl(to);
       if (free < mL - 1e-9) {
-        return {
-          ok: false,
-          error: `Receiving vessel has only ${Math.max(0, Math.round(free * 10) / 10)} mL free`,
-        };
+        return fail(
+          `Receiving vessel has only ${Math.max(0, ml(free))} mL free`,
+          `গ্রহণকারী পাত্রে মাত্র ${Math.max(0, ml(free))} mL জায়গা আছে`,
+        );
       }
 
       const prevLog = get().titration[toId];
@@ -759,71 +740,16 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         if (ph0 !== null) points.push({ volumeMl: 0, ph: ph0 });
       }
 
-      const fraction = mL / srcVol;
-      const round9 = (x: number) => Math.round(x * 1e9) / 1e9;
-      const fromContents = from.contents
-        .map((c) => {
-          if (c.phase === "solid" || (c.volumeMl ?? 0) <= 0) return c;
-          const moveVol = (c.volumeMl ?? 0) * fraction;
-          const mol = amountToMol(c);
-          const moveMol = mol * fraction;
-          return {
-            ...c,
-            amount: { value: round9(mol - moveMol), unit: "mol" as const },
-            volumeMl: Math.round(((c.volumeMl ?? 0) - moveVol) * 1e6) / 1e6,
-          };
-        })
-        .filter((c) => c.phase === "solid" || (c.volumeMl ?? 0) > 1e-6);
-
-      const toContents = [...to.contents];
-      for (const c of liquids) {
-        const moveVol = (c.volumeMl ?? 0) * fraction;
-        const moveMol = amountToMol(c) * fraction;
-        if (moveVol <= 1e-9 && moveMol <= 1e-12) continue;
-        const idx = toContents.findIndex(
-          (x) =>
-            x.compoundId === c.compoundId &&
-            x.phase === c.phase &&
-            (x.concentration?.value ?? -1) === (c.concentration?.value ?? -1),
-        );
-        if (idx >= 0) {
-          const prev = toContents[idx];
-          toContents[idx] = {
-            ...prev,
-            amount: { value: round9(amountToMol(prev) + moveMol), unit: "mol" },
-            volumeMl: (prev.volumeMl ?? 0) + moveVol,
-          };
-        } else {
-          toContents.push({
-            compoundId: c.compoundId,
-            amount: { value: round9(moveMol), unit: "mol" },
-            concentration: c.concentration,
-            phase: c.phase,
-            volumeMl: moveVol,
-          });
-        }
-      }
-      const newTo: LabItem = {
-        ...to,
-        contents: toContents,
-        temperatureC: Math.max(to.temperatureC, from.temperatureC),
-      };
-      const phAfter = enginePh(newTo);
-      const deliveredMl = Math.round(((prevLog?.deliveredMl ?? 0) + mL) * 10) / 10;
+      const { taken, left } = splitContents(from.contents, mL / srcVol, { solids: false });
+      const mixed = mixInto(to, taken, from.temperatureC);
+      const phAfter = enginePh(mixed.item);
+      const deliveredMl = ml((prevLog?.deliveredMl ?? 0) + mL);
       if (phAfter !== null) points.push({ volumeMl: deliveredMl, ph: phAfter });
 
       commit();
-      set({
-        items: get().items.map((i) =>
-          i.instanceId === fromId
-            ? { ...i, contents: fromContents }
-            : i.instanceId === toId
-              ? newTo
-              : i,
-        ),
-        titration: { ...get().titration, [toId]: { points, deliveredMl } },
-      });
-      return { ok: true, movedMl: mL, ph: phAfter ?? undefined };
+      updateItems({ [fromId]: (i) => poured(i, left), [toId]: () => mixed.item });
+      set({ titration: { ...get().titration, [toId]: { points, deliveredMl } } });
+      return { ok: true, movedMl: mL, ph: phAfter ?? undefined, reaction: mixed.outcome };
     },
 
     resetTitration: (flaskId) => {
@@ -836,13 +762,16 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const item = findItem(instanceId);
       if (!item) return;
       commit();
-      set({
-        items: get().items.map((i) =>
-          i.instanceId === instanceId
-            ? { ...i, contents: [], temperatureC: 25 }
-            : i,
-        ),
+      updateItems({
+        [instanceId]: (i) => ({
+          ...i,
+          contents: [],
+          temperatureC: ROOM_C,
+          residue: undefined,
+          run: undefined,
+        }),
       });
+      get().resetTitration(instanceId);
     },
 
     clearWorkspace: () => {
@@ -859,7 +788,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         future: [...future, snapshot(items, titration)].slice(-HISTORY_LIMIT),
         items: prev.items,
         titration: prev.titration ?? {},
-        selectedId: null,
+        selectedId: stillThere(prev.items),
       });
     },
 
@@ -872,7 +801,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         past: [...past, snapshot(items, titration)].slice(-HISTORY_LIMIT),
         items: next.items,
         titration: next.titration ?? {},
-        selectedId: null,
+        selectedId: stillThere(next.items),
       });
     },
 

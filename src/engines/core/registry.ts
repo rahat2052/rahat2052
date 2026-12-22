@@ -35,6 +35,7 @@ export const CHEMISTRY_ENGINE: RunnableEngine = {
     modelVersion: MODEL_VERSION,
     supportedExperimentTypes: [
       "acid-base-neutralization",
+      "acid-displacement",
       "precipitation",
       "metal-acid",
       "single-displacement",

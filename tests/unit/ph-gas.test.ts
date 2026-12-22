@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   phStrongAcid,
   phStrongBase,
+  phConjugatePair,
   phNeutralization,
   phWeakAcid,
   phWeakBase,
@@ -170,5 +171,25 @@ describe("ideal gas law", () => {
   it("rejects invalid temperature/pressure in toSTP", () => {
     expect(() => toSTP(1, 0, 1)).toThrow();
     expect(() => toSTP(1, 298, 0)).toThrow();
+  });
+});
+
+describe("pH near neutrality and of buffers", () => {
+  it("a trace of strong acid never makes water basic", () => {
+    // 1e-8 M HCl: [H⁺] = (1e-8 + √(1e-16 + 4e-14)) / 2 = 1.05e-7 → pH 6.98
+    expect(phStrongAcid(1e-8).ph).toBeCloseTo(6.98, 2);
+    expect(phStrongBase(1e-8).ph).toBeCloseTo(7.02, 2);
+    expect(phNeutralization(1e-9, 0, 0.1).ph).toBeLessThan(7);
+  });
+
+  it("a half-neutralised weak acid has pH = pKa", () => {
+    expect(phConjugatePair(0.05, 0.05, 1.8e-5).ph).toBeCloseTo(4.745, 2);
+    // 10 : 1 shifts it by one unit
+    expect(phConjugatePair(0.01, 0.1, 1.8e-5).ph).toBeCloseTo(5.745, 2);
+  });
+
+  it("agrees with the single-species models at both ends", () => {
+    expect(phConjugatePair(0.1, 0, 1.8e-5).ph).toBeCloseTo(phWeakAcid(0.1, 1.8e-5).ph, 4);
+    expect(phConjugatePair(0, 0.1, 1.8e-5).ph).toBeCloseTo(phWeakBase(0.1, 1e-14 / 1.8e-5).ph, 4);
   });
 });

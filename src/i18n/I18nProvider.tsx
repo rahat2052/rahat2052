@@ -87,7 +87,7 @@ const en = {
   "lab.capacityFull": "Capacity reached",
   "lab.bench": "Laboratory bench",
   "lab.results": "Results",
-  "lab.noResult": "Run the experiment to see results.",
+  "lab.noResult": "Add a substance to this container to see results.",
   "lab.guide": "Guided steps",
   "lab.quiz": "Check your understanding",
 
@@ -294,7 +294,7 @@ const bn: Partial<Record<TranslationKey, string>> = {
   "lab.capacityFull": "ধারণক্ষমতা পূর্ণ",
   "lab.bench": "ল্যাবরেটরি বেঞ্চ",
   "lab.results": "ফলাফল",
-  "lab.noResult": "ফলাফলের জন্য পরীক্ষণ চালান।",
+  "lab.noResult": "ফলাফল দেখতে এই পাত্রে একটি পদার্থ যোগ করুন।",
   "lab.guide": "নির্দেশিত ধাপ",
   "lab.quiz": "নিজেকে যাচাই করুন",
 

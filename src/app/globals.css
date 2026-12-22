@@ -33,6 +33,7 @@
   --color-bg-elevated: var(--bg-elevated);
   --color-bg-panel: var(--bg-panel);
   --color-bg-input: var(--bg-input);
+  --color-surface: var(--bg-elevated);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-text: var(--text);

@@ -24,15 +24,34 @@ import type {
 } from "@/domain/types";
 import { findReactionsForReactants } from "@/data/reactions";
 import type { ReactionRecord } from "@/domain/types";
-import { COMPOUNDS, COMPOUND_BY_ID } from "@/data/compounds";
 import { balanceEquation } from "./equation";
 import { limitingReagent, molesToMass } from "./stoichiometry";
-import { phNeutralization, phWeakAcid, phWeakBase } from "./ph";
+import { KW_25C, phConjugatePair, phNeutralization, phWeakAcid, phWeakBase } from "./ph";
 import { solveIdealGasLaw } from "./gas-laws";
-import { generateReaction, notModeledReason } from "./rules/generate";
-import { HYDROLYSIS } from "./rules/data";
+import {
+  belowKspNote,
+  generateReaction,
+  leadingAcidBasePair,
+  missedReaction,
+  notModeledReason,
+} from "./rules/generate";
+import {
+  ANION_KB,
+  CATION_KA,
+  HYDROLYSIS,
+  KSP_BY_SOLID,
+  WATER_METALS,
+  type HydrolysisEntry,
+} from "./rules/data";
+import { dissolvedMoles, isInsoluble, resolveSpecies, speciesByFormula } from "./species";
 
-export const MODEL_VERSION = "chem-sim/1.0.0";
+export const MODEL_VERSION = "chem-sim/1.1.0";
+
+/** Amounts below this (mol) are rounding noise, not matter. */
+export const MOLE_EPS = 1e-12;
+
+/** Smallest temperature change (°C) worth reporting as "it warms up". */
+const NOTICEABLE_DT = 0.05;
 
 export interface EngineValidation {
   ok: boolean;
@@ -46,7 +65,7 @@ export function validateInput(input: ExperimentInput): EngineValidation {
     errors.push("At least one substance is required");
   }
   for (const s of input.substances) {
-    if (!COMPOUND_BY_ID[s.compoundId]) {
+    if (!resolveSpecies(s.compoundId)) {
       errors.push(`Unknown compound: ${s.compoundId}`);
     }
     if (!Number.isFinite(s.amount.value) || s.amount.value < 0) {
@@ -71,7 +90,9 @@ export function validateInput(input: ExperimentInput): EngineValidation {
 }
 
 /** Molar amount of a substance, resolved from the quantity unit. */
-function substanceMoles(sub: ExperimentInput["substances"][number]): number {
+export function substanceMoles(
+  sub: Pick<ExperimentInput["substances"][number], "compoundId" | "amount" | "concentration">,
+): number {
   const { value, unit } = sub.amount;
   switch (unit) {
     case "mol":
@@ -79,14 +100,14 @@ function substanceMoles(sub: ExperimentInput["substances"][number]): number {
     case "mmol":
       return value / 1000;
     case "g": {
-      const c = COMPOUND_BY_ID[sub.compoundId];
+      const c = resolveSpecies(sub.compoundId);
       if (!c || !c.molarMassGmol) {
         throw new Error(`Cannot convert mass to moles: molar mass unknown for ${sub.compoundId}`);
       }
       return value / c.molarMassGmol;
     }
     case "mg": {
-      const c = COMPOUND_BY_ID[sub.compoundId];
+      const c = resolveSpecies(sub.compoundId);
       if (!c || !c.molarMassGmol) {
         throw new Error(`Cannot convert mass to moles: molar mass unknown for ${sub.compoundId}`);
       }
@@ -126,7 +147,7 @@ function phaseLabel(phase: SubstancePhase): PhaseLabel {
  */
 function untouchedInputs(input: ExperimentInput): SimulationResult["unreacted"] {
   return input.substances.flatMap((sub) => {
-    const compound = COMPOUND_BY_ID[sub.compoundId];
+    const compound = resolveSpecies(sub.compoundId);
     if (!compound) return [];
     const moles = substanceMoles(sub);
     return moles > 0 ? [{ formula: compound.formula, moles, phase: phaseLabel(sub.phase) }] : [];
@@ -138,38 +159,103 @@ interface ReactionMatch {
   warnings: Warning[];
 }
 
+/** True when a registered precipitation exceeds its solubility product here. */
+function precipitates(
+  reaction: ReactionRecord,
+  molesById: Record<string, number>,
+  volumeL: number,
+): boolean {
+  const models = reaction.precipitates ?? [];
+  return models.some((pm) => {
+    const cCat = ((molesById[pm.catReactantId] ?? 0) * pm.catIons) / volumeL;
+    const cAn = ((molesById[pm.anionReactantId] ?? 0) * pm.anionIons) / volumeL;
+    // Q = [cation]^catExp × [anion]^anExp (e.g. PbI2 → exponents 1 and 2).
+    return Math.pow(cCat, pm.catExp ?? 1) * Math.pow(cAn, pm.anExp ?? 1) > pm.ksp;
+  });
+}
+
 /**
- * Match input compounds to a registered reaction.
- * Subset match: every reactant of a registered reaction must be present
- * (extra spectators/products in the container do not block matching).
- * The most specific match (most reactants) wins; multiple matches are
- * reported as an informational warning — never silently hidden.
+ * Pick the registered reaction that runs first in this container.
+ *
+ * Subset match: every reactant must be present (spectators do not block it).
+ * In a mixture of three or more substances acid and base neutralise each other
+ * before anything else; otherwise the most specific match wins, and further
+ * matches are named in an informational warning — never silently hidden. A
+ * precipitation counts only when its ion product exceeds Ksp, and nothing
+ * reacts between dry solids. Returns null when no registered reaction applies.
  */
-function matchReaction(input: ExperimentInput): ReactionMatch | null {
-  const ids = input.substances.map((s) => s.compoundId);
-  const matches = findReactionsForReactants(ids);
+function matchReaction(
+  input: ExperimentInput,
+  molesById: Record<string, number>,
+  volumeL: number,
+): ReactionMatch | null {
+  if (!(volumeL > 0)) return null;
+  const applicable = (ids: string[]) =>
+    findReactionsForReactants(ids).filter(
+      (r) => r.type !== "precipitation" || precipitates(r, molesById, volumeL),
+    );
+
+  const pair = leadingAcidBasePair(input, molesById);
+  if (pair) {
+    const [curated] = applicable(pair);
+    const first: ReactionMatch | null = curated
+      ? { reaction: curated, warnings: [] }
+      : generateReaction(
+          { ...input, substances: input.substances.filter((s) => pair.includes(s.compoundId)) },
+          molesById,
+        );
+    if (first) return first;
+  }
+
+  const matches = applicable(Object.keys(molesById).filter((id) => molesById[id] > MOLE_EPS));
   if (matches.length === 0) return null;
   const warnings: Warning[] = [];
   if (matches.length > 1) {
     warnings.push({
       severity: "info",
-      message: `Multiple registered reactions apply (${matches.map((m) => m.id).join(", ")}); computing the most specific one.`,
+      message: `Multiple registered reactions apply (${matches.map((m) => m.id).join(", ")}); this step covers ${matches[0].id}.`,
     });
   }
   return { reaction: matches[0], warnings };
 }
 
 /**
+ * The water of a solution is a reagent too. A solution is listed by its solute,
+ * so for the substances that react with water the solvent is added explicitly.
+ */
+function withSolvent(input: ExperimentInput): ExperimentInput {
+  const records = input.substances.map((s) => resolveSpecies(s.compoundId));
+  const reactive = records.some((r) => r && (r.reactsWithWater || WATER_METALS.has(r.metal?.cation ?? "")));
+  const volumeMl = input.totalVolumeMl ?? 100;
+  if (
+    !reactive ||
+    !(volumeMl > 0) ||
+    records.some((r) => r?.formula === "H2O") ||
+    !input.substances.some((s) => s.phase === "aqueous")
+  ) {
+    return input;
+  }
+  return {
+    ...input,
+    substances: [
+      ...input.substances,
+      { compoundId: "h2o", amount: { value: volumeMl / 18.015, unit: "mol" }, phase: "liquid" },
+    ],
+  };
+}
+
+/**
  * Run the simulation. Deterministic: same input + MODEL_VERSION → same result.
  */
-export function runSimulation(input: ExperimentInput): SimulationResult {
+export function runSimulation(given: ExperimentInput): SimulationResult {
+  const input = withSolvent(given);
   const validation = validateInput(input);
   const warnings: Warning[] = [];
   const limitations: string[] = [];
   const computedAt = new Date().toISOString();
 
   const base: SimulationResult = {
-    input,
+    input: given,
     products: [],
     unreacted: [],
     calculated: [],
@@ -197,7 +283,8 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
     molesById[s.compoundId] = (molesById[s.compoundId] ?? 0) + substanceMoles(s);
   }
 
-  let match = matchReaction(input);
+  const totalVolumeL = (input.totalVolumeMl ?? 100) / 1000;
+  let match = matchReaction(input, molesById, totalVolumeL);
   let fallback: {
     status: "no-reaction" | "not-modeled";
     warning: Warning;
@@ -215,7 +302,15 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
       };
     } else {
       match = generateReaction(input, molesById);
-      if (!match) {
+      const missed = match ? null : missedReaction(input, molesById);
+      if (missed) {
+        fallback = {
+          status: "not-modeled",
+          warning: { severity: "info", message: missed.en, messageBn: missed.bn },
+          limitation:
+            "This combination is known to react in a real lab, but its pathway is not implemented in this release — the engine reports that explicitly instead of guessing products.",
+        };
+      } else if (!match) {
         fallback = {
           status: "no-reaction",
           warning: {
@@ -238,22 +333,28 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
      * acid/base data, indicator color, solution tint) and explicitly reports
      * that no reaction outcome can be predicted. Nothing is invented. */
     const warningsP: Warning[] = [f.warning];
-    const limitationsP: string[] = [f.limitation];
-    const molesByFormulaP: Record<string, number> = {};
-    for (const s of input.substances) {
-      const c = COMPOUND_BY_ID[s.compoundId];
-      if (!c) continue;
-      molesByFormulaP[c.formula] = (molesByFormulaP[c.formula] ?? 0) + substanceMoles(s);
+    if (f.status === "no-reaction" && input.substances.length > 1) {
+      if (!(totalVolumeL > 0)) {
+        warningsP.push({
+          severity: "info",
+          message: "These solids are dry. Add water or a solution: ions have to be dissolved to react.",
+          messageBn: "এই কঠিন পদার্থগুলো শুকনো। পানি বা দ্রবণ যোগ করুন — বিক্রিয়ার জন্য আয়নগুলোকে দ্রবীভূত হতে হয়।",
+        });
+      } else {
+        const note = belowKspNote(input, molesById);
+        if (note) warningsP.push(note);
+      }
     }
-    const volumeLP = (input.totalVolumeMl ?? 100) / 1000;
-    const phInfo = phFromRemainingMoles(molesByFormulaP, volumeLP);
+    const limitationsP: string[] = [f.limitation];
+    const present: Present[] = untouchedInputs(input);
+    const phInfo = solutionPh(present, totalVolumeL);
     if (phInfo) {
       limitationsP.push(...phInfo.assumptions.map((a) => `pH model: ${a}`));
     } else {
       limitationsP.push("pH not modeled for this composition (equilibrium not sourced).");
     }
     const indicatorsP = input.substances
-      .map((s) => COMPOUND_BY_ID[s.compoundId])
+      .map((s) => resolveSpecies(s.compoundId))
       .filter((c): c is NonNullable<typeof c> => !!c && !!c.indicator);
     let solutionColor: SimulationResult["solutionColor"];
     const observationsP: ReactionObservation[] = [];
@@ -266,35 +367,15 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
         method: `${ind.name} at pH ${phInfo.ph.toFixed(2)} → ${col.name} (transition ${ind.indicator!.phLow}–${ind.indicator!.phHigh})`,
       };
       observationsP.push({ key: "color-change" });
-    } else if (!phInfo) {
-      const colored = Object.keys(molesByFormulaP)
-        .map((f) => COMPOUNDS.find((c) => c.formula === f && c.colorHex && molesByFormulaP[f] > 1e-12))
-        .find(Boolean);
-      if (colored) {
-        solutionColor = {
-          hex: colored.colorHex!,
-          name: colored.color ?? "solution color",
-          method: `Intrinsic color of ${colored.name} (data record)`,
-        };
-      }
     } else {
-      const colored = Object.keys(molesByFormulaP)
-        .map((f) => COMPOUNDS.find((c) => c.formula === f && c.colorHex && molesByFormulaP[f] > 1e-12))
-        .find(Boolean);
-      if (colored) {
-        solutionColor = {
-          hex: colored.colorHex!,
-          name: colored.color ?? "solution color",
-          method: `Intrinsic color of ${colored.name} (data record)`,
-        };
-      }
+      solutionColor = intrinsicColor(present, totalVolumeL);
     }
     return {
       ...base,
       warnings: warningsP,
       limitations: limitationsP,
       // The fallback made no products: retain the actual inputs as unreacted.
-      unreacted: untouchedInputs(input),
+      unreacted: untouchedInputs(given),
       ph: phInfo ? { value: phInfo.ph, method: phInfo.method } : undefined,
       solutionColor,
       observations: observationsP,
@@ -321,7 +402,7 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
 
   const molesByFormula: Record<string, number> = {};
   for (const s of input.substances) {
-    const c = COMPOUND_BY_ID[s.compoundId];
+    const c = resolveSpecies(s.compoundId);
     if (!c) continue;
     molesByFormula[c.formula] = (molesByFormula[c.formula] ?? 0) + substanceMoles(s);
   }
@@ -349,7 +430,6 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
   }
 
   const calculated: CalculatedQuantity[] = [];
-  const totalVolumeL = (input.totalVolumeMl ?? 100) / 1000;
 
   // Initial moles per reactant
   balanced.parsed.reactants.forEach((s, i) => {
@@ -399,13 +479,13 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
 
   const inputPhaseByFormula = new Map<string, PhaseLabel>();
   for (const sub of input.substances) {
-    const formula = COMPOUND_BY_ID[sub.compoundId]?.formula;
+    const formula = resolveSpecies(sub.compoundId)?.formula;
     if (formula && !inputPhaseByFormula.has(formula)) {
       inputPhaseByFormula.set(formula, phaseLabel(sub.phase));
     }
   }
   const unreacted = lr.unreacted
-    .filter((u) => u.moles > 1e-12)
+    .filter((u) => u.moles > MOLE_EPS)
     .map((u) => {
       const species = balanced.parsed.reactants.find((sp) => sp.formula === u.formula)!;
       return {
@@ -421,21 +501,23 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
   let ph: SimulationResult["ph"];
   let temperatureC: SimulationResult["temperatureC"];
 
-  // Remaining composition (formulas → mol) shared by pH branches.
-  const remainingMoles: Record<string, number> = {};
-  for (const u of unreacted) remainingMoles[u.formula] = (remainingMoles[u.formula] ?? 0) + u.moles;
-  for (const pr of products.filter((x) => x.phase === "aq" && !isGasProduct(x))) {
-    remainingMoles[pr.formula] = (remainingMoles[pr.formula] ?? 0) + pr.moles;
-  }
+  // Everything left in the vessel: leftovers, products that did not escape as
+  // gas, and the substances that took no part. The pH and colour depend on all.
+  const reactantFormulas = new Set(balanced.parsed.reactants.map((sp) => sp.formula));
+  const present: Present[] = [
+    ...unreacted,
+    ...products.filter((x) => !isGasProduct(x) && x.moles > MOLE_EPS),
+    ...untouchedInputs(input).filter((x) => !reactantFormulas.has(x.formula)),
+  ];
 
-  if (reaction.type === "acid-base-neutralization") {
-    const res = phFromRemainingMoles(remainingMoles, totalVolumeL);
+  if (reaction.type === "acid-base-neutralization" || reaction.type === "acid-displacement") {
+    const res = solutionPh(present, totalVolumeL);
     if (res) {
       ph = { value: res.ph, method: res.method };
       limitations.push(...res.assumptions.map((a: string) => `pH model: ${a}`));
     } else {
       limitations.push(
-        "pH not modeled: this composition involves a weak-acid/weak-base buffer mixture whose equilibrium is not sourced.",
+        "pH not modeled: this composition mixes different weak acids and bases, or steps of a polyprotic acid.",
       );
     }
 
@@ -467,39 +549,18 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
       });
     }
   } else if (reaction.type === "precipitation") {
-    // Whether the ion product exceeds Ksp at the initial concentrations.
-    const models = reaction.precipitates ?? [];
-    let precipitated = false;
-    if (totalVolumeL > 0) {
-      for (const pm of models) {
-        const catSub = input.substances.find((s) => s.compoundId === pm.catReactantId);
-        const anSub = input.substances.find((s) => s.compoundId === pm.anionReactantId);
-        if (!catSub || !anSub) continue;
-        const cCat = (substanceMoles(catSub) / totalVolumeL) * pm.catIons;
-        const cAn = (substanceMoles(anSub) / totalVolumeL) * pm.anionIons;
-        // Q = [cation]^catExp × [anion]^anExp (e.g. PbI2 → exponents 1 and 2).
-        const catExp = pm.catExp ?? 1;
-        const anExp = pm.anExp ?? 1;
-        if (Math.pow(cCat, catExp) * Math.pow(cAn, anExp) > pm.ksp) precipitated = true;
-      }
-    }
-    // Precipitate mass from the solid product (limiting reagent).
-    const solid = products.find((p) => p.phase === "s" && p.moles > 0);
-    if (solid && precipitated) {
+    // Only reached when the ion product exceeds Ksp (see matchReaction and the
+    // precipitation rule). Precipitate mass follows from the limiting reagent.
+    for (const solid of products.filter((p) => p.phase === "s" && p.moles > 0)) {
       const massG = molesToMass(solid.moles, solid.formula);
       calculated.push({
         label: `${solid.formula} precipitate mass`,
         quantity: { value: Math.round(massG * 10000) / 10000, unit: "g" },
         derivation: `m = n(${solid.formula}) × M(${solid.formula})`,
       });
-    } else if (!precipitated && models.length > 0) {
-      warnings.push({
-        severity: "info",
-        message: "Ion product ≤ Ksp at these concentrations — no precipitate forms.",
-      });
     }
     // pH from remaining composition (excess reagent / neutral salts).
-    const resP = phFromRemainingMoles(remainingMoles, totalVolumeL);
+    const resP = solutionPh(present, totalVolumeL);
     if (resP) {
       ph = { value: resP.ph, method: resP.method };
       limitations.push(...resP.assumptions.map((a: string) => `pH model: ${a}`));
@@ -536,7 +597,7 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
         "Some of the gas dissolves in the liquid — real collected volume is lower than the ideal-gas value.",
       );
     }
-    const resG = phFromRemainingMoles(remainingMoles, totalVolumeL);
+    const resG = solutionPh(present, totalVolumeL);
     if (resG) {
       ph = { value: resG.ph, method: resG.method };
       limitations.push(...resG.assumptions.map((a: string) => `pH model: ${a}`));
@@ -550,15 +611,17 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
       method: "No temperature change modeled for gas evolution in this release.",
     };
   } else if (reaction.type === "single-displacement") {
-    // Stoichiometry already computed above; pH/color/temperature are not
-    // modeled for displacement reactions in this release — report honestly.
+    const resD = solutionPh(present, totalVolumeL);
+    if (resD) {
+      ph = { value: resD.ph, method: resD.method };
+      limitations.push(...resD.assumptions.map((a: string) => `pH model: ${a}`));
+    } else {
+      limitations.push("pH not modeled for this composition.");
+    }
     temperatureC = {
       value: input.temperatureC,
       method: "No temperature change modeled for single displacement in this release.",
     };
-    limitations.push(
-      "Final solution pH and color after displacement are not modeled in this release.",
-    );
   } else if (reaction.type === "metal-acid") {
     // Temperature rise from reaction enthalpy (computed first so the gas
     // volume below can use the final temperature).
@@ -605,11 +668,10 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
     }
 
     // pH from remaining composition (excess strong acid or neutral salt)
-    const resM = phFromRemainingMoles(remainingMoles, totalVolumeL);
+    const resM = solutionPh(present, totalVolumeL);
     if (resM) {
       const excessAcid = unreacted.find((u) => {
-        const rec = COMPOUNDS.find((c) => c.formula === u.formula);
-        return rec?.acidBase === "strong-acid";
+        return speciesByFormula(u.formula)?.acidBase === "strong-acid";
       });
       ph = {
         value: resM.ph,
@@ -623,11 +685,40 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
     }
   }
 
-  /* ---------------- observations ---------------- */
-  const observations: ReactionObservation[] = reaction.expectedObservations.map((o: ReactionObservation) => ({
-    key: o.key,
-    params: observationParams(o.key, lr, products, temperatureC?.value),
-  }));
+  /* ---------------- observations ----------------
+   * The record lists what this reaction can show; report only what these
+   * amounts really produce. */
+  const usedUpSolid = input.substances
+    .filter((sub) => sub.phase === "solid")
+    .map((sub) => resolveSpecies(sub.compoundId)?.formula)
+    .find((f) => f && reactantFormulas.has(f) && !unreacted.some((u) => u.formula === f));
+  const deltaT = (temperatureC?.value ?? input.temperatureC) - input.temperatureC;
+  const dissolvedColor = intrinsicColor(present, totalVolumeL);
+  const indicatorRecs = input.substances
+    .map((s) => resolveSpecies(s.compoundId))
+    .filter((c): c is NonNullable<typeof c> => !!c && !!c.indicator);
+  const isObserved = (key: ReactionObservation["key"]): boolean => {
+    if (key.startsWith("precipitate-")) return products.some((p) => p.phase === "s" && p.moles > 0);
+    switch (key) {
+      case "gas-evolved":
+        return products.some((p) => isGasProduct(p) && p.moles > 0);
+      case "solid-dissolved":
+        return usedUpSolid !== undefined;
+      case "temperature-rise":
+      case "solution-warm":
+        return deltaT >= NOTICEABLE_DT;
+      case "color-unchanged":
+        return !dissolvedColor && indicatorRecs.length === 0;
+      default:
+        return true;
+    }
+  };
+  const observations: ReactionObservation[] = reaction.expectedObservations
+    .filter((o) => isObserved(o.key))
+    .map((o) => ({
+      key: o.key,
+      params: observationParams(o.key, usedUpSolid, products, temperatureC?.value),
+    }));
 
   /* ---------------- graph series ---------------- */
   const graphSeries: GraphSeries[] = buildGraphSeries(
@@ -641,9 +732,6 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
 
   /* ---------------- solution color + acid–base indicators ---------------- */
   let solutionColor: SimulationResult["solutionColor"];
-  const indicatorRecs = input.substances
-    .map((s) => COMPOUND_BY_ID[s.compoundId])
-    .filter((c): c is NonNullable<typeof c> => !!c && !!c.indicator);
   if (ph && indicatorRecs.length > 0) {
     const ind = indicatorRecs[0];
     const col = indicatorColorAt(ind.indicator!, ph.value);
@@ -657,19 +745,7 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
       observations.push({ key: "color-change" });
     }
   } else {
-    const coloredFormula = Object.keys(remainingMoles).find(
-      (f) =>
-        remainingMoles[f] > 1e-12 &&
-        COMPOUNDS.find((c) => c.formula === f)?.colorHex !== undefined,
-    );
-    if (coloredFormula) {
-      const rec = COMPOUNDS.find((c) => c.formula === coloredFormula)!;
-      solutionColor = {
-        hex: rec.colorHex!,
-        name: rec.color ?? "solution color",
-        method: `Intrinsic color of ${rec.name} (data record)`,
-      };
-    }
+    solutionColor = dissolvedColor;
   }
 
   /* ---------------- assemble ---------------- */
@@ -689,6 +765,10 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
     products,
     unreacted,
     limitingReagent: { formula: lr.limitingFormula, moles: lr.limitingMoles },
+    consumed: balanced.parsed.reactants.map((sp, i) => ({
+      formula: sp.formula,
+      moles: balanced.reactantCoefficients[i] * lr.extentOfReaction,
+    })),
     calculated,
     ph,
     temperatureC,
@@ -703,7 +783,7 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
 
 function observationParams(
   key: ReactionObservation["key"],
-  lr: ReturnType<typeof limitingReagent>,
+  usedUpSolid: string | undefined,
   products: Array<{ formula: string; moles: number; phase?: string }>,
   temperatureC?: number,
 ): Record<string, number | string> {
@@ -712,7 +792,9 @@ function observationParams(
     params.temperatureC = temperatureC;
   }
   if (key.startsWith("precipitate-")) {
-    const precip = products.find((p) => p.phase === "s" && p.moles > 0);
+    const solids = products.filter((p) => p.phase === "s" && p.moles > 0);
+    const color = key.slice("precipitate-".length);
+    const precip = solids.find((p) => KSP_BY_SOLID[p.formula]?.color === color) ?? solids[0];
     if (precip) {
       params.moles = Math.round(precip.moles * 1e6) / 1e6;
       params.massG = Math.round(molesToMass(precip.moles, precip.formula) * 1000) / 1000;
@@ -727,7 +809,7 @@ function observationParams(
     }
   }
   if (key === "solid-dissolved") {
-    params.limiting = lr.limitingFormula;
+    params.limiting = usedUpSolid ?? "reactant";
   }
   return params;
 }
@@ -737,17 +819,14 @@ function buildGraphSeries(
   products: Array<{ formula: string; moles: number }>,
 ): GraphSeries[] {
   const species = [
-    ...reactants.map((r) => ({
-      label: `${r.formula} (initial ${r.initial.toFixed(4)} mol)`,
-      y: Math.max(0, r.initial - r.consumed),
-    })),
+    ...reactants.map((r) => ({ label: r.formula, y: Math.max(0, r.initial - r.consumed) })),
     ...products.map((p) => ({ label: p.formula, y: p.moles })),
   ];
   return [
     {
       id: "moles-after-reaction",
       label: "Moles of each species after reaction",
-      points: species.map((s, i) => ({ x: i + 1, y: s.y })),
+      points: species.map((s, i) => ({ x: i + 1, y: s.y, label: s.label })),
       xLabel: "Species (see Analysis list)",
       yLabel: "Moles",
       xUnit: "#",
@@ -769,7 +848,7 @@ const GAS_FORMULAS = new Set([
   "SO2", "H2S", "O3", "CO", "HF", "HBr", "HI",
 ]);
 
-function isGasProduct(p: {
+export function isGasProduct(p: {
   formula: string;
   phase?: string;
   phaseExplicit?: boolean;
@@ -810,160 +889,258 @@ function indicatorColorAt(
   return pick(ph >= mid ? ind.colorHigh : ind.colorLow);
 }
 
+/** One substance in the vessel after (or without) a reaction. */
+interface Present {
+  formula: string;
+  moles: number;
+  phase: PhaseLabel;
+}
+
+/** Tint of the first coloured species that is actually in solution. */
+function intrinsicColor(present: Present[], volumeL: number): SimulationResult["solutionColor"] {
+  for (const p of present) {
+    const rec = speciesByFormula(p.formula);
+    if (!rec?.colorHex) continue;
+    if (!(dissolvedMoles(rec, p.phase, p.moles, volumeL * 1000) > MOLE_EPS)) continue;
+    return {
+      hex: rec.colorHex,
+      // "blue (crystals)" describes the solid; the solution is just blue.
+      name: rec.color?.replace(/\s*\(.*\)/, "") ?? "solution color",
+      method: `Intrinsic color of ${rec.name} (data record)`,
+    };
+  }
+  return undefined;
+}
+
+type PhModel = { ph: number; method: string; assumptions: string[] };
+
 /**
- * pH from the remaining species keyed by formula.
+ * pH of everything in the vessel, or null when the composition is not modeled
+ * (e.g. buffers). Undissolved solids do not count — except hydroxides, whose
+ * saturated solution is basic: Ksp then fixes [OH⁻] (limewater ≈ pH 12.3).
+ */
+function solutionPh(present: Present[], volumeL: number): PhModel | null {
+  if (volumeL <= 0) return null;
+  const dissolved: Record<string, number> = {};
+  const hydroxides: Present[] = [];
+  for (const p of present) {
+    const rec = speciesByFormula(p.formula);
+    const isHydroxide = rec?.ions?.anions?.some((a) => a.sym === "OH") ?? false;
+    if (p.phase === "s" && isHydroxide && KSP_BY_SOLID[p.formula]) {
+      hydroxides.push(p);
+      continue;
+    }
+    const moles = rec ? dissolvedMoles(rec, p.phase, p.moles, volumeL * 1000) : p.moles;
+    if (moles > 0) dissolved[p.formula] = (dissolved[p.formula] ?? 0) + moles;
+  }
+
+  // Nothing dissolved (say, only metal in water) leaves plain water.
+  if (Object.keys(dissolved).length === 0 && present.length > 0) dissolved.H2O = volumeL * 55.5;
+
+  const inSolution = phFromRemainingMoles(dissolved, volumeL);
+  // A solution that is acidic or already strongly basic decides on its own.
+  if (hydroxides.length === 0 || (inSolution && inSolution.ph < 7)) return inSolution;
+
+  let best = inSolution;
+  for (const solid of hydroxides) {
+    const cation = speciesByFormula(solid.formula)!.ions!.cations![0];
+    let cationM = 0; // the same metal ion from other, dissolved salts
+    for (const [formula, moles] of Object.entries(dissolved)) {
+      const ion = speciesByFormula(formula)?.ions?.cations?.find(
+        (k) => k.sym === cation.sym && k.charge === cation.charge,
+      );
+      if (ion) cationM += (moles * (ion.count ?? 1)) / volumeL;
+    }
+    const ksp = KSP_BY_SOLID[solid.formula].ksp;
+    const n = cation.charge;
+    const startOH = Math.pow(10, (inSolution?.ph ?? 7) - 14);
+    // Solve (cM + s)·([OH⁻]₀ + n·s)ⁿ = Ksp for s, capped by the solid at hand.
+    let lo = 0;
+    let hi = solid.moles / volumeL;
+    for (let i = 0; i < 80; i++) {
+      const s = (lo + hi) / 2;
+      if ((cationM + s) * Math.pow(startOH + n * s, n) > ksp) hi = s;
+      else lo = s;
+    }
+    const ph = 14 + Math.log10(startOH + n * lo);
+    if (ph > (best?.ph ?? 7) + 0.005) {
+      best = {
+        ph,
+        method: `Saturated ${solid.formula} solution: [OH⁻] from Ksp = ${ksp.toExponential(1)}`,
+        assumptions: ["Undissolved hydroxide in equilibrium with its ions", "25 °C, activity = 1"],
+      };
+    }
+  }
+  return best;
+}
+
+/** How a dissolved salt shifts the pH: its own table entry, else its ions. */
+function hydrolysisOf(formula: string): HydrolysisEntry | null {
+  if (HYDROLYSIS[formula]) return HYDROLYSIS[formula];
+  const rec = speciesByFormula(formula);
+  if (!rec?.ions || (rec.acidBase && rec.acidBase !== "neutral")) return null;
+  if (isInsoluble(rec)) return null; // its ions are not in solution
+  const cation = rec.ions.cations?.[0];
+  const anion = rec.ions.anions?.[0];
+  // Pb²⁺ and Sn²⁺ also hydrolyse, but no constant is on record: claim nothing.
+  if (cation && (cation.sym === "Pb" || cation.sym === "Sn")) return null;
+  const ka = cation && CATION_KA[`${cation.sym}${cation.charge}`];
+  const kb = anion && ANION_KB[anion.sym];
+  // Both ions hydrolyse (ammonium acetate): [H⁺] ≈ √(Kw·Ka/Kb).
+  if (ka && kb) return { kind: "amphoteric", pka1: -Math.log10(ka), pka2: 14 + Math.log10(kb) };
+  if (ka) return { kind: "acidic", ka, per: cation.count ?? 1 };
+  if (kb) return { kind: "basic", kb, per: anion.count ?? 1 };
+  return null;
+}
+
+/** A weak acid or base in solution; `k` is its Ka or Kb. */
+interface WeakSpecies {
+  name: string;
+  mol: number;
+  k: number;
+  /** Conjugate pair it belongs to ("CH3COO", "NH3" …), if it has one here. */
+  pair: string | null;
+  /** Hydrolysing metal ion: a base would precipitate it, not just neutralise it. */
+  metalIon?: boolean;
+}
+
+/** Pairs that differ by a single proton, named after the base. */
+const CONJUGATE_PAIRS = new Set(["CH3COO", "F", "NO2", "NH3", "CO3"]);
+
+/**
+ * pH from the dissolved species keyed by formula.
  * Uses only sourced acid/base data (strong/weak, n-protons, Ka/Kb).
  * Returns null when the composition is not modeled (e.g. buffers).
  */
 function phFromRemainingMoles(
   molesByFormula: Record<string, number>,
   volumeL: number,
-): { ph: number; method: string; assumptions: string[] } | null {
+): PhModel | null {
   if (volumeL <= 0) return null;
   const assumptions: string[] = [];
   let strongH = 0;
   let strongOH = 0;
-  const weakAcids: Array<{ name: string; c: number; ka: number; mol: number; n: number }> = [];
-  const weakBases: Array<{ name: string; c: number; kb: number; mol: number; n: number }> = [];
-  const amphoteric: Array<{ formula: string; pka1: number; pka2: number }> = [];
+  const weakAcids: WeakSpecies[] = [];
+  const weakBases: WeakSpecies[] = [];
+  let amphoteric: Array<{ formula: string; mol: number; pka1: number; pka2: number }> = [];
   let neutralish = false;
 
   for (const [formula, mol] of Object.entries(molesByFormula)) {
-    if (!(mol > 1e-12)) continue;
+    if (!(mol > MOLE_EPS)) continue;
+    const rec = speciesByFormula(formula);
+    const anion = rec?.ions?.anions?.[0]?.sym;
+    const ammonium = rec?.ions?.cations?.[0]?.sym === "NH4";
     // Formula-keyed hydrolysis data wins over the record (product salts like
     // AlCl3 or NaHCO3 need behaviour their CompoundRecord does not carry).
-    const hyd = HYDROLYSIS[formula];
-    if (hyd) {
-      if (hyd.kind === "acidic") {
-        weakAcids.push({
-          name: `${formula} (salt hydrolysis)`,
-          c: (mol * hyd.per) / volumeL,
-          ka: hyd.ka,
-          mol: mol * hyd.per,
-          n: 1,
-        });
-        assumptions.push(
-          `${formula}: metal-ion hydrolysis modeled as a weak acid (Ka ≈ ${hyd.ka.toExponential(1)}, approximate aquo-ion constant).`,
-        );
-        continue;
-      }
-      if (hyd.kind === "basic") {
-        weakBases.push({
-          name: `${formula} (salt hydrolysis)`,
-          c: (mol * hyd.per) / volumeL,
-          kb: hyd.kb,
-          mol: mol * hyd.per,
-          n: 1,
-        });
-        assumptions.push(
-          `${formula}: anion hydrolysis modeled as a weak base (Kb ≈ ${hyd.kb.toExponential(1)}).`,
-        );
-        continue;
-      }
-      amphoteric.push({ formula, pka1: hyd.pka1, pka2: hyd.pka2 });
-      continue;
-    }
-    const rec = COMPOUNDS.find((c) => c.formula === formula);
-    if (!rec) continue; // water, gases, salts without acid/base records
-    if (rec.acidBase === "strong-acid") strongH += mol * (rec.nProtons ?? 1);
-    else if (rec.acidBase === "strong-base") strongOH += mol * (rec.nHydroxides ?? 1);
-    else if (rec.acidBase === "weak-acid") {
+    const hyd = hydrolysisOf(formula);
+    if (hyd?.kind === "acidic") {
+      weakAcids.push({
+        name: `${formula} (salt hydrolysis)`,
+        mol: mol * hyd.per,
+        k: hyd.ka,
+        pair: ammonium ? "NH3" : null,
+        metalIon: !ammonium,
+      });
+      assumptions.push(
+        `${formula}: ${ammonium ? "ammonium" : "metal-ion"} hydrolysis modeled as a weak acid (Ka ≈ ${hyd.ka.toExponential(1)}${ammonium ? "" : ", approximate aquo-ion constant"}).`,
+      );
+    } else if (hyd?.kind === "basic") {
+      weakBases.push({
+        name: `${formula} (salt hydrolysis)`,
+        mol: mol * hyd.per,
+        k: hyd.kb,
+        pair: anion && CONJUGATE_PAIRS.has(anion) ? anion : null,
+      });
+      assumptions.push(
+        `${formula}: anion hydrolysis modeled as a weak base (Kb ≈ ${hyd.kb.toExponential(1)}).`,
+      );
+    } else if (hyd) {
+      amphoteric.push({ formula, mol, pka1: hyd.pka1, pka2: hyd.pka2 });
+    } else if (!rec) {
+      continue; // no record → no acid/base claim
+    } else if (rec.acidBase === "strong-acid") {
+      strongH += mol * (rec.nProtons ?? 1);
+    } else if (rec.acidBase === "strong-base") {
+      strongOH += mol * (rec.nHydroxides ?? 1);
+    } else if (rec.acidBase === "weak-acid") {
       if (!rec.ka) return null;
-      weakAcids.push({ name: rec.name, c: mol / volumeL, ka: rec.ka, mol, n: rec.nProtons ?? 1 });
+      const pair = rec.conjugateMolecule ?? ((rec.nProtons ?? 1) === 1 ? anion : undefined);
+      weakAcids.push({
+        name: rec.name,
+        mol,
+        k: rec.ka,
+        pair: pair && CONJUGATE_PAIRS.has(pair) ? pair : null,
+      });
     } else if (rec.acidBase === "weak-base") {
       if (!rec.kb) return null;
-      weakBases.push({ name: rec.name, c: mol / volumeL, kb: rec.kb, mol, n: rec.nHydroxides ?? 1 });
+      const pair = rec.conjugateCation ? "NH3" : anion;
+      weakBases.push({
+        name: rec.name,
+        mol,
+        k: rec.kb,
+        pair: pair && CONJUGATE_PAIRS.has(pair) ? pair : null,
+      });
     } else neutralish = true;
   }
 
-  // Buffer mixtures (weak acid + weak base both present) are not sourced.
-  if (weakAcids.length > 0 && weakBases.length > 0) return null;
-
-  const eps = 1e-12;
-  const neutralResult = () => ({
-    ph: 7,
-    method: "Neutral salt solution → pH 7 at 25 °C (approximate)",
-    assumptions: [...assumptions, "Neutral salts only — hydrolysis effects ignored."],
-  });
-
-  const net = strongH - strongOH;
-  if (net > eps) {
-    let excess = net;
-    for (const wb of weakBases) {
-      const cap = wb.mol * wb.n;
-      if (excess > cap + eps) {
-        excess -= cap;
-        wb.mol = 0;
-      } else {
-        wb.mol -= excess / wb.n;
-        excess = 0;
-        break;
-      }
+  // HCO3⁻ next to CO3²⁻ is the acid half of that pair, not an amphoteric salt.
+  if (weakBases.some((b) => b.pair === "CO3")) {
+    for (const a of amphoteric.filter((x) => x.formula === "NaHCO3")) {
+      weakAcids.push({ name: a.formula, mol: a.mol, k: Math.pow(10, -a.pka2), pair: "CO3" });
     }
-    if (excess > eps) {
-      const r = phNeutralization(excess, 0, volumeL);
-      return {
-        ph: r.ph,
-        method: `${r.method} (strong acid excess)`,
-        assumptions: [...r.assumptions, ...assumptions],
-      };
-    }
-    const remainingWb = weakBases.filter((w) => w.mol > eps);
-    if (remainingWb.length > 0) {
-      const dom = remainingWb.reduce((a, b) => (a.c >= b.c ? a : b));
-      const r = phWeakBase(dom.c, dom.kb);
-      return {
-        ph: r.ph,
-        method: `${r.method} (weak base: ${dom.name})`,
-        assumptions: [...r.assumptions, ...assumptions],
-      };
-    }
-    return neutralResult();
-  }
-  if (net < -eps) {
-    let excess = -net;
-    for (const wa of weakAcids) {
-      const cap = wa.mol * wa.n;
-      if (excess > cap + eps) {
-        excess -= cap;
-        wa.mol = 0;
-      } else {
-        wa.mol -= excess / wa.n;
-        excess = 0;
-        break;
-      }
-    }
-    if (excess > eps) {
-      const r = phNeutralization(0, excess, volumeL);
-      return {
-        ph: r.ph,
-        method: `${r.method} (strong base excess)`,
-        assumptions: [...r.assumptions, ...assumptions],
-      };
-    }
-    const remainingWa = weakAcids.filter((w) => w.mol > eps);
-    if (remainingWa.length > 0) {
-      const dom = remainingWa.reduce((a, b) => (a.c >= b.c ? a : b));
-      const r = phWeakAcid(dom.c, dom.ka);
-      return {
-        ph: r.ph,
-        method: `${r.method} (weak acid: ${dom.name})`,
-        assumptions: [...r.assumptions, ...assumptions],
-      };
-    }
-    return neutralResult();
+    amphoteric = amphoteric.filter((x) => x.formula !== "NaHCO3");
   }
 
-  // Exact neutralization (or nothing acidic/basic at all).
-  if (weakAcids.length > 0) {
-    const dom = weakAcids.reduce((a, b) => (a.c >= b.c ? a : b));
-    const r = phWeakAcid(dom.c, dom.ka);
-    return { ph: r.ph, method: `${r.method} (weak acid: ${dom.name})`, assumptions: [...r.assumptions, ...assumptions] };
+  // Strong acid (or base) left in the mixture first converts the weak base (or
+  // acid) present; what remains of it then sets the pH on its own.
+  let excess = Math.abs(strongH - strongOH);
+  const acidic = strongH > strongOH;
+  const partners = acidic ? weakBases : weakAcids;
+  const formed = acidic ? weakAcids : weakBases;
+  for (const w of [...partners].sort((x, y) => y.k - x.k)) {
+    if (!(excess > MOLE_EPS)) break;
+    const take = Math.min(excess, w.mol);
+    excess -= take;
+    w.mol -= take;
+    if (excess > MOLE_EPS) continue; // used up completely; the strong one dominates
+    if (w.metalIon || !w.pair) return null; // what forms is not on record
+    formed.push({ name: w.name, mol: take, k: KW_25C / w.k, pair: w.pair });
   }
-  if (weakBases.length > 0) {
-    const dom = weakBases.reduce((a, b) => (a.c >= b.c ? a : b));
-    const r = phWeakBase(dom.c, dom.kb);
-    return { ph: r.ph, method: `${r.method} (weak base: ${dom.name})`, assumptions: [...r.assumptions, ...assumptions] };
+  if (excess > MOLE_EPS) {
+    const r = acidic
+      ? phNeutralization(excess, 0, volumeL)
+      : phNeutralization(0, excess, volumeL);
+    return {
+      ph: r.ph,
+      method: `${r.method} (strong ${acidic ? "acid" : "base"} excess)`,
+      assumptions: [...r.assumptions, ...assumptions],
+    };
+  }
+
+  const acids = weakAcids.filter((w) => w.mol > MOLE_EPS);
+  const bases = weakBases.filter((w) => w.mol > MOLE_EPS);
+  const total = (list: WeakSpecies[]) => list.reduce((sum, w) => sum + w.mol, 0) / volumeL;
+  if (acids.length > 0 && bases.length > 0) {
+    // A weak acid with its own conjugate base is a buffer; any other mixture
+    // of weak acids and bases is not modeled.
+    const pair = acids[0].pair;
+    if (!pair || ![...acids, ...bases].every((w) => w.pair === pair)) return null;
+    const r = phConjugatePair(total(acids), total(bases), acids[0].k);
+    return { ph: r.ph, method: r.method, assumptions: [...r.assumptions, ...assumptions] };
+  }
+  if (acids.length > 0 || bases.length > 0) {
+    // The largest K·C sets the pH, not simply the most concentrated species:
+    // carbonate outweighs acetate.
+    const list = acids.length > 0 ? acids : bases;
+    const lead = list.reduce((x, y) => (x.k * x.mol >= y.k * y.mol ? x : y));
+    // Na2CO3 and K2CO3 supply the same base: count them together.
+    const conc = total(list.filter((w) => w === lead || (w.pair && w.pair === lead.pair)));
+    const r = acids.length > 0 ? phWeakAcid(conc, lead.k) : phWeakBase(conc, lead.k);
+    return {
+      ph: r.ph,
+      method: `${r.method} (weak ${acids.length > 0 ? "acid" : "base"}: ${lead.name})`,
+      assumptions: [...r.assumptions, ...assumptions],
+    };
   }
   if (amphoteric.length > 0) {
     const ph =
@@ -978,7 +1155,11 @@ function phFromRemainingMoles(
     };
   }
   if (neutralish || Object.keys(molesByFormula).length > 0) {
-    return neutralResult();
+    return {
+      ph: 7,
+      method: "Neutral salt solution → pH 7 at 25 °C (approximate)",
+      assumptions: [...assumptions, "Neutral salts only — hydrolysis effects ignored."],
+    };
   }
   return null;
 }

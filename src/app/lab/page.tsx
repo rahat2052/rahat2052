@@ -8,11 +8,13 @@
  * actual contents of each container (never from predefined scripts).
  * Predefined experiments live in the Experiment Library as tutorials.
  */
-import { useCallback, useMemo, useState } from "react";
-import type { CompoundRecord, EquipmentId, SimulationResult } from "@/domain/types";
-import { runSimulationCached } from "@/engines/chemistry/memo";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CompoundRecord, EquipmentId, LabItem, SimulationResult } from "@/domain/types";
 import { isContainer } from "@/data/equipment";
+import { itemName } from "@/components/lab/names";
 import { useI18n } from "@/i18n/I18nProvider";
+import { MODEL_VERSION } from "@/engines/chemistry/simulate";
+import { containerView, type ContainerView } from "@/state/container-view";
 import { useWorkspace, buildWorkspaceInput } from "@/state/workspace-store";
 import {
   listSavedExperiments,
@@ -28,6 +30,12 @@ import type { AddSubstancePayload } from "@/state/workspace-store";
 
 type Sheet = "palette" | "properties" | "analysis" | null;
 
+/** Panels are columns from this width on, bottom sheets below it. */
+const isDesktop = () => window.matchMedia?.("(min-width: 1024px)").matches ?? true;
+
+/** How much of the results panel must be in view for a new result to be seen. */
+const RESULTS_PEEK_PX = 300;
+
 export default function LabPage() {
   const { t, locale } = useI18n();
   const L = useCallback((en: string, bn: string) => (locale === "bn" ? bn : en), [locale]);
@@ -35,12 +43,13 @@ export default function LabPage() {
   const items = useWorkspace((s) => s.items);
   const selectedId = useWorkspace((s) => s.selectedId);
   const canUndo = useWorkspace((s) => s.past.length > 0);
-  const canRedo = useWorkspace((s) => s.future.length > 0);
+  const undoneSteps = useWorkspace((s) => s.future.length);
   const addEquipment = useWorkspace((s) => s.addEquipment);
   const select = useWorkspace((s) => s.select);
   const moveItem = useWorkspace((s) => s.moveItem);
   const addSubstanceStore = useWorkspace((s) => s.addSubstance);
   const transfer = useWorkspace((s) => s.transfer);
+  const mix = useWorkspace((s) => s.mix);
   const setTemperature = useWorkspace((s) => s.setTemperature);
   const adjustTemperature = useWorkspace((s) => s.adjustTemperature);
   const filterStore = useWorkspace((s) => s.filter);
@@ -56,7 +65,17 @@ export default function LabPage() {
   const tutorialSeed = useWorkspace((s) => s.tutorialSeed);
   const getSnapshot = useWorkspace((s) => s.getSnapshot);
 
-  const [pendingChemical, setPendingChemical] = useState<CompoundRecord | null>(null);
+  /** Chemical picked in the palette; `n` counts picks so repeats register too. */
+  const [picked, setPicked] = useState<{ rec: CompoundRecord; n: number } | null>(null);
+  /** Pouring by tapping the receiving container on the bench. */
+  const [pendingPour, setPour] = useState<{ fromId: string; volumeMl?: number } | null>(null);
+  const [pourError, setPourError] = useState<string | null>(null);
+  /** The container last worked with: its results stay up while a tool is selected. */
+  const [lastContainerId, setLastContainerId] = useState<string | null>(null);
+  /** Results asked for although another item is selected (flask of a titration). */
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const [resultTick, setResultTick] = useState(0);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
@@ -70,23 +89,23 @@ export default function LabPage() {
     [items, selectedId],
   );
 
-  /** Engine analysis for every container (deterministic, from contents). */
-  const analyses = useMemo(() => {
-    const out: Record<string, SimulationResult> = {};
+  /** Results per container: its latest reaction, or the properties of what is in it. */
+  const views = useMemo(() => {
+    const out: Record<string, ContainerView> = {};
     for (const item of items) {
-      if (!isContainer(item.equipmentId)) continue;
-      if (item.contents.length === 0) continue;
-      const input = buildWorkspaceInput(item);
-      if (input.substances.length === 0) continue;
-      out[item.instanceId] = runSimulationCached(input);
+      const view = isContainer(item.equipmentId) ? containerView(item) : null;
+      if (view) out[item.instanceId] = view;
     }
     return out;
   }, [items]);
 
-  const selectedAnalysis = selected ? analyses[selected.instanceId] ?? null : null;
-
   /** Visuals per bench item — engine numbers only (Phase 3). */
-  const visuals = useMemo(() => deriveVisuals(items, analyses), [items, analyses]);
+  const visuals = useMemo(() => {
+    const results: Record<string, SimulationResult> = {};
+    // A set-up that is not mixed yet shows its reagents, not the outcome.
+    for (const [id, view] of Object.entries(views)) if (!view.unmixed) results[id] = view.result;
+    return deriveVisuals(items, results);
+  }, [items, views]);
 
   const otherContainers = useMemo(
     () => items.filter((i) => i.instanceId !== selectedId && isContainer(i.equipmentId)),
@@ -94,26 +113,97 @@ export default function LabPage() {
   );
 
   const containerSelected = !!selected && isContainer(selected.equipmentId);
+  const firstContainer = items.find((i) => isContainer(i.equipmentId)) ?? null;
+  const name = (item: LabItem) => itemName(item, locale);
+
+  // With a tool selected (funnel, stirrer …) the results of the container it
+  // was used on stay visible.
+  const byId = (id: string | null) => items.find((i) => i.instanceId === id);
+  // A pour ends with its source (bench cleared, vessel removed, undone).
+  const pour = pendingPour && byId(pendingPour.fromId) ? pendingPour : null;
+  const shown =
+    byId(pinnedId) ?? (containerSelected ? selected : (byId(lastContainerId) ?? firstContainer));
+  const shownView = shown ? (views[shown.instanceId] ?? null) : null;
+
+  const selectItem = useCallback(
+    (id: string) => {
+      select(id);
+      setPinnedId(null);
+      const item = useWorkspace.getState().items.find((i) => i.instanceId === id);
+      if (item && isContainer(item.equipmentId)) setLastContainerId(id);
+    },
+    [select],
+  );
+
+  /** Bring the results panel into view: opens its sheet on a phone. */
+  const showResults = useCallback(() => {
+    if (!isDesktop()) setSheet("analysis");
+    setResultTick((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    const el = resultsRef.current;
+    if (resultTick === 0 || !el || !isDesktop()) return;
+    const { top, height } = el.getBoundingClientRect();
+    const hidden = top + Math.min(height, RESULTS_PEEK_PX) - window.innerHeight;
+    if (hidden > 0) {
+      const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      window.scrollBy({ top: hidden, behavior: calm ? "auto" : "smooth" });
+    }
+  }, [resultTick]);
+
+  /** Pour, then follow the liquid: select the receiver and show its results. */
+  const pourInto = useCallback(
+    (fromId: string, toId: string, volumeMl?: number) => {
+      const res = transfer(fromId, toId, volumeMl);
+      if (res.ok) {
+        selectItem(toId);
+        showResults();
+      }
+      return res;
+    },
+    [transfer, selectItem, showResults],
+  );
+
+  const pickChemical = (rec: CompoundRecord) => {
+    if (!containerSelected && firstContainer) selectItem(firstContainer.instanceId);
+    setPicked((p) => ({ rec, n: (p?.n ?? 0) + 1 }));
+    if (!isDesktop()) setSheet("properties");
+  };
+
+  // Escape cancels a pending pour.
+  useEffect(() => {
+    if (!pendingPour) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPour(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pendingPour]);
 
   /* ---------------- save / open ---------------- */
   const doSave = useCallback(async () => {
     const name = saveName.trim() || L("Workbench session", "ওয়ার্কবেঞ্চ সেশন");
     const now = new Date().toISOString();
-    const input = selected
-      ? buildWorkspaceInput(selected)
-      : { substances: [], temperatureC: 25, totalVolumeMl: 0, modelVersion: "chem-sim/1.0.0" };
+    // The report is about the container on screen, else the first with results.
+    const subject = shownView ? shown : (items.find((i) => views[i.instanceId]) ?? null);
+    const result = subject ? views[subject.instanceId]?.result : undefined;
+    const input =
+      result?.input ??
+      (subject
+        ? buildWorkspaceInput(subject)
+        : { substances: [], temperatureC: 25, totalVolumeMl: 0, modelVersion: MODEL_VERSION });
     await saveExperiment({
       id: newId("ws"),
       name,
       createdAt: now,
       updatedAt: now,
       input,
+      result,
       workspace: getSnapshot(),
       notes: [],
     });
     setSaveMsg(L("Saved locally.", "স্থানীয়ভাবে সংরক্ষিত হয়েছে।"));
     setSaveName("");
-  }, [saveName, selected, getSnapshot, L]);
+  }, [saveName, shown, shownView, items, views, getSnapshot, L]);
 
   const refreshSaved = useCallback(async () => {
     const list = await listSavedExperiments();
@@ -161,11 +251,25 @@ export default function LabPage() {
     [savedList, loadWorkspace],
   );
 
-  /* ---------------- panel wrappers (mobile sheets) ---------------- */
+  /* ---------------- panel wrappers ----------------
+   * Below `lg` a panel is a bottom sheet with its own close button; from `lg`
+   * on it is a column that stays in view and scrolls inside itself. */
   const sheetClasses = (which: Sheet) =>
-    sheet === which
-      ? "fixed inset-x-0 bottom-0 z-40 max-h-[72vh] overflow-hidden p-2 pb-16 animate-[slideUp_.2s_ease-out]"
-      : "hidden lg:flex lg:flex-col lg:min-h-0";
+    `${
+      sheet === which
+        ? "fixed inset-x-0 bottom-0 z-40 flex max-h-[82dvh] flex-col gap-2 p-2 animate-[slideUp_.2s_ease-out]"
+        : "hidden"
+    } lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-16 lg:z-auto lg:flex lg:h-[calc(100dvh-10.5rem)] lg:min-h-[420px] lg:max-h-none lg:flex-col lg:p-0 lg:animate-none`;
+  const closeSheet = (
+    <button
+      type="button"
+      onClick={() => setSheet(null)}
+      className="btn btn-secondary shrink-0 self-end lg:hidden"
+      data-testid="sheet-close"
+    >
+      ✕ {L("Close", "বন্ধ করুন")}
+    </button>
+  );
 
   return (
     <div className="mx-auto max-w-[1500px] px-3 sm:px-4 py-4 flex flex-col gap-3 min-h-[calc(100vh-8rem)]">
@@ -181,7 +285,7 @@ export default function LabPage() {
                 "নির্দিষ্ট ইঞ্জিন — প্রতিটি সংখ্যা গণনা করা, অনুমান নয়",
               )}
             >
-              chem-sim/1.0.0 · 2D
+              {MODEL_VERSION} · 2D
             </span>
           </div>
           <p className="text-xs text-text-faint">
@@ -204,7 +308,7 @@ export default function LabPage() {
           </button>
           <button
             onClick={redo}
-            disabled={!canRedo}
+            disabled={undoneSteps === 0}
             className="btn px-2.5"
             aria-label={L("Redo", "পুনরাবৃত্তি")}
             title={L("Redo", "পুনরাবৃত্তি")}
@@ -242,7 +346,7 @@ export default function LabPage() {
       </header>
 
       {/* mobile sheet switcher */}
-      <div className="flex gap-2 lg:hidden" role="group" aria-label="Panels">
+      <div className="relative flex gap-2 lg:hidden" role="group" aria-label="Panels">
         {(
           [
             ["palette", L("Equipment & chemicals", "সরঞ্জাজাদি ও রসায়ন")],
@@ -253,7 +357,7 @@ export default function LabPage() {
           <button
             key={key}
             onClick={() => setSheet(sheet === key ? null : key)}
-            className={`btn flex-1 ${sheet === key ? "btn-primary" : ""}`}
+            className={`btn min-w-0 flex-1 !px-2 ${sheet === key ? "btn-primary" : ""}`}
             data-testid={`sheet-${key}`}
           >
             {label}
@@ -262,75 +366,126 @@ export default function LabPage() {
       </div>
 
       {/* main grid */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)_320px] gap-3 min-h-0">
+      <div className="flex-1 grid grid-cols-1 items-start lg:grid-cols-[280px_minmax(0,1fr)_320px] gap-3">
         {/* left palette */}
         <div className={sheetClasses("palette")}>
+          {closeSheet}
           <PalettePanel
-            onAddEquipment={(id: EquipmentId) => addEquipment(id)}
-            onPickChemical={(rec) => {
-              setPendingChemical(rec);
-              if (!containerSelected) {
-                // Auto-select first container for smoother flow.
-                const first = items.find((i) => isContainer(i.equipmentId));
-                if (first) select(first.instanceId);
-              }
-              setSheet("properties");
+            onAddEquipment={(id: EquipmentId) => {
+              selectItem(addEquipment(id));
             }}
-            containerSelected={containerSelected}
+            onPickChemical={pickChemical}
+            target={containerSelected ? name(selected) : firstContainer ? name(firstContainer) : null}
           />
         </div>
 
         {/* bench */}
-        <div className="flex flex-col gap-3 min-h-0">
-          <div className="relative flex-1 min-h-[420px] lg:min-h-[520px]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="relative h-[430px] lg:h-[clamp(430px,60vh,620px)]">
             <LabBench
               items={items}
               selectedId={selectedId}
               visuals={visuals}
-              pourSourceId={null}
-              onSelect={select}
+              pourSourceId={pour?.fromId ?? null}
+              onSelect={selectItem}
               onMove={moveItem}
-              onPourTarget={() => undefined}
+              onPourTarget={(toId) => {
+                if (!pour) return;
+                const res = pourInto(pour.fromId, toId, pour.volumeMl);
+                setPourError(res.ok ? null : L(res.error ?? "", res.errorBn ?? res.error ?? ""));
+                setPour(null);
+              }}
             />
+            {(pour || pourError) && (
+              <div
+                role="status"
+                className="absolute inset-x-2 top-2 z-30 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-bg-elevated px-3 py-2 text-xs text-amber-300"
+                data-testid="pour-banner"
+              >
+                <span>
+                  {pour
+                    ? L("Tap the container to pour into.", "যে পাত্রে ঢালবেন সেটিতে ট্যাপ করুন।")
+                    : pourError}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary !min-h-8 !px-2.5 !py-1 !text-xs"
+                  onClick={() => {
+                    setPour(null);
+                    setPourError(null);
+                  }}
+                  data-testid="pour-cancel"
+                >
+                  {pour ? L("Cancel", "বাতিল") : L("OK", "ঠিক আছে")}
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* analysis — bottom panel (desktop) / sheet (mobile) */}
+          {/* results — below the bench (desktop) / sheet (mobile) */}
           <div
-            className={
+            ref={resultsRef}
+            className={`${
               sheet === "analysis"
-                ? "fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto bg-surface border-t border-border p-3 pb-16"
-                : "hidden lg:block"
-            }
+                ? "fixed inset-x-0 bottom-0 z-40 flex max-h-[82dvh] flex-col gap-2 overflow-y-auto rounded-t-xl border-t border-border bg-surface p-3"
+                : "hidden"
+            } lg:static lg:z-auto lg:block lg:max-h-none lg:overflow-visible lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0`}
             data-testid="analysis-wrap"
           >
+            <div className="sticky top-0 z-10 flex justify-end lg:hidden">{closeSheet}</div>
             <AnalysisPanel
-              item={selected}
-              analysis={selectedAnalysis}
-              titration={selected ? titrationLogs[selected.instanceId] ?? null : null}
+              item={shown}
+              name={shown ? name(shown) : undefined}
+              view={shownView}
+              titration={shown ? (titrationLogs[shown.instanceId] ?? null) : null}
             />
           </div>
         </div>
 
         {/* right properties */}
         <div className={sheetClasses("properties")}>
+          {closeSheet}
           <PropertiesPanel
             item={selected}
-            analysis={selectedAnalysis}
+            view={selected ? (views[selected.instanceId] ?? null) : null}
             otherContainers={otherContainers}
-            pendingChemical={pendingChemical}
+            picked={picked}
+            undoneSteps={undoneSteps}
             onAddSubstance={(payload: AddSubstancePayload) => {
-              if (!selected) return { ok: false, error: "Select a container first." };
-              return addSubstanceStore(selected.instanceId, payload);
+              if (!selected) {
+                return {
+                  ok: false,
+                  error: "Select a container first.",
+                  errorBn: "প্রথমে একটি পাত্র নির্বাচন করুন।",
+                };
+              }
+              return addSubstanceStore(selected.instanceId, payload, { react: true });
             }}
-            onTransfer={(toId) => {
-              if (!selected) return { ok: false, error: "Nothing selected." };
-              return transfer(selected.instanceId, toId);
+            onMix={(instanceId) => mix(instanceId)}
+            onTransfer={(toId, volumeMl) =>
+              selected
+                ? pourInto(selected.instanceId, toId, volumeMl)
+                : { ok: false, error: "Nothing selected.", errorBn: "কিছু নির্বাচন করা হয়নি।" }
+            }
+            onPourOnBench={(volumeMl) => {
+              if (!selected) return;
+              setPourError(null);
+              setPour({ fromId: selected.instanceId, volumeMl });
+              setSheet(null);
+            }}
+            onShowResults={(instanceId) => {
+              setPinnedId(instanceId);
+              showResults();
             }}
             onSetTemperature={(c) => selected && setTemperature(selected.instanceId, c)}
             onAdjustTemperature={(d) => selected && adjustTemperature(selected.instanceId, d)}
-            onAdjustTemperatureFor={(instanceId, d) => adjustTemperature(instanceId, d)}
+            onAdjustTemperatureFor={adjustTemperature}
             onFilter={(sourceId, targetId) => filterStore(sourceId, targetId)}
-            onDeliver={(fromId, toId, mL) => deliverStore(fromId, toId, mL)}
+            onDeliver={(fromId, toId, mL) => {
+              const res = deliverStore(fromId, toId, mL);
+              if (res.ok) setPinnedId(toId); // follow the flask, keep the burette selected
+              return res;
+            }}
             onResetTitration={(flaskId) => resetTitrationStore(flaskId)}
             onClearContents={() => selected && clearContents(selected.instanceId)}
             onRemove={() => selected && removeItem(selected.instanceId)}

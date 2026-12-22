@@ -7,7 +7,7 @@
  *
  * Sources are recorded per reaction in DATA_SOURCES.md.
  */
-import type { ReactionRecord } from "@/domain/types";
+import type { ReactionRecord, ReactionType } from "@/domain/types";
 
 export const REACTIONS: ReactionRecord[] = [
   {
@@ -570,6 +570,7 @@ export const REACTIONS: ReactionRecord[] = [
         anionReactantId: "naoh",
         catIons: 1,
         anionIons: 1,
+        anExp: 2,
         observationKey: "precipitate-blue",
         colorHex: "#4aa3c7",
       },
@@ -691,9 +692,27 @@ export const REACTION_BY_ID: Record<string, ReactionRecord> = Object.fromEntries
 );
 
 /**
+ * Which reaction family goes first when several registered reactions compete
+ * for the same reagent: acid and base meet almost instantly, a solid metal
+ * reacts slowest.
+ */
+const FAMILY_ORDER: Record<ReactionType, number> = {
+  "acid-base-neutralization": 0,
+  "gas-evolution": 1,
+  "acid-displacement": 2,
+  precipitation: 3,
+  "metal-acid": 4,
+  "single-displacement": 5,
+  redox: 6,
+  synthesis: 7,
+  decomposition: 8,
+};
+
+/**
  * All registered reactions whose reactants are ALL present in the given
  * ids (subset match — extra spectators/products in the container do not
- * block matching). Sorted most-specific-first (most reactants, then id).
+ * block matching). Sorted most-specific-first (most reactants, then reaction
+ * family, then id).
  * Returns [] when no supported reaction matches — callers must show
  * "not modeled" rather than inventing an outcome.
  */
@@ -707,7 +726,7 @@ export function findReactionsForReactants(
     return ids.every((id) => present.has(id));
   }).sort((a, b) => {
     const diff = (b.reactantCompoundIds?.length ?? 0) - (a.reactantCompoundIds?.length ?? 0);
-    return diff !== 0 ? diff : a.id.localeCompare(b.id);
+    return diff || FAMILY_ORDER[a.type] - FAMILY_ORDER[b.type] || a.id.localeCompare(b.id);
   });
 }
 

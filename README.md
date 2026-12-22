@@ -14,17 +14,19 @@ Physics and Biology are honest "coming later" stubs (no simulated behavior is fa
   - **Searchable chemical inventory** (68 sourced compounds: acids, bases, salts,
     metals, indicators, solvents, oxides and organics) with formula, molar mass, state,
     solubility, safety and model data
-  - **Add** solids (g/mol), solutions (M × mL) or liquids (mL); **pour**
-    between containers; heat/cool; clear/remove; **undo/redo**; save & reopen
-    locally
+  - **Add** solids (g/mol), solutions (M × mL) or liquids (mL); **pour** all or a
+    measured part between containers; **mix**, titrate, filter; heat/cool;
+    clear/remove; **undo/redo**; save & reopen locally
+  - Substances **react when they meet**: products replace reactants in the
+    container, gas escapes, the temperature changes
   - **Right properties panel** + **bottom analysis panel** (live volume,
     temperature, pH, color chips + observations, calculated quantities,
     warnings, limitations); a particle mini-view uses engine product/unreacted moles and
     phase data for schematic scaled dots, with a bilingual note (never a literal particle
     count); mobile uses collapsible bottom sheets
-- **Chemistry Engine** (`chem-sim/1.0.0`): exact rational equation balancing,
+- **Chemistry Engine** (`chem-sim/1.1.0`): exact rational equation balancing,
   stoichiometry, limiting reagent, concentration/dilution, pH models (incl.
-  weak acids/bases and salt hydrolysis), ideal gas law, enthalpy-based
+  weak acids/bases, buffers and salt hydrolysis), ideal gas law, enthalpy-based
   temperature rise, Ksp precipitation, acid–base indicator colors — the engine
   evaluates **actual container contents** (subset matching). Unsupported
   combinations are reported as `no-reaction`/`not-modeled` with explicit
@@ -57,9 +59,10 @@ npm run dev        # http://localhost:3000
 Other commands:
 
 ```bash
-npm test           # 282 unit tests
-npx vitest run      # full suite: 316 tests (282 unit + 34 integration; 15 files)
+npm test           # 379 unit tests
+npx vitest run      # full suite: 431 tests (379 unit + 52 integration; 20 files)
 npm run test:browser  # 23 real-Chromium journeys (needs `npm run build` + start)
+npm run test:workflow # the lab workflow with real clicks and taps (same server)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint
 npm run build      # production build (next build)
@@ -69,6 +72,7 @@ npm run build      # production build (next build)
 
 | Document | Contents |
 | --- | --- |
+| [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) | Latest work: root causes, what works now, test results, limitations |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, data flow, state, rendering decisions |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Milestones and acceptance criteria |
 | [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | What is done / in progress / deferred |

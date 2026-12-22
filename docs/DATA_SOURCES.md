@@ -71,6 +71,7 @@ stoichiometry in [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md).
 | `s4-solubility-products` | CRC solubility-product data and reference tables |
 | `s4-crc-activity-series` | CRC standard-potential / activity-series reference data |
 | `s5-nist-webbook` | NIST Chemistry WebBook (thermochemical data) |
+| `s6-solubility-25c` | Solubility of salts and hydroxides at 25 °C, g per 100 g of water: table of the CKE (Polish Central Examination Board) booklet of formulas and constants, read at tutall.app/en/tools/chemistry/solubility-table on 2026-12-22. Used for `SOLUBILITY_25C` and for ten inventory records that had no value (KI, NaBr, KBr, Pb(NO₃)₂, ZnSO₄, Al₂(SO₄)₃, SnCl₂, AlCl₃, FeCl₂, Ba(OH)₂) |
 
 ## 5. Code & assets
 

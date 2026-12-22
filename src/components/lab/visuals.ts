@@ -1,12 +1,14 @@
 /**
  * Bench visuals derived from REAL engine results — every number the glyphs
  * show (bubble count, precipitate layer height, dissolved solids, colours)
- * comes from the same SimulationResult the analysis panel renders, never
- * from decoration constants.
+ * comes from the container's contents and from the same SimulationResult the
+ * analysis panel renders, never from decoration constants.
  */
-import { COMPOUND_BY_ID } from "@/data/compounds";
-import { liquidVolumeMl } from "@/state/workspace-store";
 import type { LabItem, SimulationResult } from "@/domain/types";
+import { contentGrams, contentMoles } from "@/engines/chemistry/container";
+import { KSP_BY_SOLID } from "@/engines/chemistry/rules/data";
+import { resolveSpecies } from "@/engines/chemistry/species";
+import { liquidVolumeMl } from "@/state/workspace-store";
 
 /** Observation key → precipitate colour on the bench. */
 export const PRECIPITATE_HEX: Record<string, string> = {
@@ -58,6 +60,14 @@ function num(v: number | string | undefined): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** Fraction of a solid that the predicted reaction leaves over (1 = untouched). */
+function remainingShare(formula: string, moles: number, predicted: SimulationResult | null): number {
+  const used = predicted?.consumed?.some((c) => c.formula === formula && c.moles > 0);
+  if (!used || !(moles > 0)) return 1;
+  const left = predicted?.unreacted.find((u) => u.formula === formula)?.moles ?? 0;
+  return Math.min(1, left / moles);
+}
+
 export function deriveVisuals(
   items: LabItem[],
   analyses: Record<string, SimulationResult | null | undefined>,
@@ -65,43 +75,56 @@ export function deriveVisuals(
   const out: Record<string, VesselVisual> = {};
   for (const item of items) {
     const res = analyses[item.instanceId] ?? null;
-    const liquid = item.contents.filter((c) => c.phase !== "solid");
-    const tinted = liquid
-      .map((c) => COMPOUND_BY_ID[c.compoundId]?.colorHex)
+    // Once a reaction has been carried out its products are in the contents;
+    // before that (`run` absent) the result says what the mixture will become.
+    const carriedOut = item.run !== undefined;
+    const settled = item.run?.closed ?? false; // changed since: no longer fizzing
+    const tinted = item.contents
+      .filter((c) => c.phase !== "solid")
+      .map((c) => resolveSpecies(c.compoundId)?.colorHex)
       .find((h) => !!h);
 
-    const gasObs = res?.observations.find((o) => o.key === "gas-evolved");
-    const precipObs = res?.observations.find((o) =>
-      o.key.startsWith("precipitate-"),
-    );
-    const dissolved = !!res?.observations.some(
-      (o) => o.key === "solid-dissolved",
-    );
+    const reactions = settled || !res ? [] : [res, ...(res.followedBy ?? [])];
+    const gasMoles = reactions
+      .flatMap((r) => r.observations)
+      .filter((o) => o.key === "gas-evolved")
+      .reduce((sum, o) => sum + num(o.params?.moles), 0);
+    const precipObs = carriedOut
+      ? undefined
+      : res?.observations.find((o) => o.key.startsWith("precipitate-"));
 
-    const precipitateG = precipObs ? num(precipObs.params?.massG) : 0;
-    const contentsSolidG = item.contents
-      .filter((c) => c.phase === "solid")
-      .reduce((a, c) => {
-        const rec = COMPOUND_BY_ID[c.compoundId];
-        const mol =
-          c.amount.unit === "mol" ? c.amount.value : c.amount.value / (rec?.molarMassGmol || 1);
-        return a + mol * (rec?.molarMassGmol || 0);
-      }, 0);
-
-    const residueG = (item.residue ?? []).reduce((a, r) => a + r.massG, 0);
+    // Precipitates lie as a coloured layer, all other solids as pieces.
+    let precipitateG = precipObs ? num(precipObs.params?.massG) : 0;
+    let precipitateColor = precipObs ? (PRECIPITATE_HEX[precipObs.key] ?? null) : null;
+    let heaviest = 0;
+    let piecesG = (item.residue ?? []).reduce((a, r) => a + r.massG, 0);
+    for (const c of item.contents) {
+      if (c.phase !== "solid") continue;
+      const formula = resolveSpecies(c.compoundId)?.formula ?? "";
+      const grams = contentGrams(c);
+      const color = c.precipitate ? KSP_BY_SOLID[formula]?.color : undefined;
+      if (color) {
+        precipitateG += grams;
+        if (grams > heaviest) {
+          heaviest = grams;
+          precipitateColor = PRECIPITATE_HEX[`precipitate-${color}`] ?? null;
+        }
+      } else {
+        piecesG += grams * remainingShare(formula, contentMoles(c), carriedOut ? null : res);
+      }
+    }
 
     out[item.instanceId] = {
       volumeMl: liquidVolumeMl(item),
       color: res?.solutionColor?.hex ?? tinted ?? DEFAULT_COLOR,
-      // Engine said the solid dissolved → no pieces on the bench; filtration
-      // residue (engine precipitate mass) always stays visible.
-      solidG: (dissolved ? 0 : contentsSolidG) + residueG,
-      bubbling: !!gasObs,
-      gasMoles: gasObs ? num(gasObs.params?.moles) : 0,
-      precipitateColor: precipObs ? PRECIPITATE_HEX[precipObs.key] ?? null : null,
+      // Leftover solids and filtration residue stay visible as pieces.
+      solidG: piecesG,
+      bubbling: gasMoles > 0,
+      gasMoles,
+      precipitateColor,
       precipitateG,
-      exothermic: !!res?.calculated.some(
-        (c) => c.label === "Heat released" || c.label === "Temperature rise ΔT",
+      exothermic: reactions.some((r) =>
+        r.calculated.some((c) => c.label === "Heat released" || c.label === "Temperature rise ΔT"),
       ),
     };
   }

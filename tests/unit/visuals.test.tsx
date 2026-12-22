@@ -8,6 +8,7 @@ import {
 } from "@/components/lab/visuals";
 import { VesselGlyph } from "@/components/lab/VesselGlyph";
 import { PhStrip } from "@/components/lab/PhStrip";
+import { executeExperiment } from "@/engines/chemistry/execute";
 import { runSimulation, MODEL_VERSION } from "@/engines/chemistry/simulate";
 import type {
   LabItem,
@@ -162,7 +163,8 @@ describe("visuals ← engine parity (Phase-3 acceptance)", () => {
   });
 
   it("solid-dissolved observation clears the pieces on the bench", () => {
-    const r = sim([{ id: "zn", phase: "solid" }, { id: "hcl" }]);
+    // Zn + 2HCl: 0.005 mol Zn needs 0.01 mol HCl to disappear completely.
+    const r = sim([{ id: "zn", phase: "solid" }, { id: "hcl", mol: 0.01 }]);
     expect(r.observations.some((o) => o.key === "solid-dissolved")).toBe(true);
     const contents = [
       content("zn", 0.002, "solid"),
@@ -187,6 +189,42 @@ describe("visuals ← engine parity (Phase-3 acceptance)", () => {
 /* ------------------------------------------------------------------ */
 /* every observation key has a visual                                  */
 /* ------------------------------------------------------------------ */
+
+describe("visuals of a reaction that was carried out", () => {
+  const outcomeOf = (contents: LabContent[]) => executeExperiment(contents, 25);
+  const drawn = (contents: LabContent[], closed = false) => {
+    const o = outcomeOf(contents);
+    const vessel: LabItem = {
+      ...itemWith(o.contents),
+      run: { input: contents, startTemperatureC: 25, closed },
+    };
+    return deriveVisuals([vessel], { [vessel.instanceId]: o.result })[vessel.instanceId];
+  };
+
+  it("gas of every step counts: Ca + 2HCl, then Ca + 2H2O", () => {
+    const v = drawn([content("ca", 0.01, "solid"), content("hcl", 0.01, "aqueous", 100)]);
+    expect(v.gasMoles).toBeCloseTo(0.01, 6); // 0.005 + 0.005 mol H2
+    expect(v.solidG).toBe(0);
+  });
+
+  it("the precipitate layer weighs what is in the vessel, in its own colour", () => {
+    const v = drawn([content("agno3", 0.002, "aqueous", 20), content("nabr", 0.002, "aqueous", 20)]);
+    expect(v.precipitateG).toBeCloseTo(0.002 * 187.77, 3);
+    expect(v.precipitateColor).toBe(PRECIPITATE_HEX["precipitate-yellow"]);
+    expect(v.solidG).toBe(0);
+  });
+
+  it("zinc that is left over stays visible", () => {
+    const v = drawn([content("zn", 0.01, "solid"), content("hcl", 0.01, "aqueous", 100)]);
+    expect(v.solidG).toBeCloseTo(0.005 * 65.38, 3);
+  });
+
+  it("stops fizzing once the vessel has been changed", () => {
+    const mixture = [content("nahco3", 0.005, "solid"), content("hcl", 0.01, "aqueous", 100)];
+    expect(drawn(mixture).bubbling).toBe(true);
+    expect(drawn(mixture, true)).toMatchObject({ bubbling: false, exothermic: false });
+  });
+});
 
 describe("observation key → visual coverage", () => {
   const cases: Array<{
@@ -256,7 +294,7 @@ describe("observation key → visual coverage", () => {
     },
     {
       key: "solid-dissolved",
-      res: sim([{ id: "zn", phase: "solid" }, { id: "hcl" }]),
+      res: sim([{ id: "zn", phase: "solid" }, { id: "hcl", mol: 0.01 }]),
       assert: (v) => expect(v.solidG).toBe(0),
     },
     {

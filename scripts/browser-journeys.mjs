@@ -5,43 +5,8 @@
  *
  *   node scripts/browser-journeys.mjs   (needs `next start -p 3100`)
  */
-import chromium from "@sparticuz/chromium";
-import puppeteer from "puppeteer-core";
 import fs from "node:fs";
-import zlib from "node:zlib";
-import { execSync } from "node:child_process";
-
-/**
- * @sparticuz/chromium bundles Amazon Linux NSS libs for serverless hosts;
- * on minimal Linux containers they may be missing system-wide. Extract the
- * bundled copies and prepend them to LD_LIBRARY_PATH when needed.
- */
-function ensureChromiumLibs(execPath) {
-  let missing = true;
-  try {
-    const out = execSync(`ldd "${execPath}" 2>/dev/null | grep -c "not found" || true`)
-      .toString()
-      .trim();
-    missing = out !== "0";
-  } catch {
-    missing = false; // no ldd → not Linux, assume system libs are fine
-  }
-  if (!missing) return;
-  const libDir = "/tmp/uvslab-chromium-libs";
-  if (!fs.existsSync(`${libDir}/lib/libnspr4.so`)) {
-    fs.mkdirSync(libDir, { recursive: true });
-    const tar = zlib.brotliDecompressSync(
-      fs.readFileSync(
-        new URL("../node_modules/@sparticuz/chromium/bin/al2023.tar.br", import.meta.url),
-      ),
-    );
-    fs.writeFileSync(`${libDir}/al2023.tar`, tar);
-    execSync(`tar -xf ${libDir}/al2023.tar -C ${libDir}`);
-  }
-  process.env.LD_LIBRARY_PATH = [`${libDir}/lib`, process.env.LD_LIBRARY_PATH]
-    .filter(Boolean)
-    .join(":");
-}
+import { launchBrowser } from "./browser.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3100";
 const SHOTS = ".browser-shots";
@@ -49,15 +14,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
 const issues = [];
 
-const executablePath = await chromium.executablePath();
-ensureChromiumLibs(executablePath);
-
-const browser = await puppeteer.launch({
-  args: [...chromium.args, "--no-sandbox"],
-  executablePath,
-  headless: true,
-  defaultViewport: { width: 1280, height: 900 },
-});
+const browser = await launchBrowser({ width: 1280, height: 900 });
 
 const page = await browser.newPage();
 page.on("console", (m) => {
@@ -388,7 +345,7 @@ await step("11-locale-persists", async () => {
   await clickTestId("palette-beaker"); // places + auto-selects (bn name via nameBn)
   await waitText("বিকার (২৫০ মিলি)"); // equipment nameBn in the palette card
   await waitText("বৈশিষ্ট্য"); // properties heading
-  await waitText("ফলাফলের জন্য পরীক্ষণ চালান।"); // analysis empty state (lab.noResult)
+  await waitText("ফলাফল দেখতে এই পাত্রে একটি পদার্থ যোগ করুন।"); // analysis empty state (lab.noResult)
   // back to English for later runs (header toggle shows "EN" / "বাংলা")
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   await page.evaluate(() => {

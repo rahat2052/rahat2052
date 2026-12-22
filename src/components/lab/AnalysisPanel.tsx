@@ -5,7 +5,8 @@
  * validation) plus the full engine analysis (observations, calculated
  * quantities, warnings, limitations) via AnalysisView.
  */
-import type { LabItem, SimulationResult, TitrationLog } from "@/domain/types";
+import type { LabItem, TitrationLog } from "@/domain/types";
+import type { ContainerView } from "@/state/container-view";
 import { useL } from "@/i18n/I18nProvider";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
 import { liquidVolumeMl } from "@/state/workspace-store";
@@ -14,11 +15,11 @@ import { TitrationCurve } from "./TitrationCurve";
 
 export interface AnalysisPanelProps {
   item: LabItem | null;
-  analysis: SimulationResult | null;
+  /** Name shown in the heading, e.g. "Beaker A". */
+  name?: string;
+  view: ContainerView | null;
   /** Titration log for this flask (Phase 4 curve graph). */
   titration?: TitrationLog | null;
-  /** True while the engine is re-running (kept for API symmetry). */
-  computing?: boolean;
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -28,7 +29,7 @@ const STATUS_STYLE: Record<string, string> = {
   "not-modeled": "bg-rose-500/15 text-rose-300",
 };
 
-export function AnalysisPanel({ item, analysis, titration }: AnalysisPanelProps) {
+export function AnalysisPanel({ item, name, view, titration }: AnalysisPanelProps) {
   const L = useL();
   if (!item) {
     return (
@@ -45,10 +46,17 @@ export function AnalysisPanel({ item, analysis, titration }: AnalysisPanelProps)
   }
 
   const vol = liquidVolumeMl(item);
-  const status = analysis?.validationStatus ?? "not-modeled";
+  const status = view?.result.validationStatus;
+  // Readings describe the container as it is now; the report below describes
+  // the reaction that led here.
+  const live = view?.unmixed ? view.result : view?.live;
 
   return (
     <div className="flex flex-col gap-3" data-testid="analysis-panel">
+      <h2 className="label !mb-0">
+        {L("Results", "ফলাফল")}
+        {name && <span className="text-text"> · {name}</span>}
+      </h2>
       <div
         className="flex flex-wrap items-center gap-2"
         aria-label={L("Live readings", "সরাসরি রিডিং")}
@@ -60,24 +68,28 @@ export function AnalysisPanel({ item, analysis, titration }: AnalysisPanelProps)
           T = {item.temperatureC} °C
         </span>
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-sky-300" data-testid="analysis-ph">
-          pH = {analysis?.ph ? analysis.ph.value.toFixed(2) : "—"}
+          pH = {live?.ph ? live.ph.value.toFixed(2) : "—"}
         </span>
-        {analysis?.solutionColor && (
+        {live?.solutionColor && (
           <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] flex items-center gap-1.5">
             <span
               aria-hidden="true"
               className="inline-block w-3 h-3 rounded-full border border-white/20"
-              style={{ background: analysis.solutionColor.hex }}
+              style={{ background: live.solutionColor.hex }}
             />
-            <span className="text-text-muted">{analysis.solutionColor.name}</span>
+            <span className="text-text-muted">{live.solutionColor.name}</span>
           </span>
         )}
         <span
-          className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${STATUS_STYLE[status] ?? STATUS_STYLE["not-modeled"]}`}
+          className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
+            status ? STATUS_STYLE[status] : "bg-bg/70 border border-border text-text-muted"
+          }`}
           data-testid="analysis-status"
         >
-          {status === "no-reaction"
-            ? L("no reaction — properties only", "কোনো বিক্রিয়া নেশুধু বৈশিষ্ট্য")
+          {!status
+            ? L("empty", "খালি")
+            : status === "no-reaction"
+            ? L("no reaction — properties only", "কোনো বিক্রিয়া নেই — শুধু বৈশিষ্ট্য")
             : status === "not-modeled"
               ? L("not modeled", "মডেল করা হয়নি")
               : status === "educational-approximation"
@@ -86,9 +98,9 @@ export function AnalysisPanel({ item, analysis, titration }: AnalysisPanelProps)
         </span>
       </div>
 
-      {analysis?.ph && (
+      {live?.ph && (
         <div className="pt-0.5">
-          <PhStrip ph={analysis.ph.value} />
+          <PhStrip ph={live.ph.value} />
         </div>
       )}
 
@@ -96,7 +108,30 @@ export function AnalysisPanel({ item, analysis, titration }: AnalysisPanelProps)
         <TitrationCurve points={titration.points} />
       )}
 
-      <AnalysisView result={analysis} />
+      {view?.unmixed && (
+        <p
+          className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+          data-testid="analysis-unmixed"
+        >
+          {L(
+            "These reagents are not mixed yet. The results show what happens when you mix them.",
+            "এই বিকারকগুলো এখনও মেশানো হয়নি। মেশালে কী হবে, ফলাফলে তা দেখানো হয়েছে।",
+          )}
+        </p>
+      )}
+      {view?.changedSince && (
+        <p
+          className="rounded-md bg-sky-500/10 px-3 py-2 text-xs text-sky-300"
+          data-testid="analysis-changed"
+        >
+          {L(
+            "The container was changed after this reaction. The readings above are current; the report below is from the reaction itself.",
+            "এই বিক্রিয়ার পরে পাত্রটি পরিবর্তিত হয়েছে। উপরের রিডিং বর্তমান অবস্থার; নিচের প্রতিবেদনটি বিক্রিয়ার সময়কার।",
+          )}
+        </p>
+      )}
+
+      <AnalysisView result={view?.result ?? null} />
     </div>
   );
 }
