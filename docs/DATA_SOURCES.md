@@ -21,16 +21,18 @@ remains under CC BY-SA 3.0.
 
 ## 2. Chemical compounds (curated inventory)
 
-File: `src/data/compounds.ts` (8 records: HCl, NaOH, H₂SO₄, NaCl, AgNO₃, ZnCl₂, Zn, H₂O —
-plus related species as encoded)
+File: `src/data/compounds.ts` (68 records: names in English and Bangla, synonyms,
+Hill formula, molar mass, physical state at ~25 °C, density and solubility where
+recorded, GHS-inspired safety data, and per-record source ids)
 
 | Field | Source basis |
 | --- | --- |
-| Molar masses | Computed by the engine formula parser from standard atomic weights; stored values cross-checked in tests (< 0.01 g/mol tolerance) |
+| Molar masses | Computed by the engine formula parser from standard atomic weights; stored values cross-checked in tests (< 0.011 g/mol tolerance) |
+| Density (g/cm³) | Pure solids/liquids from CRC physical-constants data (`s1-crc-handbook`); strong liquid reagents record the **concentrated reagent** density — HCl 1.19 (37 %, 12.1 M), HNO₃ 1.42 (70 %, 15.9 M), H₂SO₄ 1.84 (96–98 %, 18 M), HF 1.19 (49 %, 28.9 M), H₃PO₄ 1.71 (85 %, 14.8 M), HBr 1.49 (48 %, 8.9 M), NH₃(aq) 0.90 (14.5 M as NH₃), acetic acid 1.049 (17.4 M glacial). Gas-phase records (HCl) refer to their concentrated aqueous reagent. `null` where not recorded — e.g. dilute indicator solutions and brine of unstated strength, whose neat-liquid mole amounts cannot be derived honestly |
 | Acid/base class, Ka/Kb | Standard textbook values (strong acids/bases = complete dissociation; acetic Ka = 1.8×10⁻⁵) |
-| Solubility (g/100 g water) | Standard solubility tables at ~25 °C; `null` where not recorded |
-| GHS pictograms / hazard statements | GHS-inspired educational wording derived from public SDS hazard classes — **not** a substitute for an official SDS |
-| Source ids | `s1-crc-handbook`, `s2-merck-index`, `s3-rsc-chemedu`, `s4-iupac-green-book`, `s5-nist-webbook` (see §4) |
+| Solubility (g/100 g water) | Standard solubility tables at ~20–25 °C; `null` where not recorded. Deliberately still `null` for CO₂, CaO, SiO₂ and urea, and for miscible liquids (solubility not applicable) |
+| GHS pictograms / hazard statements | GHS-inspired educational wording derived from public SDS hazard classes — **not** a substitute for an official SDS; placeholder pictograms are never shown as hazards |
+| Source ids | `s1-crc-handbook`, `s2-iupac-goldbook`, `s3-rsc-chemedu`, `s4-solubility-products`, `s4-crc-activity-series` (see §4) |
 
 ## 3. Reactions & experiment templates
 

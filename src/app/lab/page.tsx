@@ -12,7 +12,7 @@
  * in a session history and displayed in the Analysis panel's History tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CompoundRecord, EquipmentId, SimulationResult } from "@/domain/types";
+import type { CompoundRecord, EquipmentId } from "@/domain/types";
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { isContainer } from "@/data/equipment";
 import { useI18n } from "@/i18n/I18nProvider";
