@@ -12,7 +12,7 @@
  * in a session history and displayed in the Analysis panel's History tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CompoundRecord, EquipmentId, ExperimentTemplate } from "@/domain/types";
+import type { CompoundRecord, EquipmentId, ExperimentTemplate, SimulationResult } from "@/domain/types";
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { isContainer } from "@/data/equipment";
 import { useI18n, type Locale } from "@/i18n/I18nProvider";
@@ -181,7 +181,12 @@ export default function LabPage() {
   const tutorialSeed = useWorkspace((s) => s.tutorialSeed);
   const getSnapshot = useWorkspace((s) => s.getSnapshot);
 
-  const [pendingChemical, setPendingChemical] = useState<CompoundRecord | null>(null);
+  // Phase-7 bug fix: a palette pick is adopted by the properties panel
+  // exactly once, keyed by a nonce. The previous id-equality guard was
+  // re-armed by every dropdown change, so a stale palette pick clobbered
+  // the user's manual chemical choice.
+  const pickNonce = useRef(0);
+  const [pendingPick, setPendingPick] = useState<{ c: CompoundRecord; n: number } | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [pourSourceId, setPourSourceId] = useState<string | null>(null);
   const [pourNotice, setPourNotice] = useState<string | null>(null);
@@ -227,8 +232,21 @@ export default function LabPage() {
 
   /** Engine analysis for every container — centralized deterministic engine reads actual contents. */
   const analyses = useMemo(() => {
-    // ChemistryEngine.simulateFromContainer reads LabItem.contents directly (not hardcoded scripts)
-    return ChemistryEngine.simulateFromContainers(items);
+    // ChemistryEngine.simulateFromContainer reads LabItem.contents directly
+    // (not hardcoded scripts). Phase-7: per-container try/catch so one
+    // corrupt container must never crash the bench — it simply shows no
+    // analysis (engine validation covers normal data).
+    const out: Record<string, SimulationResult> = {};
+    for (const item of items) {
+      if (!isContainer(item.equipmentId)) continue;
+      if (item.contents.length === 0) continue;
+      try {
+        out[item.instanceId] = ChemistryEngine.simulateFromContainer(item);
+      } catch {
+        /* skip corrupt container */
+      }
+    }
+    return out;
   }, [items]);
 
   const selectedAnalysis = selected ? analyses[selected.instanceId] ?? null : null;
@@ -236,7 +254,7 @@ export default function LabPage() {
   const tryReaction = useCallback(() => {
     const template = EXPERIMENTS.find((experiment) => experiment.id === "exp-hcl-naoh");
     if (!template || !seedWorkspaceForMixing(template)) return;
-    setPendingChemical(null);
+    setPendingPick(null);
     setPourSourceId(null);
     setPourNotice(null);
     // Keep the next step visible: the user must pour the seeded reactants to
@@ -290,7 +308,7 @@ export default function LabPage() {
       setPourSourceId(null);
       if (result.ok) {
         select(targetId);
-        setPendingChemical(null);
+        setPendingPick(null);
         setPourNotice(null);
         setSheet("analysis");
       } else {
@@ -306,21 +324,39 @@ export default function LabPage() {
   const doSave = useCallback(async () => {
     const name = saveName.trim() || L("Workbench session", "ওয়ার্কবেঞ্চ সেশন");
     const now = new Date().toISOString();
-    const input = selected
-      ? buildWorkspaceInput(selected)
+    // Phase-7 audit fix: the saved `input`/`result` must come from a real
+    // container — the selected one if it has contents, otherwise the first
+    // populated container — and the engine result is stored so My
+    // Experiments badges and printable reports are never hollow.
+    const primary =
+      (selected && selected.contents.length > 0 ? selected : null) ??
+      items.find((i) => isContainer(i.equipmentId) && i.contents.length > 0) ??
+      null;
+    const input = primary
+      ? buildWorkspaceInput(primary)
       : { substances: [], temperatureC: 25, totalVolumeMl: 0, modelVersion: "chem-sim/1.0.0" };
+    let result: SimulationResult | undefined;
+    if (input.substances.length > 0) {
+      try {
+        result = ChemistryEngine.simulate(input);
+      } catch {
+        result = undefined; // save still succeeds; report falls back honestly
+      }
+    }
     await saveExperiment({
       id: newId("ws"),
       name,
       createdAt: now,
       updatedAt: now,
       input,
+      result,
       workspace: getSnapshot(),
       notes: [],
     });
     setSaveMsg(L("Saved locally.", "স্থানীয়ভাবে সংরক্ষিত হয়েছে।"));
     setSaveName("");
-  }, [saveName, selected, getSnapshot, L]);
+    setSaveOpen(false); // close the dialog; the status line stays in the toolbar
+  }, [saveName, selected, items, getSnapshot, L]);
 
   const refreshSaved = useCallback(async () => {
     const list = await listSavedExperiments();
@@ -478,6 +514,15 @@ export default function LabPage() {
               {t("common.open")}
             </button>
           </div>
+          {saveMsg && (
+            <p
+              className="w-full text-right sm:text-left text-xs text-emerald-300"
+              role="status"
+              data-testid="save-status"
+            >
+              {saveMsg}
+            </p>
+          )}
         </div>
       </header>
 
@@ -522,7 +567,8 @@ export default function LabPage() {
           <PalettePanel
             onAddEquipment={(id: EquipmentId) => addEquipment(id)}
             onPickChemical={(rec) => {
-              setPendingChemical(rec);
+              pickNonce.current += 1;
+              setPendingPick({ c: rec, n: pickNonce.current });
               if (!containerSelected) {
                 // Auto-select first container for smoother flow.
                 const first = items.find((i) => isContainer(i.equipmentId));
@@ -622,7 +668,7 @@ export default function LabPage() {
             item={selected}
             analysis={selectedAnalysis}
             otherContainers={otherContainers}
-            pendingChemical={pendingChemical}
+            pendingPick={pendingPick}
             onAddSubstance={(payload: AddSubstancePayload) => {
               if (!selected) return { ok: false, error: "Select a container first." };
               return addSubstanceStore(selected.instanceId, payload);
@@ -636,7 +682,7 @@ export default function LabPage() {
                 // Follow the mixture, not the emptied source vessel. This makes
                 // the reaction analysis visible immediately after the pour.
                 select(toId);
-                setPendingChemical(null);
+                setPendingPick(null);
                 setSheet("analysis");
               }
               return result;

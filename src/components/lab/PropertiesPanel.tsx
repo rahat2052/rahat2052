@@ -24,13 +24,26 @@ import {
   type VolumeUnitChoice,
 } from "@/domain/chemical-management";
 
+/**
+ * Phase-7 display fix: IEEE-754 noise (e.g. 0.1 M × 50 mL =
+ * 0.005000000000000001) must not leak into the contents list.
+ * Rounds to 6 decimal places; falls back to significant digits for
+ * extremely small values.
+ */
+function fmtNum(v: number): string {
+  if (!Number.isFinite(v)) return String(v);
+  if (v === 0) return "0";
+  const rounded = Math.round(v * 1e6) / 1e6;
+  return rounded !== 0 ? String(rounded) : v.toPrecision(3);
+}
+
 export interface PropertiesPanelProps {
   item: LabItem | null;
   analysis: SimulationResult | null;
   /** Other container items for transfer targets. */
   otherContainers: LabItem[];
   /** Chemical pre-picked from the palette (opens the add form). */
-  pendingChemical: CompoundRecord | null;
+  pendingPick: { c: CompoundRecord; n: number } | null;
   onAddSubstance: (
     payload: {
       compoundId: string;
@@ -86,7 +99,7 @@ export function PropertiesPanel({
   item,
   analysis,
   otherContainers,
-  pendingChemical,
+  pendingPick,
   onAddSubstance,
   onTransfer,
   onBeginPour,
@@ -140,11 +153,14 @@ export function PropertiesPanel({
   }, [heating, heatTargetId]);
 
   // Palette pre-pick → adopt the chemical during render (no effect).
-  const [seenPending, setSeenPending] = useState<string | null>(null);
-  if (pendingChemical && pendingChemical.id !== seenPending) {
-    setSeenPending(pendingChemical.id);
-    setChemId(pendingChemical.id);
-    setMode(defaultMode(pendingChemical));
+  // Keyed by pick nonce: exactly one adoption per palette click; manual
+  // dropdown changes never re-arm stale adoption (Phase-7 bug fix).
+  const [seenPick, setSeenPick] = useState(-1);
+  if (pendingPick && pendingPick.n !== seenPick) {
+    setSeenPick(pendingPick.n);
+    const picked = pendingPick.c;
+    setChemId(picked.id);
+    setMode(defaultMode(picked));
   }
 
   if (!item) {
@@ -398,9 +414,9 @@ export function PropertiesPanel({
                         </span>
                       </span>
                       <span className="font-mono text-text-faint shrink-0">
-                        {c.amount.value} {c.amount.unit}
+                        {fmtNum(c.amount.value)} {c.amount.unit}
                         {c.concentration
-                          ? ` · @ ${c.concentration.value} ${c.concentration.unit}`
+                          ? ` · @ ${fmtNum(c.concentration.value)} ${c.concentration.unit}`
                           : ""}
                         {(c.volumeMl ?? 0) > 0 ? ` · ${Math.round(c.volumeMl! * 10) / 10} mL` : ""}
                       </span>
@@ -442,7 +458,7 @@ export function PropertiesPanel({
                         </span>
                       </span>
                       <span className="font-mono text-text-faint shrink-0" data-testid="residue-mass">
-                        {r.massG} g
+                        {fmtNum(r.massG)} g
                       </span>
                     </li>
                   ))}
@@ -469,10 +485,6 @@ export function PropertiesPanel({
                 value={chemId}
                 onChange={(e) => {
                   setChemId(e.target.value);
-                  // Acknowledge any palette pre-pick: leaving seenPending
-                  // unset made the render-time adopt snap the dropdown
-                  // back to the palette chemical after a manual choice.
-                  if (pendingChemical) setSeenPending(pendingChemical.id);
                   const r = COMPOUND_BY_ID[e.target.value];
                   if (r) setMode(defaultMode(r));
                 }}
@@ -782,10 +794,12 @@ export function PropertiesPanel({
               {L("Temperature", "তাপমাত্রা")}
             </h3>
             <div className="flex items-center gap-2">
+              {/* aria-label includes the visible label text (WCAG
+                  label-content-name-mismatch). */}
               <button
                 onClick={() => onAdjustTemperature(-10)}
                 className="btn flex-1"
-                aria-label={L("Cool by 10 degrees", "১০ ডিগ্রি ঠান্ডা")}
+                aria-label={L("Cool by 10 degrees ❄ −10 °C", "১০ ডিগ্রি ঠান্ডা ❄ −10 °C")}
                 data-testid="cool-btn"
               >
                 ❄ −10 °C
@@ -793,7 +807,7 @@ export function PropertiesPanel({
               <button
                 onClick={() => onAdjustTemperature(10)}
                 className="btn flex-1"
-                aria-label={L("Heat by 10 degrees", "১০ ডিগ্রি উত্তপ্ত")}
+                aria-label={L("Heat by 10 degrees 🔥 +10 °C", "১০ ডিগ্রি উত্তপ্ত 🔥 +10 °C")}
                 data-testid="heat-btn"
               >
                 🔥 +10 °C
@@ -808,7 +822,12 @@ export function PropertiesPanel({
                 className="input flex-1"
                 type="number"
                 value={item.temperatureC}
-                onChange={(e) => onSetTemperature(Number(e.target.value))}
+                onChange={(e) => {
+                  // Phase-7 audit fix: an emptied field must not snap the
+                  // temperature to 0 °C — ignore blank intermediate states.
+                  if (e.target.value === "") return;
+                  onSetTemperature(Number(e.target.value));
+                }}
                 data-testid="temp-input"
               />
               <span className="text-xs text-text-faint self-center">°C</span>

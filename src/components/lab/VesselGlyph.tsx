@@ -187,6 +187,8 @@ function LiquidRect({
         fill={color}
         rx={3}
         className="transition-all duration-500"
+        data-testid="vessel-fill"
+        data-fill={Math.round(fill * 1000) / 1000}
       />
       <line
         x1={x}
@@ -319,6 +321,7 @@ export function VesselGlyph({
             d={`M${58 - 30 * fraction} ${115 - 40 * fraction} h${60 * fraction} l${10 * (1 - fraction)} ${20 * fraction + 8} h${-80 * fraction} z`}
             fill={fraction > 0 ? color : "transparent"}
             className="transition-all duration-500"
+            data-testid="vessel-fill"
           />
           {precipitateColor && fraction > 0 && (
             <PrecipitateLayer x={28} w={64} yBottom={113} color={precipitateColor} massG={precipitateG} />

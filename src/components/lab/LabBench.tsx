@@ -183,18 +183,8 @@ export function LabBench({
               viewBox="0 0 120 160"
               width={116}
               height={155}
-              role="button"
-              tabIndex={0}
-              aria-label={`${item.label ?? eq?.name ?? item.equipmentId}, ${Math.round(v.volumeMl)} mL${
-                selected ? ", selected" : ""
-              }`}
+              aria-hidden="true"
               onClick={() => onSelect(item.instanceId)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onSelect(item.instanceId);
-                }
-              }}
             >
               <VesselGlyph
                 equipmentId={item.equipmentId}
@@ -213,6 +203,17 @@ export function LabBench({
                 reactionGlow={v.reactionGlow}
               />
             </svg>
+            {/* Phase-7 a11y: transparent overlay button carries the accessible
+                name (glyph readings stay decorative) and gives native keyboard
+                activation; svg clicks still select for tests and taps. */}
+            <button
+              type="button"
+              className="absolute inset-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+              aria-label={`${item.label ?? eq?.name ?? item.equipmentId}, ${Math.round(
+                v.volumeMl,
+              )} mL, ${Math.round(item.temperatureC)} °C${selected ? ", selected" : ""}`}
+              onClick={() => onSelect(item.instanceId)}
+            />
             <div
               className={`text-[10px] text-center truncate ${selected ? "text-sky-300" : "text-text-faint"}`}
               title={item.label}
