@@ -402,7 +402,7 @@ await step("11-locale-persists", async () => {
   await clickTestId("palette-beaker"); // places + auto-selects (bn name via nameBn)
   await waitText("বিকার (২৫০ মিলি)"); // equipment nameBn in the palette card
   await waitText("বৈশিষ্ট্য"); // properties heading
-  await waitText("ফলাফলের জন্য পরীক্ষণ চালান।"); // analysis empty state (lab.noResult)
+  await waitText("এখনো কোনো ফলাফল নেই।"); // overview empty state from ExperimentResultPanel
   // back to English for later runs (header toggle shows "EN" / "বাংলা")
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   await page.evaluate(() => {
@@ -963,6 +963,7 @@ await step("22-palette-categories-why", async () => {
   await setInput("volume-value", "10");
   await clickTestId("add-substance");
   await waitText("HCl + NaOH → NaCl + H2O");
+  await clickTestId("tab-analysis");
 
   await page.waitForSelector('[data-testid="analysis-why"]', { timeout: 5000 });
   const whyText = await page.evaluate(
@@ -983,6 +984,7 @@ await step("23-carbonate-seed-particles", async () => {
   await clickButton("Start in lab");
   await page.waitForFunction(() => location.pathname === "/lab", { timeout: 10000 });
   await waitText("Na2CO3 + 2HCl → 2NaCl + H2O + CO2");
+  await clickTestId("tab-analysis");
   await page.waitForSelector('[data-testid="particle-view"]', { timeout: 5000 });
   await page.evaluate(() =>
     document.querySelector('[data-testid="particle-view"]')?.scrollIntoView({ block: "center" }),

@@ -1,16 +1,23 @@
 "use client";
 
 /**
- * Bottom analysis panel: live status chips (volume / temperature / pH /
- * validation) plus the full engine analysis (observations, calculated
- * quantities, warnings, limitations) via AnalysisView.
+ * Phase-6 analysis panel — tabbed interface with:
+ * - Overview: the full ExperimentResultPanel (equation, quantities, observations, molecular viz)
+ * - Analysis: the detailed engine analysis (calculated quantities, graph, warnings, limitations)
+ * - History: the session experiment history
+ *
+ * All data comes from the engine's SimulationResult — no invented chemistry.
  */
+import { useState } from "react";
 import type { LabItem, SimulationResult, TitrationLog } from "@/domain/types";
 import { useL } from "@/i18n/I18nProvider";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
 import { liquidVolumeMl } from "@/state/workspace-store";
 import { PhStrip } from "./PhStrip";
 import { TitrationCurve } from "./TitrationCurve";
+import { ExperimentResultPanel } from "./ExperimentResultPanel";
+import { ExperimentHistory } from "./ExperimentHistory";
+import type { HistoryEntry } from "./ExperimentHistory";
 
 export interface AnalysisPanelProps {
   item: LabItem | null;
@@ -21,6 +28,10 @@ export interface AnalysisPanelProps {
   computing?: boolean;
   /** Optional close action when rendered as a mobile bottom sheet. */
   onClose?: () => void;
+  /** Session experiment history (Phase-6). */
+  history?: HistoryEntry[];
+  /** Callback to jump to a container from history (Phase-6). */
+  onSelectContainer?: (containerId: string) => void;
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -30,8 +41,18 @@ const STATUS_STYLE: Record<string, string> = {
   "not-modeled": "bg-rose-500/15 text-rose-300",
 };
 
-export function AnalysisPanel({ item, analysis, titration, onClose }: AnalysisPanelProps) {
+type Tab = "overview" | "analysis" | "history";
+
+export function AnalysisPanel({
+  item,
+  analysis,
+  titration,
+  onClose,
+  history,
+  onSelectContainer,
+}: AnalysisPanelProps) {
   const L = useL();
+  const [tab, setTab] = useState<Tab>("overview");
   const mobileHeader = onClose ? (
     <div className="lab-sheet-header lg:hidden">
       <span className="lab-sheet-handle" aria-hidden="true" />
@@ -51,6 +72,7 @@ export function AnalysisPanel({ item, analysis, titration, onClose }: AnalysisPa
       </button>
     </div>
   ) : null;
+
   if (!item) {
     return (
       <div className="panel p-4">
@@ -69,9 +91,16 @@ export function AnalysisPanel({ item, analysis, titration, onClose }: AnalysisPa
   const vol = liquidVolumeMl(item);
   const status = analysis?.validationStatus ?? "not-modeled";
 
+  const tabs: Array<{ key: Tab; label: string }> = [
+    { key: "overview", label: L("Overview", "সংক্ষিপ্তসার") },
+    { key: "analysis", label: L("Analysis", "বিশ্লেষণ") },
+    { key: "history", label: L("History", "ইতিহাস") },
+  ];
+
   return (
     <div className="flex flex-col gap-3" data-testid="analysis-panel">
       {mobileHeader}
+      {/* Live readings strip */}
       <div
         className="flex flex-wrap items-center gap-2"
         aria-label={L("Live readings", "সরাসরি রিডিং")}
@@ -119,7 +148,35 @@ export function AnalysisPanel({ item, analysis, titration, onClose }: AnalysisPa
         <TitrationCurve points={titration.points} />
       )}
 
-      <AnalysisView result={analysis} />
+      {/* Tab navigation (Phase-6) */}
+      <div className="flex gap-1 border-b border-border" role="tablist" data-testid="analysis-tabs">
+        {tabs.map(({ key, label }) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`px-3 py-1.5 text-xs font-medium rounded-t transition-colors ${
+              tab === key
+                ? "bg-surface text-accent border-b-2 border-accent"
+                : "text-text-faint hover:text-text-muted"
+            }`}
+            data-testid={`tab-${key}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab content */}
+      {tab === "overview" && <ExperimentResultPanel result={analysis} />}
+      {tab === "analysis" && <AnalysisView result={analysis} />}
+      {tab === "history" && (
+        <ExperimentHistory
+          entries={history ?? []}
+          onSelectContainer={onSelectContainer}
+        />
+      )}
     </div>
   );
 }
