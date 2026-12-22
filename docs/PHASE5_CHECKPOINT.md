@@ -1,10 +1,10 @@
 # Phase 5 Checkpoint — Centralized Deterministic Chemistry Engine
 
-**Branch:** arena/089a395b-rahat2052  
-**Base:** 5d538d43ff2d228f043117cca2b912050e143af6 (main)  
-**Date:** 2026-12-22  
-**Engine:** chem-sim/1.0.0  
-**Status:** ✅ Save checkpoint and stop after testing
+- **Branch:** arena/089a395b-rahat2052
+- **Base:** 5d538d43ff2d228f043117cca2b912050e143af6 (main)
+- **Date:** 2026-12-22
+- **Engine:** chem-sim/1.0.0
+- **Status:** ✅ Save checkpoint and stop after testing
 
 ## What was built
 

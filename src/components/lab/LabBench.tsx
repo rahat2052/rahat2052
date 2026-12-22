@@ -22,6 +22,7 @@ export interface LabBenchProps {
   onSelect: (id: string) => void;
   onMove: (id: string, x: number, y: number) => void;
   onPourTarget: (id: string) => void;
+  onTryReaction: () => void;
 }
 
 export function LabBench({
@@ -32,6 +33,7 @@ export function LabBench({
   onSelect,
   onMove,
   onPourTarget,
+  onTryReaction,
 }: LabBenchProps) {
   const L = useL();
   const benchRef = useRef<HTMLDivElement>(null);
@@ -88,31 +90,45 @@ export function LabBench({
       </div>
 
       {items.length === 0 && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 gap-2 pointer-events-none">
-          {/* decorative glassware silhouettes (2D, state-free ambience) */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 240 72"
-            className="w-52 h-16 mb-1 text-sky-400/25"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            <rect x="16" y="14" width="46" height="50" rx="5" />
-            <path d="M16 26 h46" strokeOpacity="0.5" />
-            <path d="M112 14 v18 l-18 32 h56 l-18 -32 v-18 z" />
-            <rect x="186" y="10" width="20" height="54" rx="10" />
-            <path d="M186 24 h20" strokeOpacity="0.5" />
-          </svg>
-          <p className="font-medium text-text-muted">
-            {L("The bench is empty", "বেঞ্চ খালি")}
-          </p>
-          <p className="text-sm text-text-faint max-w-sm">
-            {L(
-              "Add equipment from the panel on the left, then select a container to add chemicals.",
-              "বাঁ প্যানেল থেকে যন্ত্রপাতি রাখুন, তারপর রসায়ন যোগের জন্য একটি পাত্র নির্বাচন করুন।",
-            )}
-          </p>
+        <div className="absolute inset-0 z-10 flex items-center justify-center p-3 sm:p-5">
+          <div className="lab-empty-state">
+            <div className="lab-empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 4h8M14 4v9L7 25a2 2 0 0 0 1.7 3h14.6a2 2 0 0 0 1.7-3l-7-12V4" />
+                <path d="M10 22h12M12 18h8" />
+                <circle cx="15" cy="20" r=".7" fill="currentColor" stroke="none" />
+                <circle cx="19" cy="24" r=".7" fill="currentColor" stroke="none" />
+              </svg>
+            </div>
+            <div>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.17em] text-accent/90">
+                {L("Ready when you are", "আপনার জন্য প্রস্তুত")}
+              </p>
+              <h2 className="text-lg font-bold tracking-tight text-text">
+                {L("The bench is empty", "বেঞ্চ খালি")}
+              </h2>
+              <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-text-muted">
+                {L(
+                  "Start with two ready-to-mix solutions, or build your own setup from the equipment panel.",
+                  "দুটি প্রস্তুত দ্রবণ দিয়ে শুরু করুন, অথবা সরঞ্জাম প্যানেল থেকে নিজের সেটআপ তৈরি করুন।",
+                )}
+              </p>
+            </div>
+            <div className="lab-empty-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={onTryReaction}
+                data-testid="empty-try-reaction"
+              >
+                <span aria-hidden="true">⚗</span>
+                {L("Start a guided reaction", "নির্দেশিত বিক্রিয়া শুরু করুন")}
+              </button>
+            </div>
+            <p className="text-xs text-text-faint">
+              {L("Or choose glassware from Equipment on the left.", "অথবা বাঁ পাশের সরঞ্জাম থেকে কাচের পাত্র বেছে নিন।")}
+            </p>
+          </div>
         </div>
       )}
 
