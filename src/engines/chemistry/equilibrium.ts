@@ -18,8 +18,8 @@
  * The engine never invents equilibrium constants — every Ka/Kb/Ksp is sourced.
  */
 import { phWeakAcid, phWeakBase, phNeutralization } from "./ph";
-import { KSP_TABLE, HYDROLYSIS } from "./rules/data";
-import { COMPOUND_BY_ID, COMPOUNDS as COMPOUNDS_LIST } from "@/data/compounds";
+import { KSP_TABLE } from "./rules/data";
+import { COMPOUNDS as COMPOUNDS_LIST } from "@/data/compounds";
 import type { CalculatedQuantity, ExperimentInput } from "@/domain/types";
 import { MODEL_VERSION, runSimulation } from "./simulate";
 

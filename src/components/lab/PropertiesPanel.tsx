@@ -40,7 +40,7 @@ export interface PropertiesPanelProps {
   /** Pour into another container: everything, or the given volume. */
   onTransfer: (toId: string, volumeMl?: number) => TransferResult;
   /** Choose the receiving container by tapping it on the bench instead. */
-  onPourOnBench: (volumeMl?: number) => void;
+  onBeginPour: (volumeMl?: number) => void;
   /** Bring the results of a container into view. */
   onShowResults: (instanceId: string) => void;
   onSetTemperature: (c: number) => void;
@@ -54,6 +54,10 @@ export interface PropertiesPanelProps {
   onResetTitration: (flaskId: string) => void;
   onClearContents: () => void;
   onRemove: () => void;
+  /** Optional close action when rendered as a mobile bottom sheet. */
+  onClose?: () => void;
+  /** Return to the active guided experiment and its live results on mobile. */
+  onShowGuide?: () => void;
 }
 
 /** Message shown under the control it belongs to. */
@@ -66,6 +70,18 @@ interface Feedback {
   /** Item it is shown with, and the undo position it belongs to. */
   itemId: string;
   undoneSteps: number;
+}
+
+/**
+ * Message under the control it belongs to. The panel is often shorter than its
+ * content, so a new message (`of` changes) is brought into view.
+ */
+function Message({ of, className = "", ...rest }: { of: unknown } & React.ComponentProps<"div">) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView?.({ block: "nearest" });
+  }, [of]);
+  return <div ref={ref} className={`scroll-mb-3 ${className}`} {...rest} />;
 }
 
 /** One sentence on what happened when substances met (null: nothing to say). */
@@ -106,7 +122,7 @@ export function PropertiesPanel({
   onAddSubstance,
   onMix,
   onTransfer,
-  onPourOnBench,
+  onBeginPour,
   onShowResults,
   onSetTemperature,
   onAdjustTemperature,
@@ -116,6 +132,8 @@ export function PropertiesPanel({
   onResetTitration,
   onClearContents,
   onRemove,
+  onClose,
+  onShowGuide,
 }: PropertiesPanelProps) {
   const L = useL();
   const { locale } = useI18n();
@@ -152,10 +170,40 @@ export function PropertiesPanel({
     return () => window.clearInterval(id);
   }, [heating, heatTargetId]);
 
+  const sheetButtons = (onShowGuide || onClose) && (
+    <div className="flex shrink-0 items-center gap-2 lg:hidden">
+      {onShowGuide && (
+        <button
+          type="button"
+          className="btn btn-secondary !min-h-8 !px-2.5 !py-1.5 text-xs"
+          onClick={onShowGuide}
+          aria-label={L("Return to experiment guide and results", "পরীক্ষার নির্দেশনা ও ফলাফলে ফিরুন")}
+          data-testid="properties-show-guide"
+        >
+          {L("Guide", "নির্দেশনা")}
+        </button>
+      )}
+      {onClose && (
+        <button
+          type="button"
+          className="lab-sheet-close"
+          onClick={onClose}
+          aria-label={L("Close properties", "বৈশিষ্ট্য বন্ধ করুন")}
+          data-testid="close-properties-sheet"
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
+
   if (!item) {
     return (
       <div className="panel p-4 h-full">
-        <h2 className="label mb-2">{L("Properties", "বৈশিষ্ট্য")}</h2>
+        <div className="mb-2 flex items-start justify-between gap-3">
+          <h2 className="label">{L("Properties", "বৈশিষ্ট্য")}</h2>
+          {sheetButtons}
+        </div>
         <p className="text-sm text-text-faint">
           {L(
             "Select an item on the bench to inspect and manipulate it.",
@@ -176,7 +224,8 @@ export function PropertiesPanel({
     ? null
     : (otherContainers.find((c) => c.instanceId === targetOf(toolTarget)) ?? null);
   const dispName = (it: LabItem) => itemName(it, locale);
-  const pourTarget = targetOf(transferTo);
+  // A pour always has a destination: the chosen container, else the first one.
+  const pourTarget = targetOf(transferTo) || (otherContainers[0]?.instanceId ?? "");
   const deliverTarget = targetOf(titrationTarget);
   const eqDesc =
     locale === "bn" ? EQUIPMENT_BN[item.equipmentId]?.description ?? eq?.description : eq?.description;
@@ -211,10 +260,6 @@ export function PropertiesPanel({
   /** Volume to pour: empty means everything. */
   const pourVolume = pourMl.trim() === "" ? undefined : Number(pourMl);
   const submitTransfer = () => {
-    if (!pourTarget) {
-      showError("pour", L("Choose a receiving container.", "গ্রহণকারী পাত্র বেছে নিন।"));
-      return;
-    }
     const res = onTransfer(pourTarget, pourVolume);
     const to = otherContainers.find((c) => c.instanceId === pourTarget)!;
     const what = res.movedMl ? `${res.movedMl} mL` : L("the solid", "কঠিন পদার্থ");
@@ -240,7 +285,8 @@ export function PropertiesPanel({
     feedback?.place === place &&
     feedback.itemId === item.instanceId &&
     feedback.undoneSteps === undoneSteps && (
-      <div
+      <Message
+        of={feedback}
         role={feedback.tone === "error" ? "alert" : "status"}
         className={`mt-2 rounded-md px-2 py-1.5 text-xs ${
           feedback.tone === "error"
@@ -260,20 +306,122 @@ export function PropertiesPanel({
             {L("Show results", "ফলাফল দেখুন")}
           </button>
         )}
-      </div>
+      </Message>
     );
 
   return (
-    <div className="flex flex-1 flex-col min-h-0 bg-surface border border-border rounded-xl overflow-hidden">
+    <div className="lab-side-panel flex flex-1 flex-col min-h-0 overflow-hidden">
       <div className="px-4 py-3 border-b border-border bg-bg/50">
-        <h2 className="label mb-1">{L("Properties", "বৈশিষ্ট্য")}</h2>
-        <p className="text-sm font-medium text-text truncate" data-testid="props-title">
-          {dispName(item)}
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="label mb-1">{L("Properties", "বৈশিষ্ট্য")}</h2>
+            <p className="text-sm font-medium text-text truncate" data-testid="props-title">
+              {dispName(item)}
+            </p>
+          </div>
+          {sheetButtons}
+        </div>
         <p className="text-[11px] text-text-faint">{eqDesc}</p>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4" data-scroll-area>
+        {/* Keep the main reaction action at the top so it is obvious after seeding. */}
+        {container && (
+          <section
+            aria-labelledby="transfer-h"
+            className="rounded-lg border border-accent/30 bg-accent/5 p-3"
+            data-testid="mixing-controls"
+          >
+            <h3 id="transfer-h" className="label mb-1 text-accent">
+              {L("Mix reactants", "বিকারক মেশান")}
+            </h3>
+            <p className="mb-2 text-[11px] text-text-muted">
+              {L(
+                "Pour this vessel into another one. The mixture reacts there, and its analysis opens automatically.",
+                "এই পাত্রের উপাদান অন্য পাত্রে ঢালুন। মিশ্রণটি সেখানে বিক্রিয়া করবে এবং তার বিশ্লেষণ নিজে থেকেই খুলবে।",
+              )}
+            </p>
+            {otherContainers.length === 0 ? (
+              <p className="rounded-md bg-bg/60 px-2 py-2 text-xs text-text-faint">
+                {L(
+                  "Add a second beaker from Equipment to mix solutions between vessels.",
+                  "দুই পাত্রে দ্রবণ মেশাতে যন্ত্রপাতি থেকে আরেকটি বিকার যোগ করুন।",
+                )}
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
+                  <div>
+                    <label className="label" htmlFor="transfer-to">
+                      {L("Into", "কোথায়")}
+                    </label>
+                    <select
+                      id="transfer-to"
+                      className="input w-full"
+                      value={pourTarget}
+                      onChange={(e) => setTransferTo(e.target.value)}
+                      data-testid="transfer-target"
+                    >
+                      {otherContainers.map((c) => (
+                        <option key={c.instanceId} value={c.instanceId}>
+                          {dispName(c)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="pour-ml">
+                      mL
+                    </label>
+                    <input
+                      id="pour-ml"
+                      className="input w-full"
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="any"
+                      placeholder={L("all", "সব")}
+                      value={pourMl}
+                      onChange={(e) => setPourMl(e.target.value)}
+                      onFocus={(e) => e.target.select()}
+                      data-testid="pour-volume"
+                    />
+                  </div>
+                </div>
+                <button
+                  onClick={submitTransfer}
+                  disabled={item.contents.length === 0}
+                  className="btn btn-primary mt-2 w-full disabled:opacity-45"
+                  data-testid="transfer-btn"
+                >
+                  {L("Pour & analyze ▸", "ঢেলে বিশ্লেষণ করুন ▸")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFeedback(null);
+                    onBeginPour(pourVolume);
+                  }}
+                  disabled={item.contents.length === 0}
+                  className="btn btn-secondary mt-2 w-full disabled:opacity-45"
+                  data-testid="begin-bench-pour"
+                >
+                  {L("Choose destination on bench", "বেঞ্চে গন্তব্য বেছে নিন")}
+                </button>
+                {item.contents.length === 0 && (
+                  <p className="mt-1 text-[10px] text-text-faint">
+                    {L(
+                      "Add a substance to this vessel before pouring.",
+                      "ঢালার আগে এই পাত্রে একটি পদার্থ যোগ করুন।",
+                    )}
+                  </p>
+                )}
+              </>
+            )}
+            {note("pour")}
+          </section>
+        )}
+
         {/* numeric state */}
         <dl className="grid grid-cols-2 gap-2 text-xs" data-testid="props-state">
           <div className="rounded-lg bg-bg/60 border border-border p-2">
@@ -349,78 +497,6 @@ export function PropertiesPanel({
             />
             {note("add")}
           </div>
-        )}
-
-        {/* transfer */}
-        {container && otherContainers.length > 0 && (
-          <section aria-labelledby="transfer-h" className="rounded-lg border border-border bg-bg/40 p-3">
-            <h3 id="transfer-h" className="label mb-2">
-              {L("Transfer / pour", "স্থানান্তর / ঢালুন")}
-            </h3>
-            <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2">
-              <div>
-                <label className="label" htmlFor="transfer-to">
-                  {L("Into", "কোথায়")}
-                </label>
-                <select
-                  id="transfer-to"
-                  className="input w-full"
-                  value={pourTarget}
-                  onChange={(e) => setTransferTo(e.target.value)}
-                  data-testid="transfer-target"
-                >
-                  <option value="">{L("— choose —", "— বেছে নিন —")}</option>
-                  {otherContainers.map((c) => (
-                    <option key={c.instanceId} value={c.instanceId}>
-                      {dispName(c)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="label" htmlFor="pour-ml">
-                  {L("mL", "mL")}
-                </label>
-                <input
-                  id="pour-ml"
-                  className="input w-full"
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="any"
-                  placeholder={L("all", "সব")}
-                  value={pourMl}
-                  onChange={(e) => setPourMl(e.target.value)}
-                  onFocus={(e) => e.target.select()}
-                  data-testid="pour-volume"
-                />
-              </div>
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <button onClick={submitTransfer} className="btn btn-primary" data-testid="transfer-btn">
-                {L("Pour ▸", "ঢালুন ▸")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFeedback(null);
-                  onPourOnBench(pourVolume);
-                }}
-                disabled={item.contents.length === 0}
-                className="btn btn-secondary disabled:opacity-45"
-                data-testid="pour-on-bench"
-              >
-                {L("Tap on bench", "বেঞ্চে ট্যাপ")}
-              </button>
-            </div>
-            <p className="mt-1.5 text-[10px] text-text-faint">
-              {L(
-                "Leave mL empty to pour everything. The mixture reacts in the receiving container.",
-                "সব ঢালতে mL ফাঁকা রাখুন। মিশ্রণটি গ্রহণকারী পাত্রে বিক্রিয়া করে।",
-              )}
-            </p>
-            {note("pour")}
-          </section>
         )}
 
         {/* titration — measured burette delivery + engine-pH log */}
@@ -499,9 +575,14 @@ export function PropertiesPanel({
               </div>
             )}
             {deliverInfo && (
-              <p className="mt-1 text-[11px] text-text-muted" data-testid="deliver-status">
+              <Message
+                of={deliverInfo}
+                role="status"
+                className="mt-1 text-[11px] text-text-muted"
+                data-testid="deliver-status"
+              >
                 {deliverInfo}
-              </p>
+              </Message>
             )}
             <p className="mt-1 text-[10px] text-text-faint">
               {L(
@@ -655,9 +736,14 @@ export function PropertiesPanel({
                   {L("Filter ▸", "ছেঁকুন ▸")}
                 </button>
                 {filterInfo && (
-                  <p className="mt-1 text-[11px] text-text-muted" data-testid="filter-status">
+                  <Message
+                    of={filterInfo}
+                    role="status"
+                    className="mt-1 text-[11px] text-text-muted"
+                    data-testid="filter-status"
+                  >
                     {filterInfo}
-                  </p>
+                  </Message>
                 )}
                 <p className="mt-1 text-[10px] text-text-faint">
                   {L(

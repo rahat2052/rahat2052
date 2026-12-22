@@ -1,6 +1,7 @@
 "use client";
 
 /** What is in a container right now: every species with its real amount. */
+import { totalMolesFor } from "@/domain/chemical-management";
 import type { LabContent, LabItem } from "@/domain/types";
 import { WATER_ID, contentGrams, contentMoles, liquidMl } from "@/engines/chemistry/container";
 import { resolveSpecies } from "@/engines/chemistry/species";
@@ -34,6 +35,14 @@ export function ContentsList({ item }: { item: LabItem }) {
     return c.phase === "aqueous" ? L("dissolved", "দ্রবীভূত") : L("liquid", "তরল");
   };
 
+  /** Per substance over all its rows, e.g. two stock solutions of one acid. */
+  const totals = [...new Set(item.contents.map((c) => c.compoundId))].map((id) => {
+    const rec = resolveSpecies(id);
+    const mol = totalMolesFor(item.contents, id, resolveSpecies);
+    const grams = rec?.molarMassGmol ? ` (${formatNumber(mol * rec.molarMassGmol)} g)` : "";
+    return `${rec?.formula ?? id} ${formatNumber(mol)} mol${grams}`;
+  });
+
   return (
     <>
       {item.contents.length > 0 && (
@@ -63,6 +72,12 @@ export function ContentsList({ item }: { item: LabItem }) {
               );
             })}
         </ul>
+      )}
+      {totals.length > 0 && (
+        <p className="mt-1 text-[11px] text-text-faint" data-testid="props-totals">
+          {L("Totals: ", "মোট: ")}
+          {totals.join(" · ")}
+        </p>
       )}
       {residue.length > 0 && (
         <ul className="mt-1 flex flex-col gap-1" data-testid="props-residue">

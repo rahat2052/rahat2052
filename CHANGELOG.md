@@ -33,6 +33,57 @@ Root causes, tested experiments and limitations are in `PROJECT_PROGRESS.md`.
 - `coverage-matrix.snapshot.tsv` was regenerated after review: 474 of 2,278 lines differ.
 - Two visual tests now use enough acid for zinc to dissolve completely.
 
+## [Unreleased] — 2026-12-22 (Chemical selection & management — user-requested Phase 3)
+
+> Naming note: the roadmap's "Phase 3" was the finished 2D visual-feedback phase.
+> This entry is the separate user-requested Phase 3: complete chemical selection
+> and management. No advanced reaction calculations were added.
+
+### Added
+- **Shared chemical-management logic** (`src/domain/chemical-management.ts`): mode
+  suitability per chemical, quantity→moles/grams conversion for mol/mmol/g/mg/kg,
+  density-aware mass, solubility ceilings, and one mole-conserving content merge
+  now used by add/pour/filter/titrate in the store and by the add form.
+- **Quantity & concentration unit choices** in the add form: solid units
+  g/mg/kg/mol/mmol, concentration M/mM, volume mL/L — all converted exactly.
+- **Chemical info while choosing**: formula, derived category, molar mass, physical
+  state, recorded density, solubility and hazard summary; a live bilingual warning
+  when a stock concentration exceeds the recorded solubility (allowed, never blocked).
+- **Exact container contents**: rows show true units and stock concentrations with
+  unique keys, plus a per-substance totals line (mol and g) across all rows.
+- **Chemical Explorer**: category filter chips, category + density badges, and
+  density/category/physical-state detail rows (English + Bangla).
+- **Search hardening**: unicode subscripts (`H₂SO₄`), token-wise AND queries
+  (`chloride sodium`), collapsed whitespace, aluminium/aluminum unification; shared
+  derived `categoryOf()` (stored engine categories untouched).
+- **Recorded data fills** (sourced, `null` kept where unavailable): concentrated-reagent
+  densities for HCl/HNO₃/H₂SO₄/HF/H₃PO₄, pure-solid densities (NaOH, NaCl, KCl, KNO₃,
+  salts, Mg/Fe/Cu/Zn…), solubilities for KI/KBr/Pb(NO₃)₂/Al(OH)₃; pinned nulls
+  (CO₂/CaO/SiO₂/urea) unchanged. Broken `zncl2 → exp-zn-hcl` link fixed.
+- **Tests**: `tests/unit/chemical-management.test.ts` (40) +
+  `tests/integration/chemical-selection.test.tsx` (8); browser journeys 24–25
+  (selection snap-back regression + Explorer filter/density).
+
+### Fixed
+- Adding the same solid twice (or g + mol, or mmol entries) lost quantity — merges
+  now conserve moles through the shared converter; mmol/mg rows reach the engine.
+- Palette pre-pick locked the chemical dropdown (manual change snapped back).
+- Evaporation shrank neat-liquid volume but not amount; dry vessels left 0 mL rows.
+- Filtration solvent water was 1000× too small (`vol/1000/18.01528` → `vol/M(H₂O)`).
+- Invalid entries were accepted (∞/NaN-adjacent values, 1000 M, 1e9 g, wrong-mode
+  adds such as NaCl-as-liquid or Zn-as-solution) — now refused with reasons.
+- `massG`/bench visuals weighed neat liquids at 1 g/mL (ethanol 100 mL read 100 g;
+  now 78.9 g via recorded density) and misread non-mol solids.
+- `clearContents` left residue and the titration log behind; `loadWorkspace` now
+  drops unknown/invalid rows and clamps volumes to capacity on restore.
+- `convert()` passed NaN through and allowed below-absolute-zero temperatures;
+  `convertQuantity` applied the 273.15 offset to uncertainties (now a difference).
+
+### Changed
+- Quality gates (after merging `main`'s Phase-5/6 engine work): **438/438 tests
+  across 19 files** (396 unit + 42 integration), **25/25 real-browser journeys**,
+  `tsc` 0, eslint 0, production build passes.
+
 ## [Unreleased] — 2026-12-18 (Phase 6: particle mini-view + per-rule tutorials)
 
 ### Added

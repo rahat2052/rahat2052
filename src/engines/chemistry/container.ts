@@ -7,31 +7,29 @@
  * volume and every dissolved species is listed by amount only. Either way the
  * vessel's volume is the sum of `volumeMl` over everything that is not solid.
  */
+import {
+  contentMoles as molesOf,
+  mergeContent,
+  quantityToGrams,
+  scaledContent,
+  tidy,
+} from "@/domain/chemical-management";
 import type { LabContent } from "@/domain/types";
-import { MOLE_EPS, substanceMoles } from "./simulate";
+import { MOLE_EPS } from "./simulate";
 import { resolveSpecies, solubilityLimit } from "./species";
 
 export const WATER_ID = "h2o";
 /** g/mol; with 1 g/mL this turns a water volume into moles. */
 export const WATER_MOLAR_MASS = 18.015;
 
-/** Strip binary rounding noise without losing real precision. */
-export const tidy = (x: number): number => (x === 0 ? 0 : Number(x.toPrecision(12)));
-
-/** Amount of a content in moles (0 when it cannot be expressed in moles). */
+/** Amount of any content in moles, formed species included (0 when unresolvable). */
 export function contentMoles(c: LabContent): number {
-  try {
-    const moles = substanceMoles(c);
-    return Number.isFinite(moles) ? moles : 0;
-  } catch {
-    return 0;
-  }
+  return molesOf(c, resolveSpecies(c.compoundId)) ?? 0;
 }
 
 /** Mass of a content in grams, from its amount (not its volume). */
 export function contentGrams(c: LabContent): number {
-  if (c.amount.unit === "g") return c.amount.value;
-  return contentMoles(c) * (resolveSpecies(c.compoundId)?.molarMassGmol ?? 0);
+  return quantityToGrams(c.amount, resolveSpecies(c.compoundId)) ?? 0;
 }
 
 /** Total liquid volume in mL. */
@@ -47,34 +45,9 @@ export function isAqueousLiquid(c: LabContent): boolean {
   return kind !== undefined && kind !== "neutral";
 }
 
-/** Same substance in the same form, so two amounts can be added together. */
-function sameForm(a: LabContent, b: LabContent): boolean {
-  return (
-    a.compoundId === b.compoundId &&
-    a.phase === b.phase &&
-    !a.precipitate === !b.precipitate &&
-    (a.concentration?.value ?? null) === (b.concentration?.value ?? null)
-  );
-}
-
 /** Contents of `base` after `added` has been put in (nothing reacts yet). */
 export function mergeContents(base: LabContent[], added: LabContent[]): LabContent[] {
-  const out = [...base];
-  for (const c of added) {
-    const i = out.findIndex((x) => sameForm(x, c));
-    if (i < 0) {
-      out.push(c);
-      continue;
-    }
-    const prev = out[i];
-    const amount =
-      prev.amount.unit === c.amount.unit
-        ? { value: tidy(prev.amount.value + c.amount.value), unit: prev.amount.unit }
-        : { value: tidy(contentMoles(prev) + contentMoles(c)), unit: "mol" as const };
-    const volumeMl = (prev.volumeMl ?? 0) + (c.volumeMl ?? 0);
-    out[i] = { ...prev, amount, ...(c.phase === "solid" ? {} : { volumeMl: tidy(volumeMl) }) };
-  }
-  return out;
+  return added.reduce((contents, c) => mergeContent(contents, c, resolveSpecies), base);
 }
 
 /**
@@ -89,11 +62,8 @@ export function splitContents(
   const f = Math.min(1, Math.max(0, fraction));
   const taken: LabContent[] = [];
   const left: LabContent[] = [];
-  const part = (c: LabContent, share: number): LabContent => ({
-    ...c,
-    amount: { ...c.amount, value: tidy(c.amount.value * share) },
-    ...(c.volumeMl === undefined ? {} : { volumeMl: tidy(c.volumeMl * share) }),
-  });
+  const part = (c: LabContent, share: number) =>
+    scaledContent(c, resolveSpecies(c.compoundId), share);
   const matters = (c: LabContent) => contentMoles(c) > MOLE_EPS || (c.volumeMl ?? 0) > 1e-6;
   for (const c of contents) {
     if (c.phase === "solid" && !solids) {

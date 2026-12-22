@@ -21,6 +21,7 @@ import type {
   SubstancePhase,
   Warning,
 } from "@/domain/types";
+import { tidy } from "@/domain/chemical-management";
 import {
   WATER_ID,
   WATER_MOLAR_MASS,
@@ -28,7 +29,6 @@ import {
   dissolveSolids,
   isAqueousLiquid,
   liquidMl,
-  tidy,
   type DissolvedAmount,
 } from "./container";
 import { runSimulationCached } from "./memo";

@@ -22,6 +22,7 @@ import type {
   SubstancePhase,
   Warning,
 } from "@/domain/types";
+import { quantityToMoles } from "@/domain/chemical-management";
 import { findReactionsForReactants } from "@/data/reactions";
 import type { ReactionRecord } from "@/domain/types";
 import { balanceEquation } from "./equation";
@@ -93,37 +94,13 @@ export function validateInput(input: ExperimentInput): EngineValidation {
 export function substanceMoles(
   sub: Pick<ExperimentInput["substances"][number], "compoundId" | "amount" | "concentration">,
 ): number {
-  const { value, unit } = sub.amount;
-  switch (unit) {
-    case "mol":
-      return value;
-    case "mmol":
-      return value / 1000;
-    case "g": {
-      const c = resolveSpecies(sub.compoundId);
-      if (!c || !c.molarMassGmol) {
-        throw new Error(`Cannot convert mass to moles: molar mass unknown for ${sub.compoundId}`);
-      }
-      return value / c.molarMassGmol;
-    }
-    case "mg": {
-      const c = resolveSpecies(sub.compoundId);
-      if (!c || !c.molarMassGmol) {
-        throw new Error(`Cannot convert mass to moles: molar mass unknown for ${sub.compoundId}`);
-      }
-      return value / 1000 / c.molarMassGmol;
-    }
-    case "M": {
-      if (!sub.concentration || sub.concentration.unit !== "mL" && sub.concentration.unit !== "L") {
-        throw new Error(`Molarity amount for ${sub.compoundId} requires concentration in mL or L`);
-      }
-      const volL =
-        sub.concentration.unit === "mL" ? sub.concentration.value / 1000 : sub.concentration.value;
-      return value * volL;
-    }
-    default:
-      throw new Error(`Unsupported amount unit ${unit} for ${sub.compoundId}`);
+  const moles = quantityToMoles(sub.amount, resolveSpecies(sub.compoundId), sub.concentration);
+  if (moles === null) {
+    throw new Error(
+      `Cannot convert ${sub.amount.value} ${sub.amount.unit} of ${sub.compoundId} to moles`,
+    );
   }
+  return moles;
 }
 
 /** Convert the user-supplied phase to the engine's display phase label. */

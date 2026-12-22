@@ -30,6 +30,8 @@ export interface AnalysisPanelProps {
   titration?: TitrationLog | null;
   tab: ResultTab;
   onTab: (tab: ResultTab) => void;
+  /** Optional close action when rendered as a mobile bottom sheet. */
+  onClose?: () => void;
   /** Session experiment history (Phase-6). */
   history?: HistoryEntry[];
   /** Callback to jump to a container from history (Phase-6). */
@@ -50,14 +52,36 @@ export function AnalysisPanel({
   titration,
   tab,
   onTab,
+  onClose,
   history,
   onSelectContainer,
 }: AnalysisPanelProps) {
   const L = useL();
+  const mobileHeader = onClose ? (
+    <div className="lab-sheet-header lg:hidden">
+      <span className="lab-sheet-handle" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="lab-sheet-eyebrow">{L("LIVE READOUT", "সরাসরি রিডিং")}</p>
+        <h2 className="truncate text-base font-bold text-text">{L("Analysis", "বিশ্লেষণ")}</h2>
+        {name && <p className="truncate text-xs text-text-muted">{name}</p>}
+      </div>
+      <button
+        type="button"
+        className="lab-sheet-close"
+        onClick={onClose}
+        aria-label={L("Close analysis", "বিশ্লেষণ বন্ধ করুন")}
+        data-testid="close-analysis-sheet"
+      >
+        ×
+      </button>
+    </div>
+  ) : null;
+
   if (!item) {
     return (
       <div className="panel p-4">
-        <h2 className="label mb-2">{L("Analysis", "বিশ্লেষণ")}</h2>
+        {mobileHeader}
+        <h2 className={`label mb-2 ${onClose ? "hidden lg:block" : ""}`}>{L("Analysis", "বিশ্লেষণ")}</h2>
         <p className="text-sm text-text-faint">
           {L(
             "Select a container to see live observations and calculated results.",
@@ -83,7 +107,8 @@ export function AnalysisPanel({
 
   return (
     <div className="flex flex-col gap-3" data-testid="analysis-panel">
-      <h2 className="label !mb-0">
+      {mobileHeader}
+      <h2 className={`label !mb-0 ${onClose ? "hidden lg:block" : ""}`}>
         {L("Results", "ফলাফল")}
         {name && <span className="text-text"> · {name}</span>}
       </h2>

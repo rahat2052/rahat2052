@@ -221,7 +221,8 @@ class Learner {
     await this.waitToSee("The bench is empty");
   }
   async closePanel() {
-    if (this.phone && (await this.locate(byId("sheet-close")))) await this.press(byId("sheet-close"));
+    const close = '[data-testid^="close-"][data-testid$="-sheet"]';
+    if (this.phone && (await this.locate(close))) await this.press(close);
   }
   /** On a phone the panels are sheets; on a laptop they are always there. */
   async openPanel(which) {
@@ -409,8 +410,8 @@ const SCENARIOS = {
     await lab.addSolution("hcl", "0.1", "50");
     if (lab.phone) await lab.openPanel("properties");
     await lab.type("pour-volume", "20");
-    await lab.press(byId("pour-on-bench"));
-    await lab.waitToSee("Tap the container to pour into");
+    await lab.press(byId("begin-bench-pour"));
+    await lab.waitToSee("Tap the receiving vessel to pour");
     await lab.press(`${byId("bench-item-beaker")} svg`, 1);
     await sleep(600);
     // 0.002 mol HCl meets 0.005 mol NaOH in 70 mL: 0.003 mol left → pH 12.63.
@@ -460,11 +461,20 @@ const SCENARIOS = {
     await lab.type("conc-value", "40");
     await lab.type("volume-value", "10");
     await lab.press(byId("add-substance"));
-    await lab.waitToSee("Concentrated hydrochloric acid is about 12 M");
+    await lab.waitToSee("Concentrated hydrochloric acid is about 12.1 M");
     check(Object.keys(await lab.contents()).length === 0, "nothing was added");
+
+    const pour = await lab.reach(byId("transfer-btn"));
+    check(pour.disabled, "an empty beaker cannot be poured");
+    await lab.reach(byId("mixing-controls"));
+    await lab.waitToSee("Add a substance to this vessel before pouring.");
+
+    await lab.addSolution("hcl", "0.1", "50");
     await lab.choose("transfer-target", SECOND);
+    await lab.type("pour-volume", "60");
     await lab.press(byId("transfer-btn"));
-    await lab.waitToSee("Source container is empty");
+    await lab.waitToSee("Source holds only 50 mL");
+    near((await lab.contents()).HCl.mol, 0.005, 1e-6, "nothing was poured");
   },
 
   "filter the precipitate off": async (lab) => {

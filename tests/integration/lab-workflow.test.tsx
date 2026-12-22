@@ -170,12 +170,14 @@ describe("what the learner is told", () => {
     expect(inBeaker(0)).toEqual({});
   });
 
-  it("pouring an empty beaker is refused with a reason", () => {
+  it("an empty beaker cannot be poured, and the panel says what is missing", () => {
     openLab();
     press("palette-beaker");
     press("palette-beaker");
-    press("transfer-btn");
-    expect(screen.getByTestId("props-error")).toHaveTextContent("nothing to pour");
+    expect(screen.getByTestId("transfer-btn")).toBeDisabled();
+    expect(screen.getByTestId("mixing-controls")).toHaveTextContent(
+      "Add a substance to this vessel before pouring.",
+    );
   });
 });
 
@@ -264,7 +266,7 @@ describe("messages and results follow the action", () => {
     expect(screen.getByTestId("props-title")).toHaveTextContent("Burette");
     expect(screen.getByTestId("deliver-status")).toHaveTextContent("pH 7.00");
     const results = within(screen.getByTestId("analysis-panel"));
-    expect(results.getByText(/Conical flask/)).toBeInTheDocument();
+    expect(results.getByRole("heading", { name: /Results\s*· Conical flask/ })).toBeInTheDocument();
     expect(results.getByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
     expect(results.getByTestId("titration-curve")).toBeInTheDocument();
   });
@@ -293,7 +295,7 @@ describe("other ways to combine", () => {
     selectBeaker(0);
     addFromInventory(solution("hcl", "0.1", "50"));
     enter("pour-volume", "20");
-    press("pour-on-bench");
+    press("begin-bench-pour");
     expect(screen.getByTestId("pour-banner")).toBeInTheDocument();
     selectBeaker(1);
     expect(screen.queryByTestId("pour-banner")).not.toBeInTheDocument();
