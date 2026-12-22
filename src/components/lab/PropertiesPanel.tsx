@@ -31,6 +31,7 @@ export interface PropertiesPanelProps {
     },
   ) => { ok: boolean; error?: string };
   onTransfer: (toId: string) => { ok: boolean; error?: string; movedMl?: number };
+  onBeginPour: () => void;
   onSetTemperature: (c: number) => void;
   onAdjustTemperature: (d: number) => void;
   /** Bench-tool action: heat a specific container (burner → target). */
@@ -42,6 +43,10 @@ export interface PropertiesPanelProps {
   onResetTitration: (flaskId: string) => void;
   onClearContents: () => void;
   onRemove: () => void;
+  /** Optional close action when rendered as a mobile bottom sheet. */
+  onClose?: () => void;
+  /** Return to the active guided experiment and its live results on mobile. */
+  onShowGuide?: () => void;
 }
 
 type Mode = "solid" | "solution" | "liquid";
@@ -53,6 +58,7 @@ export function PropertiesPanel({
   pendingChemical,
   onAddSubstance,
   onTransfer,
+  onBeginPour,
   onSetTemperature,
   onAdjustTemperature,
   onAdjustTemperatureFor,
@@ -61,6 +67,8 @@ export function PropertiesPanel({
   onResetTitration,
   onClearContents,
   onRemove,
+  onClose,
+  onShowGuide,
 }: PropertiesPanelProps) {
   const L = useL();
   const { locale } = useI18n();
@@ -128,6 +136,7 @@ export function PropertiesPanel({
   const eq = EQUIPMENT_BY_ID[item.equipmentId];
   const cap = capacityOf(item);
   const volNow = liquidVolumeMl(item);
+  const hasLiquidToPour = volNow > 1e-6;
   const mass = massG(item);
   const container = isContainer(item.equipmentId);
   const chem = chemId ? COMPOUND_BY_ID[chemId] : null;
@@ -141,6 +150,9 @@ export function PropertiesPanel({
     return locale === "bn" && rec?.nameBn ? rec.nameBn : rec?.name ?? it.equipmentId;
   };
   const chemName = (r: CompoundRecord) => (locale === "bn" && r.nameBn ? r.nameBn : r.name);
+  const activeTransferTo = otherContainers.some((c) => c.instanceId === transferTo)
+    ? transferTo
+    : otherContainers[0]?.instanceId ?? "";
   const eqDesc =
     locale === "bn" ? EQUIPMENT_BN[item.equipmentId]?.description ?? eq?.description : eq?.description;
   const eqInstr =
@@ -168,26 +180,123 @@ export function PropertiesPanel({
   const submitTransfer = () => {
     setError(null);
     setInfo(null);
-    if (!transferTo) {
-      setError(L("Choose a receiving container.", "গ্রহণকারী পাত্র বেছে নিন।"));
+    if (!activeTransferTo) {
+      setError(L("Add a receiving container first.", "আগে একটি গ্রহণকারী পাত্র যোগ করুন।"));
       return;
     }
-    const res = onTransfer(transferTo);
+    const res = onTransfer(activeTransferTo);
     if (!res.ok) setError(res.error ?? L("Transfer failed.", "স্থানান্তর ব্যর্থ।"));
     else setInfo(L(`Poured ${res.movedMl} mL.`, `${res.movedMl} mL ঢালা হয়েছে।`));
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 bg-surface border border-border rounded-xl overflow-hidden">
+    <div className="lab-side-panel flex flex-col h-full min-h-0 overflow-hidden">
       <div className="px-4 py-3 border-b border-border bg-bg/50">
-        <h2 className="label mb-1">{L("Properties", "বৈশিষ্ট্য")}</h2>
-        <p className="text-sm font-medium text-text truncate" data-testid="props-title">
-          {dispName(item)}
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="label mb-1">{L("Properties", "বৈশিষ্ট্য")}</h2>
+            <p className="text-sm font-medium text-text truncate" data-testid="props-title">
+              {dispName(item)}
+            </p>
+          </div>
+          {(onShowGuide || onClose) && (
+            <div className="flex shrink-0 items-center gap-2">
+              {onShowGuide && (
+                <button
+                  type="button"
+                  className="btn btn-secondary !min-h-8 !px-2.5 !py-1.5 text-xs lg:hidden"
+                  onClick={onShowGuide}
+                  aria-label={L("Return to experiment guide and results", "পরীক্ষার নির্দেশনা ও ফলাফলে ফিরুন")}
+                  data-testid="properties-show-guide"
+                >
+                  {L("Guide", "নির্দেশনা")}
+                </button>
+              )}
+              {onClose && (
+                <button
+                  type="button"
+                  className="lab-sheet-close lg:hidden"
+                  onClick={onClose}
+                  aria-label={L("Close properties", "বৈশিষ্ট্য বন্ধ করুন")}
+                  data-testid="close-properties-sheet"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )}
+        </div>
         <p className="text-[11px] text-text-faint">{eqDesc}</p>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4">
+        {/* Keep the main reaction action at the top so it is obvious after seeding. */}
+        {container && (
+          <section
+            aria-labelledby="transfer-h"
+            className="rounded-lg border border-accent/30 bg-accent/5 p-3"
+            data-testid="mixing-controls"
+          >
+            <h3 id="transfer-h" className="label mb-1 text-accent">
+              {L("Mix reactants", "বিকারক মেশান")}
+            </h3>
+            <p className="mb-2 text-[11px] text-text-muted">
+              {L(
+                "Put reactants in the same vessel: choose a destination and pour this vessel into it. The destination becomes active and its analysis updates automatically.",
+                "বিকারক একই পাত্রে আনুন: গন্তব্য বেছে নিয়ে এই পাত্রের দ্রবণ সেখানে ঢালুন। গন্তব্য পাত্রটি সক্রিয় হবে এবং বিশ্লেষণ নিজে থেকেই আপডেট হবে।",
+              )}
+            </p>
+            {otherContainers.length === 0 ? (
+              <p className="rounded-md bg-bg/60 px-2 py-2 text-xs text-text-faint">
+                {L(
+                  "Add a second beaker from Equipment to mix solutions between vessels.",
+                  "দুই পাত্রে দ্রবণ মেশাতে যন্ত্রপাতি থেকে আরেকটি বিকার যোগ করুন।",
+                )}
+              </p>
+            ) : (
+              <>
+                <label className="sr-only" htmlFor="transfer-to">
+                  {L("Receiving container", "গ্রহণকারী পাত্র")}
+                </label>
+                <select
+                  id="transfer-to"
+                  className="input"
+                  value={activeTransferTo}
+                  onChange={(e) => setTransferTo(e.target.value)}
+                  data-testid="transfer-target"
+                >
+                  {otherContainers.map((c) => (
+                    <option key={c.instanceId} value={c.instanceId}>
+                      {dispName(c)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={submitTransfer}
+                  disabled={!activeTransferTo || !hasLiquidToPour}
+                  className="btn btn-primary mt-2 w-full"
+                  data-testid="transfer-btn"
+                >
+                  {L("Pour & analyze ▸", "ঢেলে বিশ্লেষণ করুন ▸")}
+                </button>
+                <button
+                  onClick={onBeginPour}
+                  disabled={!hasLiquidToPour}
+                  className="btn btn-secondary mt-2 w-full"
+                  data-testid="begin-bench-pour"
+                >
+                  {L("Choose destination on bench", "বেঞ্চে গন্তব্য বেছে নিন")}
+                </button>
+                {!hasLiquidToPour && (
+                  <p className="mt-1 text-[10px] text-text-faint">
+                    {L("Add a liquid solution to this vessel before pouring.", "ঢালার আগে এই পাত্রে তরল দ্রবণ যোগ করুন।")}
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
         {/* numeric state */}
         <dl className="grid grid-cols-2 gap-2 text-xs" data-testid="props-state">
           <div className="rounded-lg bg-bg/60 border border-border p-2">
@@ -408,37 +517,6 @@ export function PropertiesPanel({
 
               <button onClick={submitAdd} className="btn btn-primary" data-testid="add-substance">
                 {L("Add to container", "পাত্রে যোগ করুন")}
-              </button>
-            </div>
-          </section>
-        )}
-
-        {/* transfer */}
-        {container && otherContainers.length > 0 && (
-          <section aria-labelledby="transfer-h" className="rounded-lg border border-border bg-bg/40 p-3">
-            <h3 id="transfer-h" className="label mb-2">
-              {L("Transfer / pour", "স্থানান্তর / ঢালুন")}
-            </h3>
-            <div className="flex gap-2">
-              <label className="sr-only" htmlFor="transfer-to">
-                {L("Receiving container", "গ্রহণকারী পাত্র")}
-              </label>
-              <select
-                id="transfer-to"
-                className="input flex-1"
-                value={transferTo}
-                onChange={(e) => setTransferTo(e.target.value)}
-                data-testid="transfer-target"
-              >
-                <option value="">— choose —</option>
-                {otherContainers.map((c) => (
-                  <option key={c.instanceId} value={c.instanceId}>
-                    {dispName(c)}
-                  </option>
-                ))}
-              </select>
-              <button onClick={submitTransfer} className="btn" data-testid="transfer-btn">
-                {L("Pour ▸", "ঢালুন ▸")}
               </button>
             </div>
           </section>

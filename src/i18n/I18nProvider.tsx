@@ -5,7 +5,7 @@
  */
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { loadPreferences, persistPreferences } from "@/services/storage";
 
 export type Locale = "en" | "bn";
@@ -18,9 +18,15 @@ const en = {
 
   "nav.home": "Home",
   "nav.lab": "Virtual Lab",
+  "nav.labShort": "Lab",
   "nav.experiments": "Experiment Library",
+  "nav.experimentsShort": "Experiments",
   "nav.periodicTable": "Periodic Table",
+  "nav.periodicShort": "Periodic",
   "nav.chemicals": "Chemical Explorer",
+  "nav.chemicalsShort": "Chemicals",
+  "nav.explore": "Explore",
+  "nav.exploreMore": "Explore more",
   "nav.calculators": "Scientific Calculators",
   "nav.learning": "Learning Center",
   "nav.myExperiments": "My Experiments",
@@ -225,9 +231,15 @@ const bn: Partial<Record<TranslationKey, string>> = {
 
   "nav.home": "হোম",
   "nav.lab": "ভার্চুয়াল ল্যাব",
+  "nav.labShort": "ল্যাব",
   "nav.experiments": "পরীক্ষণ লাইব্রেরি",
+  "nav.experimentsShort": "পরীক্ষণ",
   "nav.periodicTable": "পিরিয়ডিক টেবিল",
+  "nav.periodicShort": "পর্যায় সারণি",
   "nav.chemicals": "রাসায়নিক অন্বেষক",
+  "nav.chemicalsShort": "রাসায়নিক",
+  "nav.explore": "আরও",
+  "nav.exploreMore": "আরও দেখুন",
   "nav.calculators": "বৈজ্ঞানিক ক্যালকুলেটর",
   "nav.learning": "শেখার কেন্দ্র",
   "nav.myExperiments": "আমার পরীক্ষণ",
@@ -424,51 +436,81 @@ const bn: Partial<Record<TranslationKey, string>> = {
 
 const dictionaries: Record<Locale, Partial<Record<TranslationKey, string>>> = { en, bn };
 
+interface LocaleStore {
+  getSnapshot: () => Locale;
+  getServerSnapshot: () => Locale;
+  subscribe: (listener: () => void) => () => void;
+  set: (locale: Locale) => void;
+}
+
 interface I18nContextValue {
-  locale: Locale;
+  store: LocaleStore;
   setLocale: (l: Locale) => void;
-  t: (key: TranslationKey) => string;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
+function createLocaleStore(): LocaleStore {
+  let current: Locale = "en";
+  const listeners = new Set<() => void>();
+  return {
+    getSnapshot: () => current,
+    // Keep server and the first hydration render identical; the persisted
+    // preference is applied through the external-store subscription afterward.
+    getServerSnapshot: () => "en",
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    set: (locale) => {
+      if (locale === current) return;
+      current = locale;
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
+
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>("en");
-  const [hydrated, setHydrated] = useState(false);
+  const [store] = useState(createLocaleStore);
+  const userSelectedLocale = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     loadPreferences().then((prefs) => {
-      if (!cancelled && prefs.locale) setLocaleState(prefs.locale);
-      if (!cancelled) setHydrated(true);
+      if (cancelled || userSelectedLocale.current) return;
+      const locale = prefs.locale ?? "en";
+      store.set(locale);
+      document.documentElement.lang = locale;
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [store]);
 
-  useEffect(() => {
-    if (hydrated) document.documentElement.lang = locale;
-  }, [locale, hydrated]);
+  const setLocale = useCallback((locale: Locale) => {
+    userSelectedLocale.current = true;
+    store.set(locale);
+    document.documentElement.lang = locale;
+    void persistPreferences({ locale });
+  }, [store]);
 
-  const setLocale = useCallback((l: Locale) => {
-    setLocaleState(l);
-    void persistPreferences({ locale: l });
-  }, []);
+  const value = useMemo(() => ({ store, setLocale }), [store, setLocale]);
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
 
+export function useI18n(): I18nContextValue & { locale: Locale; t: (key: TranslationKey) => string } {
+  const ctx = useContext(I18nContext);
+  if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
+  const locale = useSyncExternalStore(
+    ctx.store.subscribe,
+    ctx.store.getSnapshot,
+    ctx.store.getServerSnapshot,
+  );
   const t = useCallback(
     (key: TranslationKey) => dictionaries[locale][key] ?? en[key] ?? key,
     [locale],
   );
-
-  const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
-}
-
-export function useI18n(): I18nContextValue {
-  const ctx = useContext(I18nContext);
-  if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
-  return ctx;
+  return { ...ctx, locale, t };
 }
 
 /**

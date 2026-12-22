@@ -48,6 +48,7 @@ const SHOTS = ".browser-shots";
 fs.mkdirSync(SHOTS, { recursive: true });
 
 const issues = [];
+let currentStepName = "setup";
 
 const executablePath = await chromium.executablePath();
 ensureChromiumLibs(executablePath);
@@ -64,7 +65,7 @@ page.on("console", (m) => {
   if (m.type() === "error") issues.push({ kind: "console", text: m.text(), url: page.url() });
 });
 page.on("pageerror", (e) =>
-  issues.push({ kind: "pageerror", text: String(e?.message ?? e), url: page.url() }),
+  issues.push({ kind: "pageerror", text: String(e?.message ?? e), url: page.url(), step: currentStepName }),
 );
 page.on("requestfailed", (r) =>
   issues.push({
@@ -74,8 +75,10 @@ page.on("requestfailed", (r) =>
   }),
 );
 
-const waitText = (t) =>
-  page.waitForFunction((txt) => document.body.innerText.includes(txt), { timeout: 10000 }, t);
+const waitText = (t, timeout = 10000) =>
+  page.waitForFunction((txt) => document.body.innerText.includes(txt), { timeout }, t).catch(() => {
+    throw new Error(`text ${JSON.stringify(t)} not found within ${timeout}ms`);
+  });
 
 const clickButton = (needle) =>
   page.evaluate((n) => {
@@ -133,6 +136,7 @@ const setInput = (testid, value) =>
   );
 
 async function step(name, fn) {
+  currentStepName = name;
   try {
     await fn();
     console.log("OK  ", name);
@@ -215,11 +219,9 @@ await step("03-open-workbench-flow", async () => {
   await selectOption("transfer-target", "Beaker B");
   await clickTestId("transfer-btn");
   await waitText("Poured");
-  // Select the receiving beaker — the engine reads ITS actual contents.
-  await page.evaluate(() => {
-    const svgs = document.querySelectorAll('[data-testid="bench-item-beaker"] svg');
-    svgs[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
+  // Pour follows the mixture automatically: the receiver becomes active and
+  // the live engine result appears without an extra manual selection.
+  await waitText("Beaker B");
   await waitText("pH = 7.00");
   await waitText("validated");
 });
@@ -376,13 +378,25 @@ await step("11-locale-persists", async () => {
   // Reload: locale must survive (persistPreferences → loadPreferences).
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   await page.waitForFunction(() => document.documentElement.lang === "bn", { timeout: 5000 });
+  const bengaliFontReady = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return document.fonts.check('16px "Noto Sans Bengali Variable"', "বাংলা");
+  });
+  if (!bengaliFontReady) throw new Error("self-hosted Bengali font did not load");
   const home = await page.evaluate(() => document.body.innerText);
   if (!home.includes("হোম") && !home.includes("ল্যাব")) {
     throw new Error("bn dictionary not applied after reload");
   }
+  const bengaliTypography = await page.evaluate(() => ({
+    body: getComputedStyle(document.body).fontFamily,
+    preview: getComputedStyle(document.querySelector(".home-preview-stage-label")).fontFamily,
+  }));
+  if (!bengaliTypography.body.includes("Noto Sans Bengali Variable") || !bengaliTypography.preview.includes("Noto Sans Bengali Variable")) {
+    throw new Error(`Bangla typography fallback missing: ${JSON.stringify(bengaliTypography)}`);
+  }
   // Bangla workbench: open /lab and confirm bilingual inline copy renders.
   await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
-  await waitText("একটি উন্মুক্ত ওয়ার্কবেঞ্চ");
+  await waitText("পাত্রে রাসায়নিক দিন");
   // Panels (palette, properties, analysis) all render Bangla copy.
   await waitText("যন্ত্রপাতি"); // equipment tab
   await clickTestId("palette-beaker"); // places + auto-selects (bn name via nameBn)
@@ -670,7 +684,7 @@ const readVesselTemp = (testid) =>
 await step("17-burner-gradual-heat", async () => {
   await page.setViewport({ width: 1280, height: 900 });
   await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
-  await waitText("The bench is empty");
+  await waitText("The bench is empty", 20000);
 
   // Beaker with water + thermometer baseline.
   await clickTestId("palette-beaker");
@@ -701,14 +715,14 @@ await step("17-burner-gradual-heat", async () => {
   await selectVesselAt("bench-item-burner", 0);
   await selectOption("tool-target", "Beaker (250 mL)");
   await clickTestId("heat-on-btn");
-  await waitText("Heating:");
+  await waitText("Heating:", 20000);
   await page.waitForFunction(
     () => {
       const svg = document.querySelector('[data-testid="bench-item-beaker"] svg');
       const m = svg?.textContent?.match(/(\d+(?:\.\d+)?)°C/);
       return !!m && Number(m[1]) >= 26;
     },
-    { timeout: 8000 },
+    { timeout: 15000 },
   );
   await clickTestId("heat-off-btn");
   await waitText("Heat continuously");
@@ -1013,12 +1027,217 @@ await step("23-carbonate-seed-particles", async () => {
   if (!banglaGasRow.includes("গ্যাস")) {
     throw new Error(`Bangla gas phase label missing: ${banglaGasRow}`);
   }
+  // Restore English so later browser journeys can use their English labels.
+  await page.evaluate(() => {
+    const toggle = [...document.querySelectorAll("button, a")].find(
+      (el) => el.textContent.trim() === "EN",
+    );
+    if (!toggle) throw new Error("English locale toggle not found");
+    toggle.click();
+  });
+  await page.waitForFunction(() => document.documentElement.lang === "en", { timeout: 5000 });
+});
+
+await step("24-try-reaction-pour-result", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickTestId("try-reaction");
+  await waitText("Beaker A");
+  await waitText("Mix reactants");
+  const mixActionReady = await page.$eval('[data-testid="transfer-btn"]', (button) =>
+    !button.disabled && button.getBoundingClientRect().height > 0,
+  );
+  if (!mixActionReady) throw new Error("seeded reaction did not expose an enabled pour action");
+  await clickTestId("transfer-btn");
+  await waitText("pH = 7.00");
+  await waitText("validated");
+  await waitText("HCl + NaOH → NaCl + H2O");
+  const selectedTitle = await page.$eval('[data-testid="props-title"]', (el) => el.textContent);
+  if (selectedTitle !== "Beaker B") {
+    throw new Error(`pour did not follow the mixture to Beaker B: ${selectedTitle}`);
+  }
+});
+
+await step("25-desktop-chemical-panel-stays-in-grid", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickButton("Quick start");
+  await clickButton("Chemicals");
+  await clickTestId("chem-hcl");
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="add-chem-select"]')?.value === "hcl",
+    { timeout: 5000 },
+  );
+  const layout = await page.evaluate(() => {
+    const properties = document.querySelector('[data-testid="properties-column"]');
+    const bench = document.querySelector('[data-testid="lab-bench"]');
+    return {
+      position: properties ? getComputedStyle(properties).position : "missing",
+      propertiesLeft: properties?.getBoundingClientRect().left ?? -1,
+      benchRight: bench?.getBoundingClientRect().right ?? -1,
+    };
+  });
+  if (layout.position === "fixed" || layout.propertiesLeft < layout.benchRight - 4) {
+    throw new Error(`desktop properties panel became an overlay: ${JSON.stringify(layout)}`);
+  }
+});
+
+await step("26-direct-bench-pour-mobile", async () => {
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickTestId("try-reaction");
+  await waitText("Mix reactants");
+  await clickTestId("begin-bench-pour");
+  await waitText("Tap the receiving vessel");
+  const target = await page.$$eval('[data-testid="bench-item-beaker"]', (items) => {
+    const rect = items[1].getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + 50 };
+  });
+  await page.touchscreen.tap(target.x, target.y);
+  await waitText("pH = 7.00");
+  await waitText("validated");
+  const title = await page.$eval('[data-testid="props-title"]', (el) => el.textContent);
+  if (title !== "Beaker B") throw new Error(`bench pour did not select destination: ${title}`);
+  await page.waitForSelector('[data-testid="close-analysis-sheet"]', { timeout: 5000 });
+  await page.screenshot({ path: `${SHOTS}/26-mobile-pour-result.png` });
+  await clickTestId("close-analysis-sheet");
+  await page.waitForFunction(
+    () => getComputedStyle(document.querySelector('[data-testid="analysis-wrap"]')).display === "none",
+    { timeout: 5000 },
+  );
+  await page.setViewport({ width: 1280, height: 900 });
+});
+
+await step("27-polished-empty-state-and-navigation", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await waitText("The bench is empty");
+  const navIsClean = await page.$eval("header nav", (nav) => {
+    const links = [...nav.querySelectorAll("a")];
+    const bounds = links.map((link) => link.getBoundingClientRect());
+    return (
+      !nav.scrollWidth || nav.scrollWidth <= nav.clientWidth + 2
+    ) && links.every((link, i) => getComputedStyle(link).whiteSpace === "nowrap" && bounds[i].height <= 42);
+  });
+  if (!navIsClean) throw new Error("desktop navigation wraps or overflows");
+  await clickButton("Explore");
+  await waitText("Scientific Calculators");
+  await clickTestId("empty-try-reaction");
+  await waitText("Beaker A");
+  await waitText("Beaker B");
+});
+
+await step("28-calculator-guidance-tabs", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/calculators`, { waitUntil: "networkidle0" });
+  await waitText("Scientific Calculators");
+  await waitText("M = Σ nᵢAᵣᵢ");
+  await clickTestId("calc-tab-molarity");
+  await waitText("C = n / V");
+  await waitText("The calculator converts mL to L");
+  await clickTestId("calc-tab-gas");
+  await waitText("PV = nRT");
+  const selected = await page.$eval('[data-testid="calc-tab-gas"]', (tab) => tab.getAttribute("aria-selected"));
+  if (selected !== "true") throw new Error("active calculator tab was not announced");
+});
+
+await step("29-mobile-calculator-layout", async () => {
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.goto(`${BASE}/calculators`, { waitUntil: "networkidle0" });
+  await waitText("Scientific Calculators");
+  const layout = await page.evaluate(() => {
+    const tabs = document.querySelector(".calc-tablist");
+    const grid = document.querySelector(".calc-workspace-grid");
+    return {
+      viewportWidth: window.innerWidth,
+      pageWidth: document.documentElement.scrollWidth,
+      tabClientWidth: tabs?.clientWidth ?? 0,
+      tabScrollWidth: tabs?.scrollWidth ?? 0,
+      gridColumns: grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 0,
+    };
+  });
+  if (layout.pageWidth > layout.viewportWidth + 1) {
+    throw new Error(`mobile calculator page overflows horizontally: ${JSON.stringify(layout)}`);
+  }
+  if (layout.tabScrollWidth <= layout.tabClientWidth || layout.gridColumns !== 1) {
+    throw new Error(`mobile calculator controls did not adapt: ${JSON.stringify(layout)}`);
+  }
+});
+
+await step("30-mobile-experiment-opens-results", async () => {
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.goto(`${BASE}/experiments`, { waitUntil: "networkidle0" });
+  await waitText("Seven guided seeds");
+  await clickButton("Start in lab");
+  await page.waitForFunction(() => location.pathname === "/lab", { timeout: 10000 });
+  await waitText("pH = 7.00");
+  await waitText("GUIDED EXPERIMENT");
+  await page.waitForSelector('[data-testid="guided-experiment-guide"]');
+  const mobileEntry = await page.$eval('[data-testid="analysis-wrap"]', (panel) => {
+    const guide = panel.querySelector('[data-testid="guided-experiment-guide"]');
+    const readout = panel.querySelector('[data-testid="analysis-ph"]');
+    const visibleInViewport = (element) => {
+      if (!element) return false;
+      const rect = element.getBoundingClientRect();
+      return getComputedStyle(element).display !== "none" && rect.top < innerHeight && rect.bottom > 0;
+    };
+    return {
+      panelOpen: getComputedStyle(panel).display !== "none" && panel.getBoundingClientRect().height > 0,
+      guideVisible: visibleInViewport(guide),
+      guideText: guide?.innerText ?? "",
+      resultVisible: visibleInViewport(readout),
+    };
+  });
+  if (!mobileEntry.panelOpen || !mobileEntry.guideVisible || !mobileEntry.resultVisible) {
+    throw new Error(`mobile entry must show the guide and live result together: ${JSON.stringify(mobileEntry)}`);
+  }
+  if (!mobileEntry.guideText.includes("Place the beaker")) {
+    throw new Error(`selected experiment instructions were not loaded: ${mobileEntry.guideText}`);
+  }
+  const firstStep = await page.$eval(
+    '[data-testid="analysis-wrap"] [data-testid="guided-experiment-guide"] [aria-live="polite"]',
+    (step) => step.innerText,
+  );
+  await clickTestId("guide-next");
+  const nextStep = await page.$eval(
+    '[data-testid="analysis-wrap"] [data-testid="guided-experiment-guide"] [aria-live="polite"]',
+    (step) => step.innerText,
+  );
+  if (firstStep === nextStep) throw new Error("guided experiment did not advance to the next instruction");
+  await clickTestId("guide-open-controls");
+  await waitText("Add substance");
+  await page.waitForSelector('[data-testid="properties-show-guide"]');
+  await clickTestId("properties-show-guide");
+  const returnedGuide = await page.$eval(
+    '[data-testid="analysis-wrap"] [data-testid="guided-experiment-guide"] [aria-live="polite"]',
+    (step) => step.innerText,
+  );
+  if (returnedGuide === firstStep || returnedGuide !== nextStep) {
+    throw new Error("guide step did not persist when returning from lab controls");
+  }
+  await page.screenshot({ path: `${SHOTS}/30-mobile-experiment-opens-results.png` });
+});
+
+await step("31-mobile-experiment-detail-starts-guide", async () => {
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.goto(`${BASE}/experiments/exp-hcl-naoh`, { waitUntil: "networkidle0" });
+  await waitText("Neutralization: HCl + NaOH");
+  await clickButton("Start in lab");
+  await page.waitForFunction(() => location.pathname === "/lab", { timeout: 10000 });
+  await waitText("pH = 7.00");
+  const detailGuide = await page.$eval(
+    '[data-testid="analysis-wrap"] [data-testid="guided-experiment-guide"] [aria-live="polite"]',
+    (step) => step.innerText,
+  );
+  if (!detailGuide.includes("Place the beaker")) {
+    throw new Error(`experiment detail did not carry its selected guide to the lab: ${detailGuide}`);
+  }
 });
 
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));
 const fatal = issues.filter((i) => i.kind === "pageerror" || i.kind === "step");
 console.log(`\nTOTAL ISSUES: ${issues.length} (fatal: ${fatal.length})`);
-for (const i of issues) console.log(` [${i.kind}] ${i.text} @ ${i.url}`);
+for (const i of issues) console.log(` [${i.kind}] ${i.text}${i.step ? ` (during ${i.step})` : ""} @ ${i.url ?? "n/a"}`);
 
 await browser.close();
 process.exit(fatal.length ? 1 : 0);

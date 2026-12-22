@@ -19,6 +19,8 @@ export interface AnalysisPanelProps {
   titration?: TitrationLog | null;
   /** True while the engine is re-running (kept for API symmetry). */
   computing?: boolean;
+  /** Optional close action when rendered as a mobile bottom sheet. */
+  onClose?: () => void;
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -28,12 +30,32 @@ const STATUS_STYLE: Record<string, string> = {
   "not-modeled": "bg-rose-500/15 text-rose-300",
 };
 
-export function AnalysisPanel({ item, analysis, titration }: AnalysisPanelProps) {
+export function AnalysisPanel({ item, analysis, titration, onClose }: AnalysisPanelProps) {
   const L = useL();
+  const mobileHeader = onClose ? (
+    <div className="lab-sheet-header lg:hidden">
+      <span className="lab-sheet-handle" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="lab-sheet-eyebrow">{L("LIVE READOUT", "সরাসরি রিডিং")}</p>
+        <h2 className="truncate text-base font-bold text-text">{L("Analysis", "বিশ্লেষণ")}</h2>
+        {item?.label && <p className="truncate text-xs text-text-muted">{item.label}</p>}
+      </div>
+      <button
+        type="button"
+        className="lab-sheet-close"
+        onClick={onClose}
+        aria-label={L("Close analysis", "বিশ্লেষণ বন্ধ করুন")}
+        data-testid="close-analysis-sheet"
+      >
+        ×
+      </button>
+    </div>
+  ) : null;
   if (!item) {
     return (
       <div className="panel p-4">
-        <h2 className="label mb-2">{L("Analysis", "বিশ্লেষণ")}</h2>
+        {mobileHeader}
+        <h2 className={`label mb-2 ${onClose ? "hidden lg:block" : ""}`}>{L("Analysis", "বিশ্লেষণ")}</h2>
         <p className="text-sm text-text-faint">
           {L(
             "Select a container to see live observations and calculated results.",
@@ -49,6 +71,7 @@ export function AnalysisPanel({ item, analysis, titration }: AnalysisPanelProps)
 
   return (
     <div className="flex flex-col gap-3" data-testid="analysis-panel">
+      {mobileHeader}
       <div
         className="flex flex-wrap items-center gap-2"
         aria-label={L("Live readings", "সরাসরি রিডিং")}
