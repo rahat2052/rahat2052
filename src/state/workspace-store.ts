@@ -21,7 +21,6 @@ import type {
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { COMPOUND_BY_ID } from "@/data/compounds";
 import { MODEL_VERSION } from "@/engines/chemistry/simulate";
-import { runSimulationCached } from "@/engines/chemistry/memo";
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { parseIonCounts } from "@/engines/chemistry/ions";
 
