@@ -278,6 +278,8 @@ await step("S1-workflow", async () => {
     "HCl + NaOH → NaCl + H2O · pH = 7.00 · validated");
 
   // 10. Visual results — pH strip, particle mini-view, liquid fill.
+  // Phase-6 tabbed panel: the particle schematic lives under the Analysis tab.
+  await clickTestId("tab-analysis");
   const visuals = await page.evaluate(() => ({
     ph: document.querySelector('[data-testid="ph-strip"]')?.getAttribute("data-ph") ?? null,
     particles: !!document.querySelector('[data-testid="particle-view"]'),
@@ -555,6 +557,8 @@ await step("S5-a11y", async () => {
   await setInput("volume-value", "25");
   await clickTestId("add-substance");
   await waitText("pH = 7.00");
+  // Open the Analysis tab so the full Phase-6 result view is axe-scanned too.
+  await clickTestId("tab-analysis");
   await page.evaluate(axeSource);
   const labLoaded = await page.evaluate(async () => {
     const r = await window.axe.run(document, {

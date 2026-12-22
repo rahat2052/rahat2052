@@ -1,0 +1,38 @@
+{
+  "phase": 5,
+  "engine": "chem-sim/1.0.0",
+  "branch": "arena/089a395b-rahat2052",
+  "base": "5d538d43ff2d228f043117cca2b912050e143af6",
+  "date": "2026-12-22",
+  "models": [
+    "reaction-detection",
+    "balanced-equations",
+    "stoichiometry",
+    "limiting-reagents",
+    "concentration",
+    "dilution",
+    "acid-base",
+    "ph",
+    "precipitation",
+    "solubility",
+    "gas-formation",
+    "titration",
+    "equilibrium-validated"
+  ],
+  "readsContainerContents": true,
+  "notFromHardcodedScripts": true,
+  "structuredValidatedDatabase": true,
+  "honestUnsupported": true,
+  "noInventedProducts": true,
+  "tests": {
+    "total": 364,
+    "files": 16,
+    "newPhase5": 48,
+    "vitest": "364/364 passing",
+    "typecheck": "0 errors",
+    "build": "success (14 routes)"
+  },
+  "integration": "workspace-store + lab page via ChemistryEngine.simulateFromContainer(s)",
+  "checkpoint": "docs/PHASE5_CHECKPOINT.md",
+  "status": "checkpoint-saved-stop-after-testing"
+}
