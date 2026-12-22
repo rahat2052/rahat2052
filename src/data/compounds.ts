@@ -16,7 +16,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "HCl",
     ions: { cations: [{ sym: "H", charge: 1 }], anions: [{ sym: "Cl", charge: -1 }] },
     molarMassGmol: 36.46,
-    densityGcm3: 1.05,
+    densityGcm3: 1.19,
     phase: "gas",
     color: "colorless",
     strongElectrolyte: true,
@@ -46,7 +46,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "NaOH",
     ions: { cations: [{ sym: "Na", charge: 1 }], anions: [{ sym: "OH", charge: -1 }] },
     molarMassGmol: 40.0,
-    densityGcm3: 1.1,
+    densityGcm3: 2.13,
     phase: "solid",
     color: "colorless (white pellets)",
     strongElectrolyte: true,
@@ -75,7 +75,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "H2SO4",
     ions: { cations: [{ sym: "H", charge: 1, count: 2 }], anions: [{ sym: "SO4", charge: -2 }] },
     molarMassGmol: 98.079,
-    densityGcm3: 1.05,
+    densityGcm3: 1.84,
     phase: "liquid",
     color: "colorless (oily)",
     strongElectrolyte: true,
@@ -106,6 +106,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "NaCl",
     ions: { cations: [{ sym: "Na", charge: 1 }], anions: [{ sym: "Cl", charge: -1 }] },
     molarMassGmol: 58.443,
+    densityGcm3: 2.17,
     phase: "solid",
     color: "colorless/white",
     strongElectrolyte: true,
@@ -129,6 +130,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "AgNO3",
     ions: { cations: [{ sym: "Ag", charge: 1 }], anions: [{ sym: "NO3", charge: -1 }] },
     molarMassGmol: 169.87,
+    densityGcm3: 4.35,
     phase: "solid",
     color: "colorless (white crystals)",
     strongElectrolyte: true,
@@ -158,6 +160,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "Zn",
     metal: { cation: "Zn", charge: 2, deltaHfKJmol: -153.9 },
     molarMassGmol: 65.38,
+    densityGcm3: 7.14,
     phase: "solid",
     color: "silvery-gray",
     strongElectrolyte: false,
@@ -233,7 +236,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     ions: { cations: [{ sym: "H", charge: 1 }], anions: [{ sym: "NO3", charge: -1 }] },
     oxidizing: true,
     molarMassGmol: 63.012,
-    densityGcm3: 1.05,
+    densityGcm3: 1.42,
     phase: "liquid",
     color: "colorless (fuming in air)",
     strongElectrolyte: true,
@@ -328,6 +331,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "Ca(OH)2",
     ions: { cations: [{ sym: "Ca", charge: 2 }], anions: [{ sym: "OH", charge: -1, count: 2 }] },
     molarMassGmol: 74.093,
+    densityGcm3: 2.21,
     phase: "solid",
     color: "white (slightly soluble)",
     strongElectrolyte: true,
@@ -391,6 +395,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "KCl",
     ions: { cations: [{ sym: "K", charge: 1 }], anions: [{ sym: "Cl", charge: -1 }] },
     molarMassGmol: 74.551,
+    densityGcm3: 1.988,
     phase: "solid",
     color: "colorless/white",
     strongElectrolyte: true,
@@ -415,6 +420,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "Na2SO4",
     ions: { cations: [{ sym: "Na", charge: 1, count: 2 }], anions: [{ sym: "SO4", charge: -2 }] },
     molarMassGmol: 142.04,
+    densityGcm3: 2.67,
     phase: "solid",
     color: "white",
     strongElectrolyte: true,
@@ -439,6 +445,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "Na2CO3",
     ions: { cations: [{ sym: "Na", charge: 1, count: 2 }], anions: [{ sym: "CO3", charge: -2 }] },
     molarMassGmol: 105.988,
+    densityGcm3: 2.54,
     phase: "solid",
     color: "white",
     strongElectrolyte: true,
@@ -469,6 +476,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "NaHCO3",
     ions: { cations: [{ sym: "Na", charge: 1 }], anions: [{ sym: "HCO3", charge: -1 }] },
     molarMassGmol: 84.007,
+    densityGcm3: 2.2,
     phase: "solid",
     color: "white",
     strongElectrolyte: true,
@@ -493,6 +501,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "CaCO3",
     ions: { cations: [{ sym: "Ca", charge: 2 }], anions: [{ sym: "CO3", charge: -2 }] },
     molarMassGmol: 100.086,
+    densityGcm3: 2.71,
     phase: "solid",
     color: "white",
     strongElectrolyte: false,
@@ -607,6 +616,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     ions: { cations: [{ sym: "NH4", charge: 1 }], anions: [{ sym: "Cl", charge: -1 }] },
     conjugateMolecule: "NH3",
     molarMassGmol: 53.491,
+    densityGcm3: 1.519,
     phase: "solid",
     color: "white",
     strongElectrolyte: true,
@@ -634,6 +644,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "Mg",
     metal: { cation: "Mg", charge: 2, deltaHfKJmol: -466.9 },
     molarMassGmol: 24.305,
+    densityGcm3: 1.738,
     phase: "solid",
     color: "silvery-white",
     strongElectrolyte: false,
@@ -663,6 +674,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "Fe",
     metal: { cation: "Fe", charge: 2, deltaHfKJmol: -89.1 },
     molarMassGmol: 55.845,
+    densityGcm3: 7.874,
     phase: "solid",
     color: "silvery-gray",
     strongElectrolyte: false,
@@ -687,6 +699,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "Cu",
     metal: { cation: "Cu", charge: 2, deltaHfKJmol: 64.8 },
     molarMassGmol: 63.546,
+    densityGcm3: 8.96,
     phase: "solid",
     color: "reddish-orange",
     strongElectrolyte: false,
@@ -727,7 +740,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     solubilityG100g: 432,
     sources: ["s1-crc-handbook"],
     dataStatus: "sourced",
-    usedInExperiments: ["zn-hcl"],
+    usedInExperiments: ["exp-zn-hcl"],
   },
   {
     id: "kno3",
@@ -737,6 +750,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "KNO3",
     ions: { cations: [{ sym: "K", charge: 1 }], anions: [{ sym: "NO3", charge: -1 }] },
     molarMassGmol: 101.103,
+    densityGcm3: 2.109,
     phase: "solid",
     color: "colorless/white",
     strongElectrolyte: true,
@@ -761,6 +775,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "CaCl2",
     ions: { cations: [{ sym: "Ca", charge: 2 }], anions: [{ sym: "Cl", charge: -1, count: 2 }] },
     molarMassGmol: 110.984,
+    densityGcm3: 2.15,
     phase: "solid",
     color: "colorless/white",
     strongElectrolyte: true,
@@ -833,6 +848,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "NaNO3",
     ions: { cations: [{ sym: "Na", charge: 1 }], anions: [{ sym: "NO3", charge: -1 }] },
     molarMassGmol: 84.995,
+    densityGcm3: 2.26,
     phase: "solid",
     color: "colorless/white",
     strongElectrolyte: true,
@@ -857,6 +873,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     formula: "CH3COONa",
     ions: { cations: [{ sym: "Na", charge: 1 }], anions: [{ sym: "CH3COO", charge: -1 }] },
     molarMassGmol: 82.034,
+    densityGcm3: 1.528,
     phase: "solid",
     color: "colorless/white",
     strongElectrolyte: true,
@@ -1032,7 +1049,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     synonyms: ["hydrogen fluoride solution"],
     formula: "HF",
     molarMassGmol: 20.006,
-    densityGcm3: 1.15,
+    densityGcm3: 1.19,
     phase: "liquid",
     color: "colorless",
     strongElectrolyte: false,
@@ -1097,7 +1114,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     synonyms: ["orthophosphoric acid"],
     formula: "H3PO4",
     molarMassGmol: 97.994,
-    densityGcm3: 1.685,
+    densityGcm3: 1.71,
     phase: "liquid",
     color: "colorless (oily)",
     strongElectrolyte: false,
@@ -1211,8 +1228,7 @@ export const COMPOUNDS: CompoundRecord[] = [
       incompatibilities: ["Strong acids", "Strong bases (amphoteric)"],
       virtualOnly: true,
     },
-    solubilityG100g: null,
-    insoluble: true,
+    solubilityG100g: 2.262e-8,
     sources: ["s1-crc-handbook", "s3-rsc-chemedu"],
     dataStatus: "sourced",
     usedInExperiments: [],
@@ -1273,7 +1289,7 @@ export const COMPOUNDS: CompoundRecord[] = [
       incompatibilities: ["Strong oxidizers", "Acids (liberates iodine)"],
       virtualOnly: true,
     },
-    solubilityG100g: 144.5,
+    solubilityG100g: 144.51,
     sources: ["s1-crc-handbook", "s3-rsc-chemedu", "s6-solubility-table"],
     dataStatus: "sourced",
     usedInExperiments: [],
@@ -1331,7 +1347,7 @@ export const COMPOUNDS: CompoundRecord[] = [
       incompatibilities: ["Strong oxidizers"],
       virtualOnly: true,
     },
-    solubilityG100g: 65.9,
+    solubilityG100g: 65.85,
     sources: ["s1-crc-handbook", "s3-rsc-chemedu", "s6-solubility-table"],
     dataStatus: "sourced",
     usedInExperiments: [],
@@ -1361,7 +1377,7 @@ export const COMPOUNDS: CompoundRecord[] = [
       incompatibilities: ["Reducing agents", "Combustible materials", "Sulfides"],
       virtualOnly: true,
     },
-    solubilityG100g: 52.2,
+    solubilityG100g: 52.22,
     sources: ["s1-crc-handbook", "s3-rsc-chemedu", "s6-solubility-table"],
     dataStatus: "sourced",
     usedInExperiments: [],
@@ -1616,7 +1632,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     metal: { cation: "Al", charge: 3, deltaHfKJmol: -531 },
     ions: { cations: [{ sym: "Al", charge: 3 }] },
     inventoryCategory: "metal",
-    ghsPictograms: ["none-known"],
+    ghsPictograms: [],
     safety: {
       hazardClasses: ["none-known"],
       hazardStatements: [
@@ -1674,7 +1690,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     metal: { cation: "Sn", charge: 2, deltaHfKJmol: -8.8 },
     ions: { cations: [{ sym: "Sn", charge: 2 }] },
     inventoryCategory: "metal",
-    ghsPictograms: ["none-known"],
+    ghsPictograms: [],
     safety: {
       hazardClasses: ["none-known"],
       hazardStatements: [
@@ -1813,6 +1829,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     synonyms: ["quicklime", "burnt lime"],
     formula: "CaO",
     molarMassGmol: 56.08,
+    densityGcm3: 3.34,
     phase: "solid",
     color: "white",
     inventoryCategory: "oxide",
@@ -1839,6 +1856,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     synonyms: ["silica", "quartz sand"],
     formula: "SiO2",
     molarMassGmol: 60.08,
+    densityGcm3: 2.65,
     phase: "solid",
     color: "colorless/white",
     inventoryCategory: "oxide",
@@ -1935,15 +1953,60 @@ export const COMPOUND_BY_ID: Record<string, CompoundRecord> = Object.fromEntries
   COMPOUNDS.map((c) => [c.id, c]),
 );
 
-/** Search compounds by name, synonym, or formula (case-insensitive). */
-export function searchCompounds(query: string): CompoundRecord[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return COMPOUNDS;
-  return COMPOUNDS.filter(
-    (c) =>
-      c.name.toLowerCase().includes(q) ||
-      c.formula.toLowerCase().includes(q) ||
-      c.synonyms.some((s) => s.toLowerCase().includes(q)) ||
-      (c.nameBn?.includes(query.trim()) ?? false),
+/**
+ * Derived inventory category (Phase 3). The stored `inventoryCategory`
+ * field is read directly by the chemistry rule engine, so records are
+ * NOT retro-tagged here — this helper derives the same grouping for UI
+ * surfaces (palette chips, Chemical Explorer filter) only.
+ */
+export function categoryOf(c: CompoundRecord): string {
+  if (c.inventoryCategory) return c.inventoryCategory;
+  if (c.indicator) return "indicator";
+  if (c.acidBase?.includes("acid")) return "acid";
+  if (c.acidBase?.includes("base")) return "base";
+  if (c.metal) return "metal";
+  if (c.formula === "H2O") return "solvent";
+  if (c.ions) return "salt"; // ionic compound without an explicit grouping
+  // Solution records (e.g. nacl-aq) carry no ions of their own — group
+  // them with the neutral salt that shares their formula.
+  const twin = COMPOUNDS.find(
+    (o) => o.id !== c.id && o.formula === c.formula && o.ions && o.acidBase === "neutral",
   );
+  if (twin) return "salt";
+  return "other";
+}
+
+const SUBSCRIPT_DIGITS: Record<string, string> = {
+  "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4",
+  "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9",
+};
+
+/**
+ * Normalise text for chemical search: lowercase, unicode subscripts →
+ * digits (so "H₂SO₄" matches "H2SO4"), the aluminium/aluminum spelling
+ * unified, and whitespace collapsed.
+ */
+export function normalizeChemicalText(s: string): string {
+  return s
+    .replace(/[₀-₉]/g, (ch) => SUBSCRIPT_DIGITS[ch] ?? ch)
+    .toLowerCase()
+    .replace(/aluminium/g, "aluminum")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Search compounds by name, Bangla name, synonym, formula or id.
+ * Multi-word queries are token-wise AND ("chloride sodium" finds
+ * sodium chloride); extra spaces are ignored.
+ */
+export function searchCompounds(query: string): CompoundRecord[] {
+  const tokens = normalizeChemicalText(query).split(" ").filter(Boolean);
+  if (tokens.length === 0) return COMPOUNDS;
+  return COMPOUNDS.filter((c) => {
+    const haystack = normalizeChemicalText(
+      [c.id, c.name, c.nameBn ?? "", c.formula, ...c.synonyms].join(" "),
+    );
+    return tokens.every((t) => haystack.includes(t));
+  });
 }

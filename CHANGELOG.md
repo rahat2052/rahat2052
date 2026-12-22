@@ -10,9 +10,10 @@ The "Phase 4" of the current project brief. Entries below use the older numberin
 ### Added
 - **Bench engine** (`src/engines/bench/`): one pure function, `performOperation`, applies every
   laboratory operation or refuses it with the reason, in English and Bangla.
-- **Pour a chosen volume**, **combine** two containers (liquid, solids and residue), **stir**
-  (dissolves solids up to their recorded solubility), **read a volume** off the vessel's own
-  scale with its uncertainty, **set an exact temperature**, **empty** a container.
+- **Pour a chosen volume**, from the list or into a vessel tapped on the bench, **combine** two
+  containers (liquid, solids and residue), **stir** (dissolves solids up to their recorded
+  solubility), **read a volume** off the vessel's own scale with its uncertainty, **set an exact
+  temperature**, **empty** a container.
 - **Lab notebook** under the bench: every operation, newest first, each with a repeat button, and
   the list of model assumptions. Saved with the bench; undo and redo include it.
 - Limits: chemicals only in forms that exist, no solution stronger than can be made, solids take
@@ -20,30 +21,90 @@ The "Phase 4" of the current project brief. Entries below use the older numberin
 - Room-temperature solubility for nine salts, strengths of concentrated reagents, and the liquid
   range of water, ethanol and acetic acid, with sources.
 - Scale marks on the glass now sit at their true volume; the conical flask fills to scale.
-- [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md); 112 tests; browser journeys 24–28.
+- [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md); browser journeys 34–41.
 
 ### Fixed
-- Adding the same solid twice left 0 g. Amounts in mmol weighed 0 g and never reached the engine.
 - Pouring kept the warmer of the two temperatures; it is now the volume-weighted average, and
   adding room-temperature stock cools a hot container.
-- Boiling water away kept its moles. Hydrochloric acid dried to "solid HCl"; it now leaves as vapour.
-- A fully precipitated solution was filtered into 1/1000 of its water.
-- Emptying a container kept its filter residue and titration log.
+- Hydrochloric acid dried to "solid HCl"; it now leaves as vapour.
 - "Sodium chloride solution" from the shelf was not recognised as dissolved sodium chloride, so
   it showed no reaction with silver nitrate.
-- Infinite, astronomically large and unreadable amounts and temperatures were accepted.
 - Two beakers had the same name. They are now numbered.
-- On phones the properties sheet could not be scrolled and was see-through; on desktop it covered
-  the bench after picking a chemical and hid the result of an operation.
+- On phones the properties sheet could not be scrolled; on desktop the result of an operation was
+  below the window.
 - Undo dropped the selection; dragging an item or running the burner used up the undo history.
+- **Adding a solid in kg stopped the lab page** ("Unsupported amount unit kg").
+- **Precipitation looked at the first stock of a salt only**: a dilute stock followed by a strong
+  one was reported as "no precipitate". `concentrationFromContainer` had the same fault, used the
+  solute's own share of the liquid, and read mmol as nothing.
+- Titration: the equivalence volume ignored the OH⁻ count of a base in the flask and the H⁺ count
+  of an acid titrant (Ba(OH)₂ with HCl gave 25 mL instead of 50, NaOH with H₂SO₄ 25 instead of 12.5).
+- The analysis history showed only the first of several pours into the same vessel.
+- A new item was placed by counting the others, so after removing one it could land on another.
+- On phones and 1024 px laptops the vessels covered each other's names; phones scrolled sideways.
+- With Bangla saved, pages logged a hydration error on slow devices (now guarded by a unit test
+  and journey 40). In Bangla, "base" and "solid" were translated with the wrong words.
 
 ### Changed
-- One entry per compound and phase in a container, so two strengths of one stock merge.
+- Two stocks of one chemical stay on separate lines until the liquid is stirred, then merge.
+- After a combine, as after a pour, the receiving container is selected.
+- With more than two containers on the bench the receiving one has to be chosen.
 - Mass of a solution now includes the solute (50 mL of 0.1 M HCl: 50.182 g).
 - Empty containers can no longer be heated; temperatures stay within 0–100 °C, also for solids.
-- Two existing tests asserted impossible states (solid HCl, 4 M KNO₃ at 25 °C) and were corrected.
-- Quality gates: **428/428 tests across 18 files**, **28/28 real-browser journeys**, `tsc` 0,
+- One earlier test asserted an impossible state (solid HCl) and was corrected.
+- Quality gates: **603/603 tests across 24 files**, **41/41 real-browser journeys**, `tsc` 0,
   eslint 0, and production build passes.
+
+## [Unreleased] — 2026-12-22 (Chemical selection & management — user-requested Phase 3)
+
+> Naming note: the roadmap's "Phase 3" was the finished 2D visual-feedback phase.
+> This entry is the separate user-requested Phase 3: complete chemical selection
+> and management. No advanced reaction calculations were added.
+
+### Added
+- **Shared chemical-management logic** (`src/domain/chemical-management.ts`): mode
+  suitability per chemical, quantity→moles/grams conversion for mol/mmol/g/mg/kg,
+  density-aware mass, solubility ceilings, and one mole-conserving content merge
+  now used by add/pour/filter/titrate in the store and by the add form.
+- **Quantity & concentration unit choices** in the add form: solid units
+  g/mg/kg/mol/mmol, concentration M/mM, volume mL/L — all converted exactly.
+- **Chemical info while choosing**: formula, derived category, molar mass, physical
+  state, recorded density, solubility and hazard summary; a live bilingual warning
+  when a stock concentration exceeds the recorded solubility (allowed, never blocked).
+- **Exact container contents**: rows show true units and stock concentrations with
+  unique keys, plus a per-substance totals line (mol and g) across all rows.
+- **Chemical Explorer**: category filter chips, category + density badges, and
+  density/category/physical-state detail rows (English + Bangla).
+- **Search hardening**: unicode subscripts (`H₂SO₄`), token-wise AND queries
+  (`chloride sodium`), collapsed whitespace, aluminium/aluminum unification; shared
+  derived `categoryOf()` (stored engine categories untouched).
+- **Recorded data fills** (sourced, `null` kept where unavailable): concentrated-reagent
+  densities for HCl/HNO₃/H₂SO₄/HF/H₃PO₄, pure-solid densities (NaOH, NaCl, KCl, KNO₃,
+  salts, Mg/Fe/Cu/Zn…), solubilities for KI/KBr/Pb(NO₃)₂/Al(OH)₃; pinned nulls
+  (CO₂/CaO/SiO₂/urea) unchanged. Broken `zncl2 → exp-zn-hcl` link fixed.
+- **Tests**: `tests/unit/chemical-management.test.ts` (40) +
+  `tests/integration/chemical-selection.test.tsx` (8); browser journeys 32–33
+  (selection snap-back regression + Explorer filter/density).
+
+### Fixed
+- Adding the same solid twice (or g + mol, or mmol entries) lost quantity — merges
+  now conserve moles through the shared converter; mmol/mg rows reach the engine.
+- Palette pre-pick locked the chemical dropdown (manual change snapped back).
+- Evaporation shrank neat-liquid volume but not amount; dry vessels left 0 mL rows.
+- Filtration solvent water was 1000× too small (`vol/1000/18.01528` → `vol/M(H₂O)`).
+- Invalid entries were accepted (∞/NaN-adjacent values, 1000 M, 1e9 g, wrong-mode
+  adds such as NaCl-as-liquid or Zn-as-solution) — now refused with reasons.
+- `massG`/bench visuals weighed neat liquids at 1 g/mL (ethanol 100 mL read 100 g;
+  now 78.9 g via recorded density) and misread non-mol solids.
+- `clearContents` left residue and the titration log behind; `loadWorkspace` now
+  drops unknown/invalid rows and clamps volumes to capacity on restore.
+- `convert()` passed NaN through and allowed below-absolute-zero temperatures;
+  `convertQuantity` applied the 273.15 offset to uncertainties (now a difference).
+
+### Changed
+- Quality gates (after merging `main`'s Phase-5/6 engine work): **438/438 tests
+  across 19 files** (396 unit + 42 integration), **25/25 real-browser journeys**,
+  `tsc` 0, eslint 0, production build passes.
 
 ## [Unreleased] — 2026-12-18 (Phase 6: particle mini-view + per-rule tutorials)
 

@@ -132,6 +132,8 @@ describe("pouring", () => {
     choose(a);
     type("transfer-volume", "20");
     click("transfer-btn");
+    // The receiving container is shown, with the result and the button to repeat it.
+    expect(st().selectedId).toBe(b);
     expect(info()).toBe("Poured 20 mL from Beaker (250 mL) into Measuring cylinder (100 mL).");
 
     click("props-repeat");
@@ -140,10 +142,54 @@ describe("pouring", () => {
     expect(error()).toBe("Only 10 mL is available to pour.");
     expect(liquidVolumeMl(item(b))).toBe(40);
 
+    choose(a);
+    expect(screen.queryByTestId("props-error")).toBeNull(); // the message belonged to the cylinder
     choose(b);
-    expect(screen.queryByTestId("props-error")).toBeNull(); // the message belonged to the beaker
     click("measure-btn");
     expect(info()).toBe("Measuring cylinder (100 mL) holds 40 ± 0.5 mL.");
+  });
+
+  it("pours into a container tapped on the bench, with the volume asked for", () => {
+    const a = place("beaker");
+    addLiquid("h2o", "50");
+    const b = place("test-tube");
+    const c = place("conical-flask");
+    choose(b);
+    expect(screen.getByTestId("begin-bench-pour")).toBeDisabled(); // nothing to pour
+    choose(a);
+    type("transfer-volume", "20");
+    click("begin-bench-pour");
+    fireEvent.click(screen.getByTestId("bench-item-conical-flask").querySelector("svg")!);
+    expect(st().selectedId).toBe(c);
+    expect(info()).toBe("Poured 20 mL from Beaker (250 mL) into Conical flask (250 mL).");
+    expect(liquidVolumeMl(item(b))).toBe(0);
+
+    // The next tap only selects.
+    choose(b);
+    expect(liquidVolumeMl(item(c))).toBe(20);
+  });
+
+  it("a refused pour on the bench leads back to the source and says why", () => {
+    const a = place("beaker");
+    addLiquid("h2o", "50");
+    const tube = place("test-tube"); // 30 mL
+    const thermometer = place("thermometer");
+    choose(a);
+    type("transfer-volume", "40");
+    click("begin-bench-pour");
+    choose(thermometer); // not a container: selected, and the pour still waits
+    expect(screen.getByTestId("cancel-bench-pour")).toBeInTheDocument();
+    // Keyboard users choose the container with Enter.
+    fireEvent.keyDown(screen.getByTestId("bench-item-test-tube").querySelector("svg")!, { key: "Enter" });
+    expect(st().selectedId).toBe(a);
+    expect(error()).toBe("Only 30 mL more fits in the receiving container.");
+    expect(liquidVolumeMl(item(tube))).toBe(0);
+    expect(screen.queryByTestId("cancel-bench-pour")).toBeNull();
+
+    click("begin-bench-pour");
+    click("cancel-bench-pour");
+    choose(tube);
+    expect(liquidVolumeMl(item(tube))).toBe(0);
   });
 
   it("an undone pour is no longer reported as done", () => {
@@ -153,6 +199,7 @@ describe("pouring", () => {
     choose(a);
     type("transfer-volume", "20");
     click("transfer-btn");
+    expect(st().selectedId).toBe(b);
     expect(info()).toContain("Poured 20 mL");
     click("undo-btn");
     expect(liquidVolumeMl(item(b))).toBe(0);
@@ -223,6 +270,61 @@ describe("pouring", () => {
 });
 
 describe("the add form only offers what exists", () => {
+  it("a solution above the recorded solubility is added with a warning, before and after", () => {
+    const a = place("beaker");
+    type("add-chem-select", "kno3");
+    type("add-mode", "solution");
+    expect(screen.getByTestId("add-limit")).toHaveTextContent("Dissolves up to 3.12 M at room temperature.");
+    type("conc-value", "4000");
+    type("conc-unit", "mM");
+    const warning = "4 M is above the recorded solubility of Potassium nitrate (about 3.13 M at room temperature).";
+    expect(screen.getByTestId("chem-warning")).toHaveTextContent(warning);
+    expect(screen.queryByTestId("add-limit")).toBeNull();
+    click("add-substance");
+    expect(info()).toContain(`Added Potassium nitrate (10 mL of 4 M solution) to Beaker (250 mL). ${warning}`);
+    expect(item(a).contents).toHaveLength(1);
+  });
+
+  it("two stocks are listed apart with their own strength, and as one after stirring", () => {
+    place("beaker");
+    addSolution("hcl", "0.1", "10");
+    expect(screen.getByTestId("props-contents")).not.toHaveTextContent("added as");
+    addSolution("hcl", "1", "10");
+    const rows = () => within(screen.getByTestId("props-contents")).getAllByRole("listitem").map((li) => li.textContent);
+    expect(rows()).toEqual([
+      expect.stringContaining("0.55 M in this liquid · added as 0.1 M"),
+      expect.stringContaining("0.55 M in this liquid · added as 1 M"),
+    ]);
+    expect(screen.getByTestId("props-totals")).toHaveTextContent("HCl 0.011 mol (0.4011 g)");
+    click("stir-here-btn");
+    expect(rows()).toEqual([expect.stringMatching(/0\.011 mol · 20 mL0\.55 M in this liquid$/)]);
+  });
+
+  it("a solid weighed in kilograms reaches the analysis", async () => {
+    place("beaker");
+    addSolution("hcl", "1", "50");
+    type("add-chem-select", "zn");
+    type("solid-value", "0.001");
+    type("solid-unit", "kg");
+    click("add-substance");
+    expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 0.41"); // as for 1 g
+  });
+
+  it("the same chemical can be picked from the palette again after choosing another", () => {
+    place("beaker");
+    fireEvent.click(screen.getByRole("tab", { name: "Chemicals" }));
+    click("chem-hcl");
+    type("add-chem-select", "naoh");
+    click("chem-hcl");
+    expect(screen.getByTestId("add-chem-select")).toHaveValue("hcl");
+  });
+
+  it("asks for a chemical before adding", () => {
+    place("beaker");
+    click("add-substance");
+    expect(error()).toBe("Choose a chemical first.");
+  });
+
   it("limits the forms and shows the strongest solution", () => {
     place("beaker");
     const modes = () => within(screen.getByTestId("add-mode")).getAllByRole("option").map((o) => o.getAttribute("value"));

@@ -20,8 +20,10 @@ import type {
 } from "@/domain/types";
 import { itemNames, nextLabel } from "@/engines/bench/names";
 import { performOperation } from "@/engines/bench/operations";
+import { roomiestSpot } from "@/engines/bench/placement";
 import { AMBIENT_C, tidy } from "@/engines/bench/contents";
 import { refuse } from "@/engines/bench/limits";
+import { restoreBench } from "@/engines/bench/restore";
 
 export { capacityOf, evaporateContents, liquidVolumeMl, massG } from "@/engines/bench/contents";
 export { buildWorkspaceInput } from "@/engines/bench/engine-input";
@@ -169,15 +171,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     addEquipment: (equipmentId, x, y) => {
       commit();
       const items = get().items;
-      const n = items.length;
-      const px = x ?? 12 + (n % 4) * 22;
-      const py = y ?? 30 + Math.floor(n / 4) * 34;
+      const spot = roomiestSpot(items);
       const instanceId = `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
       const item: LabItem = {
         instanceId,
         equipmentId,
-        x: Math.min(92, Math.max(2, px)),
-        y: Math.min(88, Math.max(6, py)),
+        x: Math.min(92, Math.max(2, x ?? spot.x)),
+        y: Math.min(88, Math.max(6, y ?? spot.y)),
         contents: [],
         temperatureC: AMBIENT_C,
         label: nextLabel(items, equipmentId),
@@ -281,13 +281,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     loadWorkspace: (ws) => {
-      const restored = cloneItems(ws.items ?? []);
+      const bench = restoreBench(ws);
       commit();
       set({
-        items: restored,
-        titration: ws.titration ?? {},
-        log: ws.log ?? [],
-        selectedId: restored[0]?.instanceId ?? null,
+        ...bench,
+        selectedId: bench.items[0]?.instanceId ?? null,
         past: get().past.slice(-1),
         future: [],
       });

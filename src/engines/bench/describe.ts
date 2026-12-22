@@ -33,6 +33,10 @@ export const MODEL_ASSUMPTIONS: ReadonlyArray<{ en: string; bn: string }> = [
     bn: "নাড়লে কঠিন পদার্থ দ্রবীভূত হয়, ২০–২৫ °C-এর নথিভুক্ত দ্রাব্যতা পর্যন্ত।",
   },
   {
+    en: "Ready-made solutions may be stronger than that, as warm or supersaturated ones are. The lab warns you.",
+    bn: "তৈরি দ্রবণ এর চেয়ে ঘন হতে পারে, যেমন গরম বা অতিসম্পৃক্ত দ্রবণ। ল্যাব তখন সতর্ক করে।",
+  },
+  {
     en: "Temperatures stay within 0–100 °C at 1 atm. Freezing, boiling over and melting are not modelled.",
     bn: "তাপমাত্রা ১ atm চাপে ০–১০০ °C-এর মধ্যে থাকে। জমা, উপচে ফোটা ও গলন মডেল করা হয়নি।",
   },
@@ -134,7 +138,9 @@ export function describeOperation(r: OperationRecord, locale: Locale): string {
   switch (op.kind) {
     case "add": {
       const what = `${chemical(op.substance.compoundId, locale)} (${portion(op.substance, locale)})`;
-      return bn ? `${item}-এ ${what} যোগ করা হয়েছে।` : `Added ${what} to ${item}.`;
+      const added = bn ? `${item}-এ ${what} যোগ করা হয়েছে।` : `Added ${what} to ${item}.`;
+      const warning = bn ? outcome.warningBn : outcome.warning;
+      return warning ? `${added} ${warning}` : added;
     }
     case "transfer":
       return bn

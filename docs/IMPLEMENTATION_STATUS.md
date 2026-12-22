@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory operations on the Phase-5 engine and Phase-6 visuals)_
+_Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory operations, merged with chemical selection, the Phase-5 engine, the Phase-6 visuals and the redesigned lab page)_
 
 ## Done
 
@@ -22,7 +22,11 @@ _Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory opera
 ### Bench engine (`src/engines/bench/`)
 - `contents.ts` — mass, volume, merging, splitting, mixing temperature, dissolving to the
   recorded solubility, evaporation. `limits.ts` — forms each chemical comes in, strongest
-  solutions, what each vessel supports, temperature range, scale readings.
+  solutions, what each vessel supports, temperature range, scale readings. Unit conversion and
+  the solubility warning are in `src/domain/chemical-management.ts`, shared with the add form
+  and the chemistry engine.
+- `restore.ts` — opens a saved bench: drops what cannot be read, keeps the rest within the
+  bench's limits. `placement.ts` — puts a new item where nothing stands yet.
 - `operations.ts` — `performOperation`: add, transfer, combine, stir, measure, heat/cool, set
   temperature, filter, deliver, empty. Pure; refusals change nothing. `describe.ts` — bilingual
   result and notebook text plus the list of model assumptions shown in the app.
@@ -166,10 +170,10 @@ _Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory opera
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npx vitest run` → **513/513** across 21 files (463 unit + 50 integration)
+- `npx vitest run` → **603/603** across 24 files (537 unit + 66 integration)
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
-- Browser journeys (`npm run test:browser`): 30/30 real-Chromium journeys green,
+- Browser journeys (`npm run test:browser`): 41/41 real-Chromium journeys green,
   zero console/page/request errors — includes a real **mouse drag** of bench equipment,
   the full place→add→pour→pH 7.00 workflow, honest no-reaction/precipitation checks,
   rule-engine precipitation (KI + Pb(NO₃)₂ → yellow PbI₂) and Na + HCl not-modeled,
@@ -178,7 +182,9 @@ _Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory opera
   (thermometer/balance/burner), plus the Phase-4 workflow journeys (gradual burner
   heat + stir, evaporation crystallisation, filtration residue split, titration curve
   endpoint, dropper draw→dispense), Phase-5 palette oxide/organic chips +
-  bilingual why-block, particle-view engine phases/dot counts in EN+BN, and Bangla locale persistence
+  bilingual why-block, particle-view engine phases/dot counts in EN+BN, Bangla locale persistence,
+  and the Phase-3 chemical-management journeys (palette pick → dropdown change sticks, mode
+  suitability, mg/mM/L unit conversions, Explorer category filter + recorded densities)
   (see docs/TESTING.md incident log).
 
 ### Deployment & release

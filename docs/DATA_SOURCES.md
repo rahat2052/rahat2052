@@ -21,19 +21,22 @@ remains under CC BY-SA 3.0.
 
 ## 2. Chemical compounds (curated inventory)
 
-File: `src/data/compounds.ts` (68 records)
+File: `src/data/compounds.ts` (68 records: names in English and Bangla, synonyms,
+Hill formula, molar mass, physical state at ~25 °C, density and solubility where
+recorded, GHS-inspired safety data, and per-record source ids)
 
 | Field | Source basis |
 | --- | --- |
-| Molar masses | Computed by the engine formula parser from standard atomic weights; stored values cross-checked in tests (< 0.01 g/mol tolerance) |
+| Molar masses | Computed by the engine formula parser from standard atomic weights; stored values cross-checked in tests (< 0.011 g/mol tolerance) |
+| Density (g/cm³) | Pure solids/liquids from CRC physical-constants data (`s1-crc-handbook`); strong liquid reagents record the **concentrated reagent** density — HCl 1.19 (37 %, 12.1 M), HNO₃ 1.42 (70 %, 15.9 M), H₂SO₄ 1.84 (96–98 %, 18 M), HF 1.19 (49 %, 28.9 M), H₃PO₄ 1.71 (85 %, 14.8 M), HBr 1.49 (48 %, 8.8 M), NH₃(aq) 0.90 (14.5 M as NH₃), acetic acid 1.049 (17.4 M glacial). Gas-phase records (HCl) refer to their concentrated aqueous reagent. `null` where not recorded — e.g. dilute indicator solutions and brine of unstated strength, whose neat-liquid mole amounts cannot be derived honestly |
 | Acid/base class, Ka/Kb | Standard textbook values (strong acids/bases = complete dissociation; acetic Ka = 1.8×10⁻⁵) |
-| Solubility (g/100 g water) | Standard solubility tables at 20–25 °C; `null` where not recorded |
-| Solubility added 2026-12-22, all at 20 °C | KBr 65.9, KI 144.5, AlCl₃ 45.6, Al₂(SO₄)₃ 36.4, FeCl₂ 62.4, Pb(NO₃)₂ 52.2, NiCl₂ 55.3, ZnSO₄ 53.8 (`s6-solubility-table`, BOC Sciences table); Ba(OH)₂ 3.89 (Wikipedia table) |
+| Solubility (g/100 g water) | Standard solubility tables at ~20–25 °C; `null` where not recorded. Deliberately still `null` for CO₂, CaO, SiO₂ and urea, and for miscible liquids (solubility not applicable) |
+| Solubility added 2026-12-22, all at 20 °C | KBr 65.85, KI 144.51, AlCl₃ 45.6, Al₂(SO₄)₃ 36.4, FeCl₂ 62.4, Pb(NO₃)₂ 52.22, NiCl₂ 55.3, ZnSO₄ 53.8 (`s6-solubility-table`, BOC Sciences table); Ba(OH)₂ 3.89 (Wikipedia table) |
 | Strongest solution (`maxMolarity`, mol/L) | HCl 12.1, HNO₃ 15.9, H₂SO₄ 18, H₃PO₄ 14.8, CH₃COOH 17.4, NH₃ 14.5, HF 28.9, HBr 8.8 (`s7-reagent-strengths`); CO₂ 0.034 at 1 atm (`s8-henry-constants`: 3.4×10⁻⁴ mol/(m³·Pa) × 101 325 Pa) |
 | Liquid range (`liquidRangeC`) | Water 0–100 °C, ethanol −114.1–78.2 °C, acetic acid 16.6–117.9 °C (CRC values as listed by PubChem and organicchemistrydata.org) |
-| `insoluble` | Al(OH)₃, Mg(OH)₂ (consistent with the Ksp values in `rules/data.ts`) and SiO₂ |
-| GHS pictograms / hazard statements | GHS-inspired educational wording derived from public SDS hazard classes — **not** a substitute for an official SDS |
-| Source ids | `s1-crc-handbook`, `s2-merck-index`, `s3-rsc-chemedu`, `s4-iupac-green-book`, `s5-nist-webbook` (see §4) |
+| `insoluble` | Mg(OH)₂ (consistent with its Ksp in `rules/data.ts`) and SiO₂. A recorded solubility below 0.01 counts as insoluble too, such as Al(OH)₃ with 2.262×10⁻⁸ |
+| GHS pictograms / hazard statements | GHS-inspired educational wording derived from public SDS hazard classes — **not** a substitute for an official SDS; placeholder pictograms are never shown as hazards |
+| Source ids | `s1-crc-handbook`, `s2-iupac-goldbook`, `s3-rsc-chemedu`, `s4-solubility-products`, `s4-crc-activity-series`, `s5` to `s8` (see §4) |
 
 ## 3. Reactions & experiment templates
 
@@ -81,7 +84,8 @@ stoichiometry in [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md).
 ## 5. Code & assets
 
 - Periodic table dataset © Bowserinator contributors, **CC BY-SA 3.0** (above).
-- No stock photos, no third-party icon sets, no external font downloads (system font stack).
+- No stock photos and no third-party icon sets. The Bangla typeface is Noto Sans Bengali
+  (SIL Open Font License 1.1), served with the app from `@fontsource-variable/noto-sans-bengali`.
 - All diagrams (2D molecular structures, SVG glassware) are original, hand-curated drawings
   for this project; 3D molecular geometries are idealized/curated coordinates, labeled
   "conceptual" in the UI.

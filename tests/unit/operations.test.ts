@@ -17,6 +17,7 @@ import {
   liquidVolumeMl,
   massG,
   solidVolumeMl,
+  stockMolarity,
 } from "@/engines/bench/contents";
 import {
   UNRECORDED_MAX_MOLARITY,
@@ -203,18 +204,34 @@ describe("combine: tipping one container into another", () => {
     expect(b.item("b").residue).toEqual([{ formula: "AgCl", massG: 0.143 }]);
   });
 
-  it("merges the same compound instead of listing it twice", () => {
+  it("two strengths of one compound stay apart until stirred, and count as one all along", () => {
     const b = bench("beaker", "beaker");
     b.solution("a", "hcl", 0.1, 50);
     b.solution("b", "hcl", 0.2, 50);
     b.do({ kind: "combine", fromId: "a", toId: "b" });
+    const ph = () => runSimulation(buildWorkspaceInput(b.item("b"))).ph!.value;
+    const apart = b.item("b").contents;
+    expect(apart.map((c) => c.concentration?.value)).toEqual([0.2, 0.1]);
+    expect(b.item("b").mixed).toBe(false);
+    for (const c of apart) expect(currentMolarity(apart, c)).toBeCloseTo(0.15, 12);
+    expect(ph()).toBeCloseTo(-Math.log10(0.15), 6);
+
+    b.do({ kind: "stir", itemId: "b" });
     const [hcl, ...rest] = b.item("b").contents;
     expect(rest).toEqual([]);
     expect(hcl.amount.value).toBeCloseTo(0.015, 12);
     expect(hcl.volumeMl).toBe(100);
-    expect(hcl.concentration).toBeUndefined(); // two stocks: no single stock strength is left
-    expect(currentMolarity([hcl], hcl)).toBeCloseTo(0.15, 12);
-    expect(runSimulation(buildWorkspaceInput(b.item("b"))).ph!.value).toBeCloseTo(-Math.log10(0.15), 6);
+    expect(hcl.concentration).toBeUndefined(); // no single stock strength is left
+    expect(ph()).toBeCloseTo(-Math.log10(0.15), 6);
+  });
+
+  it("the same stock added twice is one line", () => {
+    const b = bench("beaker");
+    b.solution("a", "hcl", 0.1, 10);
+    b.solution("a", "hcl", 0.1, 20);
+    expect(b.item("a").contents).toHaveLength(1);
+    expect(b.item("a").contents[0]).toMatchObject({ volumeMl: 30, concentration: { value: 0.1, unit: "M" } });
+    expect(b.item("a").mixed).toBeUndefined(); // one liquid: nothing to stir
   });
 
   it("is all or nothing when it does not fit", () => {
@@ -535,6 +552,16 @@ describe("evaporation from an open dish", () => {
     expect(acid.amount.value).toBeCloseTo(0.018, 12);
     expect(currentMolarity([acid], acid)).toBeCloseTo(18, 6);
   });
+
+  it("two stocks of one acid share the same limit: the excess leaves as vapour", () => {
+    const b = bench("evaporating-dish");
+    b.solution("a", "hcl", 6, 10);
+    b.solution("a", "hcl", 12, 10);
+    b.do({ kind: "heat", itemId: "a", deltaC: 75 }); // 15 of 20 mL
+    const { contents } = b.item("a");
+    expect(liquidVolumeMl(b.item("a"))).toBeCloseTo(5, 9);
+    expect(currentMolarity(contents, contents[0])).toBeCloseTo(12.1, 9);
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -551,6 +578,17 @@ describe("filtering and emptying", () => {
       residueG: 0,
       retainedSolidG: 2,
     });
+  });
+
+  it("takes a precipitate out of a liquid mixed from two stocks of the same salt", () => {
+    const b = bench("beaker", "beaker");
+    b.solution("a", "agno3", 0.1, 10);
+    b.solution("a", "agno3", 0.2, 10);
+    b.solution("a", "nacl", 0.1, 30);
+    b.do({ kind: "filter", fromId: "a", toId: "b" });
+    expect(b.item("a").residue).toEqual([{ formula: "AgCl", massG: 0.43 }]); // 0.003 mol × 143.32 g/mol
+    expect(molOf(b.item("b"), "agno3")).toBe(0);
+    expect(liquidVolumeMl(b.item("b"))).toBeCloseTo(50, 9);
   });
 
   it("removes liquid, solids and residue, and reports what was thrown away", () => {
@@ -614,6 +652,21 @@ describe("add: only substances and quantities that can exist", () => {
     expect(buildWorkspaceInput(b.item("a")).substances).toHaveLength(1);
   });
 
+  it("milligrams and kilograms react like the same mass in grams", () => {
+    const [g, mg, kg] = ([["g", 1], ["mg", 1000], ["kg", 0.001]] as const).map(([solidUnit, solidValue]) => {
+      const b = bench("beaker");
+      b.solution("a", "hcl", 1, 50);
+      b.do({ kind: "add", itemId: "a", substance: { compoundId: "zn", mode: "solid", solidValue, solidUnit } });
+      expect(exactMassG(b.item("a"))).toBeCloseTo(50 + 0.05 * 36.46 + 1, 9);
+      return runSimulation(buildWorkspaceInput(b.item("a")));
+    });
+    expect(g.balancedEquation).toBe("Zn + 2HCl → ZnCl2 + H2");
+    for (const same of [mg, kg]) {
+      expect(same.products).toEqual(g.products);
+      expect(same.temperatureC).toEqual(g.temperatureC);
+    }
+  });
+
   it("refuses quantities that are not usable numbers", () => {
     for (const solidValue of [0, -1]) {
       expect(add({ compoundId: "zn", mode: "solid", solidValue })).toContain("greater than zero");
@@ -664,10 +717,24 @@ describe("add: only substances and quantities that can exist", () => {
     const max = (compoundId: string, concentrationM: number) =>
       add({ compoundId, mode: "solution", concentrationM, volumeMl: 10 });
     expect(max("hcl", 1000)).toContain("12.1 M");
-    expect(max("nacl", 7)).toContain("No more than 6.15 M");
+    expect(max("nacl", 31)).toContain("stops at 30 M");
     expect(max("co2", 0.1)).toContain("0.034 M");
     expect(max("ethanol", 20)).toContain("17.1 M");
     expect(max("nabr", 11)).toContain("No solubility is on record");
+  });
+
+  it("accepts a stock above the recorded solubility, and says so in the notebook line", () => {
+    const b = bench("beaker");
+    const add = (concentrationM: number) =>
+      b.do({ kind: "add", itemId: "a", substance: { compoundId: "nacl", mode: "solution", concentrationM, volumeMl: 10 } });
+    expect(add(6)).not.toHaveProperty("warning");
+    const { warning, warningBn } = add(7);
+    expect(warning).toBe(
+      "7 M is above the recorded solubility of Sodium chloride (about 6.16 M at room temperature). " +
+        "In a real lab the excess would stay undissolved or crystallise.",
+    );
+    expect(warningBn).toContain("6.16 M");
+    expect(molOf(b.item("a"), "nacl")).toBeCloseTo(0.13, 12);
   });
 
   it("every chemical can be added in each form it offers, up to the limit shown", () => {
@@ -784,7 +851,8 @@ describe("conservation: any sequence of operations keeps the books balanced", ()
         case "add": {
           const rec = COMPOUND_BY_ID[pick(CHEMICALS)];
           const mode = random() < 0.9 ? pick(dispenseModes(rec)) : pick(["solid", "solution", "liquid"] as const);
-          const solidUnit = pick(["g", "mmol"] as const);
+          const solidUnit = pick(["g", "mg", "kg", "mmol"] as const);
+          const perUnit = { g: 1, mg: 1000, kg: 0.001, mmol: 10 }[solidUnit];
           return {
             kind: "add",
             itemId,
@@ -792,8 +860,9 @@ describe("conservation: any sequence of operations keeps the books balanced", ()
               compoundId: rec.id,
               mode,
               solidUnit,
-              solidValue: solidUnit === "g" ? between(-0.2, 4) : between(-2, 40),
-              concentrationM: between(-0.1, 3),
+              solidValue: between(-0.2, 4) * perUnit,
+              // Half of them from two standard bottles, so that stocks meet again.
+              concentrationM: random() < 0.5 ? pick([0.1, 1]) : between(-0.1, 4),
               volumeMl: between(-0.5, 12),
             },
           };
@@ -857,7 +926,8 @@ describe("conservation: any sequence of operations keeps the books balanced", ()
         expect(liquidVolumeMl(i) + solidVolumeMl(i), where).toBeLessThanOrEqual(capacityOf(i) + 1e-6);
         expect(i.temperatureC, where).toBeGreaterThanOrEqual(0);
         expect(i.temperatureC, where).toBeLessThanOrEqual(100);
-        const keys = i.contents.map((c) => `${c.compoundId}/${c.phase}`);
+        // One line per compound, phase and stock; one per compound and phase once stirred.
+        const keys = i.contents.map((c) => `${c.compoundId}/${c.phase}${i.mixed ? "" : `/${stockMolarity(c)}`}`);
         expect(new Set(keys).size, where).toBe(keys.length);
         for (const c of i.contents) {
           expect(c.amount.value, `${where} ${c.compoundId}`).toBeGreaterThan(0);

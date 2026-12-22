@@ -13,12 +13,18 @@
  * in a session history and displayed in the Analysis panel's History tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CompoundRecord, EquipmentId } from "@/domain/types";
+import type { CompoundRecord, EquipmentId, ExperimentTemplate, LabOperation } from "@/domain/types";
 import { itemNames } from "@/engines/bench/names";
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { isContainer } from "@/data/equipment";
-import { useI18n } from "@/i18n/I18nProvider";
-import { useWorkspace, buildWorkspaceInput } from "@/state/workspace-store";
+import { useI18n, type Locale } from "@/i18n/I18nProvider";
+import { useWorkspace, buildWorkspaceInput, type ActionResult } from "@/state/workspace-store";
+import { EXPERIMENTS } from "@/data/experiments";
+import {
+  consumeRequestedLabGuide,
+  consumeRequestedLabPanel,
+  seedWorkspaceForMixing,
+} from "@/state/tutorial-seed";
 import {
   listSavedExperiments,
   saveExperiment,
@@ -34,6 +40,120 @@ import { createHistoryEntry, historyKey } from "@/components/lab/ExperimentHisto
 import type { HistoryEntry } from "@/components/lab/ExperimentHistory";
 
 type Sheet = "palette" | "properties" | "analysis" | null;
+
+type GuidedExperimentCardProps = {
+  experiment: ExperimentTemplate;
+  locale: Locale;
+  stepIndex: number;
+  compact?: boolean;
+  onPrevious: () => void;
+  onNext: () => void;
+  onOpenControls: () => void;
+  onDismiss: () => void;
+};
+
+function GuidedExperimentCard({
+  experiment,
+  locale,
+  stepIndex,
+  compact = false,
+  onPrevious,
+  onNext,
+  onOpenControls,
+  onDismiss,
+}: GuidedExperimentCardProps) {
+  const L = (en: string, bn: string) => (locale === "bn" ? bn : en);
+  const step = experiment.steps[stepIndex];
+  const testId = compact ? "guide" : "guide-desktop";
+
+  return (
+    <section
+      className={`panel border-accent/35 bg-gradient-to-r from-accent/[0.07] to-bg-panel ${compact ? "p-3" : "p-4 sm:p-5"}`}
+      data-testid={compact ? "guided-experiment-guide" : "guided-experiment-guide-desktop"}
+      aria-label={L("Guided experiment", "নির্দেশিত পরীক্ষণ")}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="section-eyebrow">
+            {L("GUIDED EXPERIMENT", "নির্দেশিত পরীক্ষণ")} · {L("Step", "ধাপ")} {stepIndex + 1}/{experiment.steps.length}
+          </p>
+          <h2 className="mt-1 text-lg font-bold leading-snug">
+            {(locale === "bn" && experiment.titleBn) || experiment.title}
+          </h2>
+          {!compact && (
+            <p className="mt-1 text-sm leading-relaxed text-text-muted">
+              {(locale === "bn" && experiment.learningObjectiveBn) || experiment.learningObjective}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary !min-h-8 !px-2.5 !py-1.5 text-xs"
+          onClick={onDismiss}
+          data-testid={`${testId}-dismiss`}
+        >
+          {L("Hide guide", "নির্দেশনা লুকান")}
+        </button>
+      </div>
+
+      <div className={`mt-3 rounded-xl border border-border bg-bg/45 ${compact ? "p-2.5" : "p-3"}`} aria-live="polite">
+        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-accent">
+          {L("Step", "ধাপ")} {stepIndex + 1}
+        </p>
+        <p className={`mt-1 font-medium leading-relaxed text-text ${compact ? "text-xs" : "text-sm"}`}>
+          {(locale === "bn" && step?.instructionBn) || step?.instruction}
+        </p>
+        {!compact && step?.expected && (
+          <p className="mt-1.5 text-xs leading-relaxed text-text-faint">
+            <span className="font-semibold">{L("Expected:", "প্রত্যাশিত:")}</span>{" "}
+            {step.expected}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={stepIndex === 0}
+            onClick={onPrevious}
+            data-testid={`${testId}-previous`}
+          >
+            {L("Previous", "আগের ধাপ")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onOpenControls}
+            data-testid={`${testId}-open-controls`}
+          >
+            {L("Lab controls", "ল্যাব নিয়ন্ত্রণ")}
+          </button>
+        </div>
+        {stepIndex < experiment.steps.length - 1 ? (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onNext}
+            data-testid={`${testId}-next`}
+          >
+            {L("Next instruction", "পরের নির্দেশনা")} <span aria-hidden="true">→</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onDismiss}
+            data-testid={`${testId}-next`}
+          >
+            {L("Finish guide", "নির্দেশনা শেষ")}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export default function LabPage() {
   const { t, locale } = useI18n();
@@ -59,14 +179,42 @@ export default function LabPage() {
   const tutorialSeed = useWorkspace((s) => s.tutorialSeed);
   const getSnapshot = useWorkspace((s) => s.getSnapshot);
 
-  const [pendingChemical, setPendingChemical] = useState<CompoundRecord | null>(null);
+  /** Latest chemical picked in the palette, and how many were picked so far. */
+  const [pick, setPick] = useState<{ chemical: CompoundRecord; n: number } | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
+  /** A pour waiting for its receiving container to be tapped on the bench. */
+  const [pour, setPour] = useState<{ fromId: string; volumeMl?: number } | null>(null);
+  /** Result of the latest action, and the item whose panel shows it. */
+  const [message, setMessage] = useState<{ itemId: string; result: ActionResult } | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [savedList, setSavedList] = useState<Awaited<ReturnType<typeof listSavedExperiments>>>([]);
   const [openMsg, setOpenMsg] = useState<string | null>(null);
+  const [guidedExperimentId, setGuidedExperimentId] = useState<string | null>(null);
+  const [guideStepIndex, setGuideStepIndex] = useState(0);
+  const [guideDismissed, setGuideDismissed] = useState(false);
+
+  useEffect(() => {
+    const requestedPanel = consumeRequestedLabPanel();
+    const requestedGuide = consumeRequestedLabGuide();
+    if (!requestedPanel && !requestedGuide) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (requestedPanel) setSheet(requestedPanel);
+      if (requestedGuide) {
+        setGuidedExperimentId(requestedGuide);
+        setGuideStepIndex(0);
+        setGuideDismissed(false);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  const guidedExperiment = useMemo(
+    () => EXPERIMENTS.find((experiment) => experiment.id === guidedExperimentId) ?? null,
+    [guidedExperimentId],
+  );
 
   /** Phase-6 experiment history: recorded every engine result this session. */
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -85,6 +233,15 @@ export default function LabPage() {
   }, [items]);
 
   const selectedAnalysis = selected ? analyses[selected.instanceId] ?? null : null;
+
+  const tryReaction = useCallback(() => {
+    const template = EXPERIMENTS.find((experiment) => experiment.id === "exp-hcl-naoh");
+    if (!template || !seedWorkspaceForMixing(template)) return;
+    setPour(null);
+    // Keep the next step visible: the user must pour the seeded reactants to
+    // trigger a real engine analysis, especially on mobile where panels are sheets.
+    setSheet("properties");
+  }, []);
 
   /** Phase-6: record history entries for new analysis results. */
   useEffect(() => {
@@ -112,6 +269,37 @@ export default function LabPage() {
   );
 
   const containerSelected = !!selected && isContainer(selected.equipmentId);
+
+  /* ---------------- operations ---------------- */
+  const perform = (op: LabOperation, session?: string): ActionResult => {
+    const result = operate(op, session);
+    if (result.ok && (op.kind === "transfer" || op.kind === "combine")) {
+      // Follow the mixture, not the emptied source, so its analysis is in view.
+      select(op.toId);
+      setSheet("analysis");
+      setMessage({ itemId: op.toId, result });
+    } else if (selectedId && !(result.ok && session)) {
+      setMessage({ itemId: selectedId, result });
+    }
+    return result;
+  };
+
+  const pourSource = pour ? (items.find((i) => i.instanceId === pour.fromId) ?? null) : null;
+  const pourInto = (toId: string) => {
+    if (!pour) return;
+    setPour(null);
+    const result = perform({ kind: "transfer", ...pour, toId });
+    if (result.ok) return;
+    // Refused: back to the source, where the reason is shown.
+    select(pour.fromId);
+    setMessage({ itemId: pour.fromId, result });
+    setSheet("properties");
+  };
+
+  // Gone once the bench moves on, so an undone pour is not reported as done.
+  const lastOperation = operationLog.at(-1)?.n ?? 0;
+  const shownResult =
+    message && message.itemId === selectedId && message.result.line === lastOperation ? message.result : null;
 
   /* ---------------- save / open ---------------- */
   const doSave = useCallback(async () => {
@@ -185,89 +373,136 @@ export default function LabPage() {
   const sheetClasses = (which: Sheet) =>
     `${
       sheet === which
-        ? "fixed inset-x-0 bottom-0 z-40 flex max-h-[72vh] p-2 animate-[slideUp_.2s_ease-out] lg:animate-none"
+        ? "fixed inset-x-0 bottom-0 z-40 flex max-h-[72vh] p-2 pb-16 animate-[slideUp_.2s_ease-out] lg:animate-none"
         : "hidden"
     } flex-col lg:flex lg:sticky lg:inset-auto lg:top-[4.5rem] lg:z-auto lg:self-start lg:max-h-[calc(100vh-10rem)] lg:p-0`;
 
   return (
-    <div className="mx-auto max-w-[1500px] px-3 sm:px-4 py-4 flex flex-col gap-3 min-h-[calc(100vh-8rem)]">
-      {/* toolbar */}
-      <header className="flex flex-wrap items-center gap-2">
-        <div className="mr-auto">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-lg font-semibold text-text">{t("lab.title")}</h1>
+    <div className="lab-page-shell mx-auto max-w-[1500px] px-3 sm:px-4 py-5 flex flex-col gap-4 min-h-[calc(100vh-8rem)]">
+      {/* Command header: clear context, then the actions for this workspace. */}
+      <header className="lab-command-header">
+        <div className="lab-command-intro min-w-0">
+          <span className="lab-intro-kicker">{L("Open chemistry workbench", "উন্মুক্ত রসায়ন ওয়ার্কবেঞ্চ")}</span>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-2xl sm:text-[1.75rem] leading-tight font-bold tracking-tight text-text">
+              {t("lab.title")}
+            </h1>
             <span
-              className="rounded-full border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10px] font-mono text-sky-300"
+              className="lab-engine-badge"
               title={L(
                 "Deterministic engine — every number is computed, never guessed",
                 "নির্দিষ্ট ইঞ্জিন — প্রতিটি সংখ্যা গণনা করা, অনুমান নয়",
               )}
             >
+              <span aria-hidden="true" className="text-[0.9rem]">◉</span>
               chem-sim/1.0.0 · 2D
             </span>
           </div>
-          <p className="text-xs text-text-faint">
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-text-muted">
             {L(
-              "One open-ended bench — outcomes are computed from actual container contents.",
-              "একটি উন্মুক্ত ওয়ার্কবেঞ্চ — ফলাফল পাত্রের প্রকৃত উপাদান থেকে গণনা করা হয়।",
+              "Add chemicals to vessels, then pour one into another to mix. The receiving vessel's analysis updates immediately; unsupported combinations are labeled honestly.",
+              "পাত্রে রাসায়নিক দিন, তারপর মেশাতে একটি পাত্রের দ্রবণ অন্য পাত্রে ঢালুন। গ্রহণকারী পাত্রের বিশ্লেষণ সঙ্গে সঙ্গে আপডেট হবে; অসমর্থিত সংমিশ্রণ স্পষ্টভাবে জানানো হবে।",
             )}
           </p>
         </div>
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <button
-            onClick={undo}
-            disabled={!canUndo}
-            className="btn px-2.5"
-            aria-label={L("Undo", "পূর্বাবস্থা")}
-            title={L("Undo", "পূর্বাবস্থা")}
-            data-testid="undo-btn"
-          >
-            ↶
-          </button>
-          <button
-            onClick={redo}
-            disabled={!canRedo}
-            className="btn px-2.5"
-            aria-label={L("Redo", "পুনরাবৃত্তি")}
-            title={L("Redo", "পুনরাবৃত্তি")}
-            data-testid="redo-btn"
-          >
-            ↷
-          </button>
-          <button
-            onClick={() => {
-              if (items.length === 0) tutorialSeed();
-              else clearWorkspace();
-            }}
-            className="btn"
-            data-testid="clear-lab"
-          >
-            {items.length === 0
-              ? L("Quick start", "দ্রুত শুরু")
-              : L("Clear bench", "বেঞ্চ পরিষ্কার")}
-          </button>
-          <button onClick={() => { setSaveMsg(null); setSaveOpen(true); }} className="btn btn-primary" data-testid="save-lab">
-            {t("common.save")}
-          </button>
-          <button
-            onClick={() => {
-              setOpenMsg(null);
-              setOpenOpen(true);
-              void refreshSaved();
-            }}
-            className="btn"
-            data-testid="open-lab"
-          >
-            {t("common.open")}
-          </button>
+
+        <div className="lab-command-actions">
+          <div className="lab-action-group lab-history-actions">
+            <button
+              onClick={undo}
+              disabled={!canUndo}
+              className="btn lab-icon-button"
+              aria-label={L("Undo", "পূর্বাবস্থা")}
+              title={L("Undo", "পূর্বাবস্থা")}
+              data-testid="undo-btn"
+            >
+              ↶
+            </button>
+            <button
+              onClick={redo}
+              disabled={!canRedo}
+              className="btn lab-icon-button"
+              aria-label={L("Redo", "পুনরাবৃত্তি")}
+              title={L("Redo", "পুনরাবৃত্তি")}
+              data-testid="redo-btn"
+            >
+              ↷
+            </button>
+          </div>
+          <span className="lab-action-divider" aria-hidden="true" />
+          <div className="lab-action-group lab-workflow-actions">
+            {items.length === 0 ? (
+              <>
+                <button
+                  onClick={tutorialSeed}
+                  className="btn btn-secondary"
+                  data-testid="clear-lab"
+                >
+                  {L("Quick start", "দ্রুত শুরু")}
+                </button>
+                <button
+                  onClick={tryReaction}
+                  className="btn btn-primary"
+                  data-testid="try-reaction"
+                  title={L("Set up HCl + NaOH in separate beakers so you can pour and see the result.", "HCl + NaOH আলাদা বিকারে রাখুন, ঢেলে ফলাফল দেখুন।")}
+                >
+                  <span aria-hidden="true">⚗</span>
+                  {L("Try a reaction", "বিক্রিয়া চেষ্টা করুন")}
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={clearWorkspace}
+                className="btn btn-secondary"
+                data-testid="clear-lab"
+              >
+                {L("Clear bench", "বেঞ্চ পরিষ্কার")}
+              </button>
+            )}
+          </div>
+          <span className="lab-action-divider" aria-hidden="true" />
+          <div className="lab-action-group lab-file-actions">
+            <button
+              onClick={() => { setSaveMsg(null); setSaveOpen(true); }}
+              className="btn btn-primary"
+              data-testid="save-lab"
+            >
+              {t("common.save")}
+            </button>
+            <button
+              onClick={() => {
+                setOpenMsg(null);
+                setOpenOpen(true);
+                void refreshSaved();
+              }}
+              className="btn btn-secondary"
+              data-testid="open-lab"
+            >
+              {t("common.open")}
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* mobile sheet switcher */}
-      <div className="flex gap-2 lg:hidden" role="group" aria-label="Panels">
+      {guidedExperiment && !guideDismissed && (
+        <div className="hidden lg:block">
+          <GuidedExperimentCard
+            experiment={guidedExperiment}
+            locale={locale}
+            stepIndex={guideStepIndex}
+            onPrevious={() => setGuideStepIndex((index) => Math.max(0, index - 1))}
+            onNext={() => setGuideStepIndex((index) => Math.min(guidedExperiment.steps.length - 1, index + 1))}
+            onOpenControls={() => setSheet("properties")}
+            onDismiss={() => setGuideDismissed(true)}
+          />
+        </div>
+      )}
+
+      {/* Mobile panel switcher */}
+      <div className="lab-mobile-panel-switcher lg:hidden" role="group" aria-label="Panels">
         {(
           [
-            ["palette", L("Equipment & chemicals", "সরঞ্জাজাদি ও রসায়ন")],
+            ["palette", L("Inventory", "তালিকা")],
             ["properties", L("Properties", "বৈশিষ্ট্য")],
             ["analysis", L("Analysis", "বিশ্লেষণ")],
           ] as Array<[Sheet, string]>
@@ -289,8 +524,8 @@ export default function LabPage() {
         <div className={sheetClasses("palette")}>
           <PalettePanel
             onAddEquipment={(id: EquipmentId) => addEquipment(id)}
-            onPickChemical={(rec) => {
-              setPendingChemical(rec);
+            onPickChemical={(chemical) => {
+              setPick({ chemical, n: (pick?.n ?? 0) + 1 });
               if (!containerSelected) {
                 // Auto-select first container for smoother flow.
                 const first = items.find((i) => isContainer(i.equipmentId));
@@ -299,6 +534,7 @@ export default function LabPage() {
               setSheet("properties");
             }}
             containerSelected={containerSelected}
+            onClose={() => setSheet(null)}
           />
         </div>
 
@@ -309,11 +545,29 @@ export default function LabPage() {
               items={items}
               selectedId={selectedId}
               visuals={visuals}
-              pourSourceId={null}
+              pourSourceId={pourSource?.instanceId ?? null}
               onSelect={select}
               onMove={moveItem}
-              onPourTarget={() => undefined}
+              onPourTarget={pourInto}
+              onTryReaction={tryReaction}
             />
+            {pourSource && (
+              <div className="absolute left-1/2 top-3 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-accent/40 bg-bg-panel/95 px-3 py-2 shadow-lg">
+                <span className="text-xs text-text">
+                  {L("Tap the receiving vessel to pour and analyze the mixture.", "ঢেলে মিশ্রণ বিশ্লেষণ করতে গ্রহণকারী পাত্রে ট্যাপ করুন।")}
+                </span>
+                <button
+                  className="btn btn-ghost px-2 py-1 text-xs"
+                  onClick={() => {
+                    setPour(null);
+                    setSheet("properties");
+                  }}
+                  data-testid="cancel-bench-pour"
+                >
+                  {L("Cancel", "বাতিল")}
+                </button>
+              </div>
+            )}
           </div>
 
           <OperationLog log={operationLog} onRepeat={repeatOperation} />
@@ -322,15 +576,30 @@ export default function LabPage() {
           <div
             className={
               sheet === "analysis"
-                ? "fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto bg-surface border-t border-border p-3 lg:static lg:z-auto lg:max-h-none lg:overflow-visible lg:border-0 lg:bg-transparent lg:p-0"
+                ? "fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto bg-surface border-t border-border p-3 pb-16 lg:static lg:z-auto lg:max-h-none lg:overflow-visible lg:bg-transparent lg:border-0 lg:p-0 lg:pb-0"
                 : "hidden lg:block"
             }
             data-testid="analysis-wrap"
           >
+            {guidedExperiment && !guideDismissed && (
+              <div className="mb-3 lg:hidden">
+                <GuidedExperimentCard
+                  experiment={guidedExperiment}
+                  locale={locale}
+                  stepIndex={guideStepIndex}
+                  compact
+                  onPrevious={() => setGuideStepIndex((index) => Math.max(0, index - 1))}
+                  onNext={() => setGuideStepIndex((index) => Math.min(guidedExperiment.steps.length - 1, index + 1))}
+                  onOpenControls={() => setSheet("properties")}
+                  onDismiss={() => setGuideDismissed(true)}
+                />
+              </div>
+            )}
             <AnalysisPanel
               item={selected}
               analysis={selectedAnalysis}
               titration={selected ? titrationLogs[selected.instanceId] ?? null : null}
+              onClose={() => setSheet(null)}
               history={history}
               onSelectContainer={(containerId) => select(containerId)}
             />
@@ -338,18 +607,27 @@ export default function LabPage() {
         </div>
 
         {/* right properties */}
-        <div className={sheetClasses("properties")}>
+        <div className={sheetClasses("properties")} data-testid="properties-column">
           <PropertiesPanel
             item={selected}
             analysis={selectedAnalysis}
             otherContainers={otherContainers}
-            pendingChemical={pendingChemical}
-            onOperate={operate}
-            onRepeat={repeatOperation}
-            lastOperation={operationLog.at(-1)?.n ?? 0}
-            onSelect={select}
+            pick={pick}
+            result={shownResult}
+            onPerform={perform}
+            onRepeat={() => {
+              const result = repeatOperation();
+              if (selectedId) setMessage({ itemId: selectedId, result });
+            }}
+            onBeginPour={(volumeMl) => {
+              if (!selected) return;
+              setPour({ fromId: selected.instanceId, volumeMl });
+              setSheet(null);
+            }}
             onResetTitration={resetTitration}
             onRemove={() => selected && removeItem(selected.instanceId)}
+            onClose={() => setSheet(null)}
+            onShowGuide={guidedExperiment && !guideDismissed ? () => setSheet("analysis") : undefined}
           />
         </div>
       </div>

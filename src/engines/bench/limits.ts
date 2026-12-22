@@ -12,6 +12,11 @@ import type {
   LabItem,
   VolumeReading,
 } from "@/domain/types";
+import {
+  MAX_CONCENTRATION_M,
+  concentrationWarning,
+  solubilityMaxMolarity,
+} from "@/domain/chemical-management";
 import { COMPOUND_BY_ID } from "@/data/compounds";
 import { EQUIPMENT_BY_ID } from "@/data/equipment";
 import { formatNumber } from "./format";
@@ -51,17 +56,20 @@ export type SolutionLimit =
   | { possible: false; reason: "metal" | "insoluble" | "reacts" | "pure-only" }
   | { possible: true; molarity: number; basis: "reagent" | "solubility" | "pure-liquid" | "unrecorded" };
 
-/** Strongest aqueous solution that can exist, mol/L. */
+/**
+ * Strongest aqueous solution on record, mol/L. On the basis of solubility this
+ * is not a ceiling: warm and supersaturated solutions are stronger, so up to
+ * MAX_CONCENTRATION_M they are accepted with a warning.
+ */
 export function solutionLimit(rec: CompoundRecord): SolutionLimit {
   if (rec.metal) return { possible: false, reason: "metal" };
   if (rec.id === "h2o" || rec.indicator) return { possible: false, reason: "pure-only" };
   if (rec.maxMolarity) return { possible: true, molarity: rec.maxMolarity, basis: "reagent" };
   if (rec.reactsWithWater) return { possible: false, reason: "reacts" };
-  const solubility = solubilityOf(rec);
-  if (solubility === 0) return { possible: false, reason: "insoluble" };
-  if (solubility !== null && rec.molarMassGmol) {
-    // 100 g of water is 100 mL, which is the volume of the solution in this model.
-    return { possible: true, molarity: (solubility * 10) / rec.molarMassGmol, basis: "solubility" };
+  if (solubilityOf(rec) === 0) return { possible: false, reason: "insoluble" };
+  const saturated = solubilityMaxMolarity(rec);
+  if (saturated !== null) {
+    return { possible: true, molarity: Math.min(saturated, MAX_CONCENTRATION_M), basis: "solubility" };
   }
   if (rec.liquidRangeC && rec.densityGcm3 && rec.molarMassGmol) {
     return { possible: true, molarity: (rec.densityGcm3 * 1000) / rec.molarMassGmol, basis: "pure-liquid" };
@@ -149,7 +157,7 @@ export function checkVolume(ml: number | undefined): Refusal | null {
 export function contentFromShelf(
   rec: CompoundRecord,
   portion: AddSubstancePayload,
-): { ok: true; content: LabContent } | Refusal {
+): { ok: true; content: LabContent; caution?: { en: string; bn: string } } | Refusal {
   if (!dispenseModes(rec).includes(portion.mode)) return refuseMode(rec, portion.mode);
 
   if (portion.mode === "solid") {
@@ -197,10 +205,10 @@ export function contentFromShelf(
     };
   }
 
-  const molarity = portion.concentrationM;
-  if (molarity === undefined || !Number.isFinite(molarity)) {
+  if (portion.concentrationM === undefined || !Number.isFinite(portion.concentrationM)) {
     return refuse("Enter the concentration as a number of mol/L.", "ঘনমাত্রা mol/L-এ একটি সংখ্যা হিসেবে লিখুন।");
   }
+  const molarity = tidy(portion.concentrationM);
   if (molarity <= 0) return refuse("Concentration must be greater than zero.", "ঘনমাত্রা শূন্যের বেশি হতে হবে।");
   const limit = solutionLimit(rec);
   if (limit.possible && molarity > limit.molarity * (1 + 1e-9)) {
@@ -209,9 +217,10 @@ export function contentFromShelf(
     const nameBn = rec.nameBn ?? rec.name;
     switch (limit.basis) {
       case "solubility":
+        if (molarity <= MAX_CONCENTRATION_M) break;
         return refuse(
-          `No more than ${max} M of ${name} dissolves in water at room temperature.`,
-          `ঘরের তাপমাত্রায় পানিতে ${nameBn} ${max} M-এর বেশি দ্রবীভূত হয় না।`,
+          `No solution of ${name} is that strong. This lab stops at ${MAX_CONCENTRATION_M} M.`,
+          `${nameBn}-এর এত ঘন দ্রবণ হয় না। এই ল্যাবে সর্বোচ্চ ${MAX_CONCENTRATION_M} M।`,
         );
       case "unrecorded":
         return refuse(
@@ -227,6 +236,7 @@ export function contentFromShelf(
   }
   return {
     ok: true,
+    caution: concentrationWarning(rec, molarity) ?? undefined,
     content: {
       // A bottle of salt solution holds the same substance as the salt you dissolve yourself.
       compoundId: solidFormOf(rec).id,

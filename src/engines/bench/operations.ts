@@ -34,6 +34,7 @@ import {
   capacityOf,
   dissolveSolids,
   evaporateContents,
+  evenOut,
   exactMassG,
   freeVolumeMl,
   isEmpty,
@@ -188,13 +189,14 @@ function add(state: BenchState, op: Extract<LabOperation, { kind: "add" }>): Ope
   const found = findContainer(state, op.itemId);
   if (!found.ok) return found;
   const { item } = found;
+  if (!op.substance.compoundId) return refuse("Choose a chemical first.", "প্রথমে একটি রাসায়নিক বেছে নিন।");
   const rec = COMPOUND_BY_ID[op.substance.compoundId];
   if (!rec) {
     return refuse(`Unknown chemical: ${op.substance.compoundId}`, `অজানা রাসায়নিক: ${op.substance.compoundId}`);
   }
   const shelf = contentFromShelf(rec, op.substance);
   if (!shelf.ok) return shelf;
-  const { content } = shelf;
+  const { content, caution } = shelf;
 
   if (content.phase === "solid" && !supports(item, "solids")) {
     return refuse(
@@ -211,7 +213,11 @@ function add(state: BenchState, op: Extract<LabOperation, { kind: "add" }>): Ope
     );
   }
   const next = receive(item, { contents: [content], temperatureC: AMBIENT_C });
-  return { ok: true, state: replace(state, next), outcome: reading(next) };
+  return {
+    ok: true,
+    state: replace(state, next),
+    outcome: { ...reading(next), ...(caution ? { warning: caution.en, warningBn: caution.bn } : {}) },
+  };
 }
 
 function transfer(state: BenchState, op: Extract<LabOperation, { kind: "transfer" }>): OperationResult {
@@ -478,7 +484,7 @@ function filter(state: BenchState, op: Extract<LabOperation, { kind: "filter" }>
         "অবক্ষেপের পরিমাণ মডেল করা হয়নি। কিছুই বদলানো হয়নি।",
       );
     }
-    const cleared = removePrecipitate(from.contents, formula, mol);
+    const cleared = removePrecipitate(evenOut(from.contents), formula, mol);
     if (!cleared.ok) return cleared;
     source = {
       ...from,

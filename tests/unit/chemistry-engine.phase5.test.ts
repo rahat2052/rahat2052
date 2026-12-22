@@ -13,6 +13,7 @@ import { ChemistryEngine, buildInputFromContents, CHEMISTRY_ENGINE_VERSION } fro
 import { getReactionDatabase, isSupportedPair } from "@/engines/chemistry/reaction-database";
 import { isBufferNotModeled } from "@/engines/chemistry/equilibrium";
 import { MODEL_VERSION } from "@/engines/chemistry/simulate";
+import { COMPOUND_BY_ID } from "@/data/compounds";
 import { performOperation } from "@/engines/bench/operations";
 import type { LabItem, LabContent, SimulationResult } from "@/domain/types";
 
@@ -255,6 +256,14 @@ describe("Phase 5 — concentration (molarity)", () => {
     expect(r.molarityM).toBeCloseTo(1 / 3,10); // 0.05 mol in 150 mL, not 1 M
   });
 
+  it("from container: counts every stock the solute came from", () => {
+    const item = labItem([
+      { compoundId:"hcl", amount:{value:0.001, unit:"mol"}, concentration:{value:0.1, unit:"M"}, phase:"aqueous", volumeMl:10 },
+      { compoundId:"hcl", amount:{value:0.01, unit:"mol"}, concentration:{value:1, unit:"M"}, phase:"aqueous", volumeMl:10 },
+    ]);
+    expect(computed(ChemistryEngine.concentrationFromContainer(item,"hcl")).molarityM).toBeCloseTo(0.55,10);
+  });
+
   it("from container: undissolved solid or no liquid at all has no concentration", () => {
     const solid: LabContent = { compoundId:"nacl", amount:{value:5, unit:"g"}, phase:"solid" };
     const water: LabContent = { compoundId:"h2o", amount:{value:5.55, unit:"mol"}, phase:"liquid", volumeMl:100 };
@@ -275,6 +284,33 @@ describe("Phase 5 — concentration (molarity)", () => {
     const c2 = computed(ChemistryEngine.calculateConcentration({ moles:0.005, volumeL:0.1 }));
     expect(c1.molarityM).toBeCloseTo(0.1,10);
     expect(c2.molarityM).toBeCloseTo(0.05,10);
+  });
+});
+
+// ── One chemical from two stocks ───────────────────────────────────
+
+describe("Phase 5 — it does not matter from how many stocks a chemical was added", () => {
+  const ALL = [
+    ...getReactionDatabase().curated.map((r) => r.reactantCompoundIds),
+    ["agno3"], ["hcl"], ["pbno32", "kbr"], ["hno3", "naoh", "phenolphthalein"], // rule engine, no reaction, indicator
+  ];
+  const portion = (compoundId: string, mol: number, volumeMl: number): LabContent => {
+    const solid = COMPOUND_BY_ID[compoundId].metal || compoundId === "caco3";
+    return { compoundId, amount:{value:mol, unit:"mol"}, phase: solid ? "solid" : "aqueous", ...(solid ? {} : { volumeMl }) };
+  };
+  /** Everything the engine says, except which rows it was given and when. */
+  const outcome = (contents: LabContent[]) => {
+    const result: Partial<SimulationResult> = { ...ChemistryEngine.simulateFromContainer(labItem(contents)) };
+    delete result.input;
+    delete result.modelProvenance;
+    return JSON.parse(JSON.stringify(result, (_, v) => (typeof v === "number" ? Number(v.toPrecision(9)) : v)));
+  };
+
+  it.each(ALL.map((ids) => [ids.join(" + "), ids] as const))("%s", (_, ids) => {
+    const whole = ids.map((id) => portion(id, 0.002, 20));
+    // The first stock is so weak that on its own it would precipitate nothing.
+    const split = ids.flatMap((id) => [portion(id, 1e-10, 10), portion(id, 0.002 - 1e-10, 10)]);
+    expect(outcome(split)).toEqual(outcome(whole));
   });
 });
 

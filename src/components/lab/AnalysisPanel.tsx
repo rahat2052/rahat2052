@@ -10,10 +10,11 @@
  */
 import { useState } from "react";
 import type { LabItem, SimulationResult, TitrationLog } from "@/domain/types";
-import { useL } from "@/i18n/I18nProvider";
+import { useI18n, useL } from "@/i18n/I18nProvider";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
 import { liquidVolumeMl } from "@/engines/bench/contents";
 import { formatC, formatMl } from "@/engines/bench/format";
+import { itemName } from "@/engines/bench/names";
 import { PhStrip } from "./PhStrip";
 import { TitrationCurve } from "./TitrationCurve";
 import { ExperimentResultPanel } from "./ExperimentResultPanel";
@@ -27,6 +28,8 @@ export interface AnalysisPanelProps {
   titration?: TitrationLog | null;
   /** True while the engine is re-running (kept for API symmetry). */
   computing?: boolean;
+  /** Optional close action when rendered as a mobile bottom sheet. */
+  onClose?: () => void;
   /** Session experiment history (Phase-6). */
   history?: HistoryEntry[];
   /** Callback to jump to a container from history (Phase-6). */
@@ -46,16 +49,38 @@ export function AnalysisPanel({
   item,
   analysis,
   titration,
+  onClose,
   history,
   onSelectContainer,
 }: AnalysisPanelProps) {
   const L = useL();
+  const { locale } = useI18n();
   const [tab, setTab] = useState<Tab>("overview");
+  const mobileHeader = onClose ? (
+    <div className="lab-sheet-header lg:hidden">
+      <span className="lab-sheet-handle" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="lab-sheet-eyebrow">{L("LIVE READOUT", "সরাসরি রিডিং")}</p>
+        <h2 className="truncate text-base font-bold text-text">{L("Analysis", "বিশ্লেষণ")}</h2>
+        {item && <p className="truncate text-xs text-text-muted">{itemName(item, locale)}</p>}
+      </div>
+      <button
+        type="button"
+        className="lab-sheet-close"
+        onClick={onClose}
+        aria-label={L("Close analysis", "বিশ্লেষণ বন্ধ করুন")}
+        data-testid="close-analysis-sheet"
+      >
+        ×
+      </button>
+    </div>
+  ) : null;
 
   if (!item) {
     return (
       <div className="panel p-4">
-        <h2 className="label mb-2">{L("Analysis", "বিশ্লেষণ")}</h2>
+        {mobileHeader}
+        <h2 className={`label mb-2 ${onClose ? "hidden lg:block" : ""}`}>{L("Analysis", "বিশ্লেষণ")}</h2>
         <p className="text-sm text-text-faint">
           {L(
             "Select a container to see live observations and calculated results.",
@@ -77,6 +102,7 @@ export function AnalysisPanel({
 
   return (
     <div className="flex flex-col gap-3" data-testid="analysis-panel">
+      {mobileHeader}
       {/* Live readings strip */}
       <div
         className="flex flex-wrap items-center gap-2"

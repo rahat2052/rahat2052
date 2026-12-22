@@ -7,8 +7,9 @@
  */
 import { useMemo, useState } from "react";
 import { useI18n, useL } from "@/i18n/I18nProvider";
+import { CATEGORY_BN, PHASE_BN } from "@/i18n/chemistry-terms";
 import { EQUIPMENT } from "@/data/equipment";
-import { COMPOUNDS, searchCompounds } from "@/data/compounds";
+import { COMPOUNDS, categoryOf, searchCompounds } from "@/data/compounds";
 import type { CompoundRecord, EquipmentId } from "@/domain/types";
 
 export interface PalettePanelProps {
@@ -17,23 +18,11 @@ export interface PalettePanelProps {
   onPickChemical: (rec: CompoundRecord) => void;
   /** true when a container is selected (chemical add enabled). */
   containerSelected: boolean;
+  /** Optional close action when rendered as a mobile bottom sheet. */
+  onClose?: () => void;
 }
 
 type Tab = "equipment" | "chemicals";
-
-const CATEGORY_BN: Record<string, string> = {
-  all: "সব",
-  acid: "অ্যাসিড",
-  base: "ভিত্তি",
-  salt: "লবণ",
-  metal: "ধাতু",
-  indicator: "ইঙ্গিতকারী",
-  solvent: "দ্রাবক",
-  reagent: "বিকারক",
-  oxide: "অক্সাইড",
-  organic: "অর্গানিক",
-  other: "অন্যান্য",
-};
 
 const CATEGORY_STYLE: Record<string, string> = {
   acid: "bg-rose-500/15 text-rose-300",
@@ -48,25 +37,7 @@ const CATEGORY_STYLE: Record<string, string> = {
   other: "bg-gray-500/15 text-gray-300",
 };
 
-/** Physical state shown on each card — Bangla via the same L() pattern. */
-const PHASE_BN: Record<string, string> = {
-  solid: "ঘন",
-  liquid: "তরল",
-  gas: "গ্যাস",
-};
-
-function categoryOf(c: CompoundRecord): string {
-  if (c.inventoryCategory) return c.inventoryCategory;
-  if (c.indicator) return "indicator";
-  if (c.acidBase?.includes("acid")) return "acid";
-  if (c.acidBase?.includes("base")) return "base";
-  if (c.metal) return "metal";
-  if (c.formula === "H2O") return "solvent";
-  if (c.ions) return "salt"; // ionic compound without an explicit grouping
-  return "other";
-}
-
-export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected }: PalettePanelProps) {
+export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected, onClose }: PalettePanelProps) {
   const L = useL();
   const { locale } = useI18n();
   const eqName = (e: (typeof EQUIPMENT)[number]) =>
@@ -87,21 +58,37 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
   }, []);
 
   return (
-    <div className="flex flex-col h-full min-h-0 bg-surface border border-border rounded-xl overflow-hidden">
-      <div className="flex border-b border-border" role="tablist" aria-label="Palette">
-        {(["equipment", "chemicals"] as Tab[]).map((t) => (
+    <div className="lab-side-panel flex flex-col h-full min-h-0 overflow-hidden">
+      <div className="flex items-center border-b border-border bg-bg/30 p-1.5">
+        <div className="flex flex-1" role="tablist" aria-label="Palette">
+          {(["equipment", "chemicals"] as Tab[]).map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`lab-palette-tab flex-1 px-3 py-2 text-sm font-semibold transition-colors ${
+                tab === t ? "is-active" : "text-text-muted hover:text-text"
+              }`}
+            >
+              <span>{t === "equipment" ? L("Equipment", "যন্ত্রপাতি") : L("Chemicals", "রসায়ন")}</span>
+              <span className="lab-tab-count" aria-hidden="true">
+                {t === "equipment" ? EQUIPMENT.length : COMPOUNDS.length}
+              </span>
+            </button>
+          ))}
+        </div>
+        {onClose && (
           <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`flex-1 px-3 py-2 text-sm font-medium transition-colors ${
-              tab === t ? "bg-accent/10 text-accent" : "text-text-muted hover:text-text"
-            }`}
+            type="button"
+            className="lab-sheet-close ml-1 lg:hidden"
+            onClick={onClose}
+            aria-label={L("Close equipment panel", "সরঞ্জাম প্যানেল বন্ধ করুন")}
+            data-testid="close-palette-sheet"
           >
-            {t === "equipment" ? L("Equipment", "যন্ত্রপাতি") : L("Chemicals", "রসায়ন")}
+            ×
           </button>
-        ))}
+        )}
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-3">
@@ -111,7 +98,7 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
               <li key={e.id}>
                 <button
                   onClick={() => onAddEquipment(e.id)}
-                  className="w-full rounded-lg border border-border bg-bg/60 px-2 py-2.5 text-left hover:border-accent/60 hover:bg-accent/5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                  className="lab-palette-item w-full px-2.5 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                   aria-label={`Add ${e.name}`}
                   data-testid={`palette-${e.id}`}
                 >
@@ -166,7 +153,7 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                   <button
                     onClick={() => onPickChemical(c)}
                     disabled={!containerSelected}
-                    className="w-full rounded-lg border border-border bg-bg/60 px-2.5 py-2 text-left hover:border-accent/60 hover:bg-accent/5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                    className="lab-palette-item w-full px-2.5 py-2.5 text-left disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                     aria-label={`Add ${c.name} to selected container`}
                     data-testid={`chem-${c.id}`}
                   >
@@ -182,6 +169,7 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
                       <span className="text-[10px] font-mono text-sky-300/90 truncate">{c.formula}</span>
                       <span className="text-[10px] text-text-faint shrink-0">
                         {c.molarMassGmol ?? "—"} g/mol · {L(c.phase, PHASE_BN[c.phase] ?? c.phase)}
+                        {c.densityGcm3 != null ? ` · ${c.densityGcm3} g/cm³` : ""}
                       </span>
                     </span>
                     <span className="block text-[10px] text-text-faint truncate">

@@ -211,13 +211,14 @@ export const ChemistryEngine = {
   calculateDilution,
   concentrationMolesFromConc: concMolesFromConc,
 
-  /** Concentration of a solute: its amount over all the liquid in the container, not just its own share. */
+  /** Concentration of a solute: all of it over all the liquid in the container, whatever stocks it came from. */
   concentrationFromContainer(item: LabItem, compoundId: string) {
-    const content = item.contents.find((c) => c.compoundId === compoundId && c.phase !== "solid");
-    if (!content) return { supported: false as const, reason: `No dissolved ${compoundId} in container — concentration cannot be reliably predicted.`, reasonBn: `পাত্রে দ্রবীভূত ${compoundId} নেই — ঘনমাত্রা অনুমান করা যায় না।` };
+    const dissolved = item.contents.filter((c) => c.compoundId === compoundId && c.phase !== "solid");
+    if (dissolved.length === 0) return { supported: false as const, reason: `No dissolved ${compoundId} in container — concentration cannot be reliably predicted.`, reasonBn: `পাত্রে দ্রবীভূত ${compoundId} নেই — ঘনমাত্রা অনুমান করা যায় না।` };
     const rec = COMPOUND_BY_ID[compoundId];
     if (!rec) return { supported: false as const, reason: `Unknown ${compoundId}`, reasonBn: `অজানা ${compoundId}` };
-    return calculateConcentration({ moles: amountToMol(content), volumeL: liquidVolumeMl(item) / 1000 });
+    const moles = dissolved.reduce((sum, c) => sum + amountToMol(c), 0);
+    return calculateConcentration({ moles, volumeL: liquidVolumeMl(item) / 1000 });
   },
 
   // ── Acid-base, pH, precipitation, gas, solubility, equilibrium ─

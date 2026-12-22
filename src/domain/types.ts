@@ -597,12 +597,14 @@ export interface LabItem {
 export type DispenseMode = "solid" | "solution" | "liquid";
 
 /** A portion of one chemical taken from the shelf (always at 25 °C). */
+export type SolidUnit = "g" | "mg" | "kg" | "mol" | "mmol";
+
 export interface AddSubstancePayload {
   compoundId: string;
   mode: DispenseMode;
   /** For solids. */
   solidValue?: number;
-  solidUnit?: "mol" | "mmol" | "g";
+  solidUnit?: SolidUnit;
   /** For solutions. */
   concentrationM?: number;
   /** For solutions and liquids. */
@@ -663,6 +665,9 @@ export interface OperationOutcome {
   /** What an "empty" threw away. */
   discardedMl?: number;
   discardedG?: number;
+  /** Done, but unusual in a real laboratory. */
+  warning?: string;
+  warningBn?: string;
 }
 
 /** A line in the lab notebook. Names are stored because containers can be removed later. */

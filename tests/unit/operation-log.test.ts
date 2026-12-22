@@ -174,6 +174,37 @@ describe("undo history", () => {
   });
 });
 
+describe("where new items stand", () => {
+  /** Pairs that stand too close to see both, with the room one takes in percent of the bench. */
+  const crowded = () =>
+    st().items.flatMap((a, i) =>
+      st().items.slice(i + 1).filter((b) => Math.abs(a.x - b.x) < 21 && Math.abs(a.y - b.y) < 34),
+    );
+
+  it("the first eight do not cover each other", () => {
+    for (let i = 0; i < 8; i++) st().addEquipment("beaker");
+    expect(crowded()).toEqual([]);
+  });
+
+  it("the place of a removed item is used again, not the place of one that is still there", () => {
+    const [a] = ["beaker", "conical-flask", "test-tube"].map((id) => st().addEquipment(id as "beaker"));
+    const { x, y } = item(a);
+    st().removeItem(a);
+    expect(item(st().addEquipment("burette"))).toMatchObject({ x, y });
+    st().addEquipment("beaker");
+    expect(crowded()).toEqual([]);
+  });
+
+  it("an item dragged away leaves room, and past eight no place is used twice", () => {
+    const a = st().addEquipment("beaker");
+    st().moveItem(a, 78, 65);
+    for (let i = 0; i < 7; i++) st().addEquipment("beaker");
+    expect(crowded()).toEqual([]);
+    for (let i = 0; i < 8; i++) st().addEquipment("beaker");
+    expect(new Set(st().items.map((i) => `${i.x},${i.y}`)).size).toBe(16);
+  });
+});
+
 describe("container names", () => {
   it("numbers containers of the same kind, and the numbers never shift", () => {
     const a = st().addEquipment("beaker");

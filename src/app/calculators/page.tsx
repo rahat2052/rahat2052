@@ -5,6 +5,7 @@
  * engine modules (same code the simulation uses). Assumptions and
  * validity ranges are surfaced with each result.
  */
+import Link from "next/link";
 import { useState } from "react";
 import { molarMassValue, MolarMassError } from "@/engines/chemistry/molar-mass";
 import {
@@ -39,6 +40,96 @@ const CALC_TABS: Array<{ id: CalcId; key: TranslationKey }> = [
   { id: "gas", key: "calc.gas" },
 ];
 
+type LocalizedCopy = { en: string; bn: string };
+type CalcGuide = { formula: string; title: LocalizedCopy; description: LocalizedCopy; note: LocalizedCopy };
+
+const CALC_GUIDANCE: Record<CalcId, CalcGuide> = {
+  "molar-mass": {
+    formula: "M = Σ nᵢAᵣᵢ",
+    title: { en: "Read a formula as a composition", bn: "সূত্র থেকে গঠন বুঝুন" },
+    description: {
+      en: "Use element symbols, subscripts, and parentheses. The parser calculates the total from curated atomic weights.",
+      bn: "মৌলের প্রতীক, সাবস্ক্রিপ্ট ও বন্ধনী ব্যবহার করুন। সূত্র বিশ্লেষক সংকলিত পারমাণবিক ভর দিয়ে মোট হিসাব করে।",
+    },
+    note: {
+      en: "Hydrate dots and grouped formulas are supported where the formula parser can interpret them.",
+      bn: "সূত্র বিশ্লেষক সমর্থন করলে হাইড্রেট ডট ও গুচ্ছ সূত্রও ব্যবহার করা যায়।",
+    },
+  },
+  moles: {
+    formula: "n = m / M",
+    title: { en: "Move between mass and amount", bn: "ভর ও মোলের রূপান্তর" },
+    description: {
+      en: "Choose a direction, enter a chemical formula, and provide the mass or amount in moles.",
+      bn: "রূপান্তরের দিক বেছে সূত্র লিখুন, তারপর ভর বা মোলের পরিমাণ দিন।",
+    },
+    note: {
+      en: "Molar mass is computed from the entered formula; the result includes that assumption.",
+      bn: "দেওয়া সূত্র থেকে মোলার ভর গণনা করা হয়; ফলে সেই অনুমানও দেখানো হয়।",
+    },
+  },
+  molarity: {
+    formula: "C = n / V",
+    title: { en: "Concentration needs volume in litres", bn: "ঘনমাত্রায় আয়তন লিটারে লাগে" },
+    description: {
+      en: "Enter amount in moles and solution volume in millilitres. The calculator converts mL to L before solving.",
+      bn: "মোলের পরিমাণ ও দ্রবণের আয়তন মিলিলিটারে দিন। হিসাবের আগে mL থেকে L-এ রূপান্তর হয়।",
+    },
+    note: {
+      en: "The ideal-solution assumption is shown with the result.",
+      bn: "ফলাফলের সঙ্গে আদর্শ দ্রবণের অনুমানটি দেখানো হয়।",
+    },
+  },
+  dilution: {
+    formula: "C₁V₁ = C₂V₂",
+    title: { en: "Solve one missing dilution value", bn: "পাতলাকরণের একটি অজানা মান বের করুন" },
+    description: {
+      en: "Fill exactly three of the four concentration and volume fields; the remaining value is solved by the engine.",
+      bn: "ঘনমাত্রা ও আয়তনের চারটি ঘরের মধ্যে ঠিক তিনটি পূরণ করুন; ইঞ্জিন বাকি মানটি বের করবে।",
+    },
+    note: {
+      en: "The model assumes solute is conserved and volumes are additive.",
+      bn: "মডেলটি দ্রব পদার্থ সংরক্ষিত থাকে ও আয়তন যোগ করা যায়—এমন অনুমান করে।",
+    },
+  },
+  ph: {
+    formula: "pH = −log₁₀[H⁺]",
+    title: { en: "Choose the acid/base model", bn: "অ্যাসিড/ক্ষারের মডেল বেছে নিন" },
+    description: {
+      en: "Select strong acid, strong base, or weak acid. The weak-acid path also requires Ka.",
+      bn: "শক্তিশালী অ্যাসিড, শক্তিশালী ক্ষার বা দুর্বল অ্যাসিড বেছে নিন। দুর্বল অ্যাসিডের জন্য Ka-ও লাগবে।",
+    },
+    note: {
+      en: "Read the method and assumptions in the result; this calculator is not a full equilibrium solver.",
+      bn: "ফলাফলে পদ্ধতি ও অনুমান দেখুন; এটি পূর্ণ সাম্যাবস্থা সমাধানকারী নয়।",
+    },
+  },
+  stoich: {
+    formula: "nᵢ / νᵢ → ξ",
+    title: { en: "Balance first, then compare amounts", bn: "আগে সমীকরণ সাম্য করুন, তারপর পরিমাণ তুলনা করুন" },
+    description: {
+      en: "Enter a reaction and reactant amounts. The calculator balances the equation before finding the limiting reagent and extent.",
+      bn: "বিক্রিয়া ও বিকারকের পরিমাণ দিন। সীমান্ত বিকারক ও বিক্রিয়ার ব্যাপ্তি বের করার আগে সমীকরণ সাম্য করা হয়।",
+    },
+    note: {
+      en: "This stoichiometry tool assumes completion and no side reactions; it does not replace the live vessel simulation.",
+      bn: "এই স্টয়কিওমেট্রি টুল সম্পূর্ণ বিক্রিয়া ও পার্শ্ব-বিক্রিয়া না থাকার অনুমান করে; এটি পাত্রের লাইভ সিমুলেশনের বিকল্প নয়।",
+    },
+  },
+  gas: {
+    formula: "PV = nRT",
+    title: { en: "Leave one gas variable unknown", bn: "গ্যাসের একটি চলক খালি রাখুন" },
+    description: {
+      en: "Enter three of pressure, volume, amount, and temperature. Temperature accepts Celsius and is converted internally.",
+      bn: "চাপ, আয়তন, পরিমাণ ও তাপমাত্রার মধ্যে তিনটি দিন। তাপমাত্রা সেলসিয়াসে দেওয়া যায়; হিসাবের সময় রূপান্তর হয়।",
+    },
+    note: {
+      en: "The result states its ideal-gas assumptions and validity limits.",
+      bn: "ফলাফলে আদর্শ গ্যাসের অনুমান ও প্রযোজ্যতার সীমা জানানো হয়।",
+    },
+  },
+};
+
 function num(v: string): number | null {
   if (v.trim() === "") return null;
   const n = Number(v);
@@ -46,46 +137,92 @@ function num(v: string): number | null {
 }
 
 export default function CalculatorsPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [tab, setTab] = useState<CalcId>("molar-mass");
+  const guide = CALC_GUIDANCE[tab];
+  const guideCopy = locale === "bn" ? guide.title.bn : guide.title.en;
+  const guideDescription = locale === "bn" ? guide.description.bn : guide.description.en;
+  const guideNote = locale === "bn" ? guide.note.bn : guide.note.en;
 
   return (
-    <div className="space-y-4 pb-6">
-      <div>
-        <h1 className="text-2xl font-black">{t("calc.title")}</h1>
-        <p className="text-sm text-text-muted mt-1">
-          Calculations run through the same engine modules as the simulation — assumptions shown
-          with every result.
-        </p>
+    <div className="space-y-5 pb-6">
+      <div className="calc-page-heading">
+        <div>
+          <p className="section-eyebrow">{locale === "bn" ? "ইঞ্জিন-চালিত গণনা" : "ENGINE-DRIVEN CALCULATIONS"}</p>
+          <h1 className="mt-1 text-2xl font-black tracking-tight">{t("calc.title")}</h1>
+          <p className="mt-1 max-w-3xl text-sm leading-relaxed text-text-muted">
+            {locale === "bn"
+              ? "সিমুলেশনের একই রসায়ন ইঞ্জিন দিয়ে হিসাব করুন—প্রতিটি ফলাফলের সঙ্গে অনুমানও দেখুন।"
+              : "Use the same chemistry modules as the lab simulation. Every result keeps its method and assumptions visible."}
+          </p>
+        </div>
+        <div className="calc-tool-count">
+          <span>{String(CALC_TABS.length).padStart(2, "0")}</span>
+          {locale === "bn" ? "টি টুল" : "calculator tools"}
+        </div>
       </div>
 
-      <div role="tablist" aria-label={t("calc.title")} className="flex flex-wrap gap-1 border-b border-border">
-        {CALC_TABS.map((c) => (
+      <div role="tablist" aria-label={t("calc.title")} className="calc-tablist">
+        {CALC_TABS.map((c, index) => (
           <button
             key={c.id}
+            id={`calc-tab-${c.id}`}
             role="tab"
             type="button"
             aria-selected={tab === c.id}
+            aria-controls="calc-panel"
             onClick={() => setTab(c.id)}
-            className={`px-3.5 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors ${
-              tab === c.id
-                ? "border-accent text-accent"
-                : "border-transparent text-text-muted hover:text-text"
-            }`}
+            className={`calc-tab ${tab === c.id ? "is-active" : ""}`}
+            data-testid={`calc-tab-${c.id}`}
           >
+            <span className="calc-tab-number">{String(index + 1).padStart(2, "0")}</span>
             {t(c.key)}
           </button>
         ))}
       </div>
 
-      <div className="panel p-5 max-w-2xl" role="tabpanel">
-        {tab === "molar-mass" && <MolarMassCalc />}
-        {tab === "moles" && <MolesCalc />}
-        {tab === "molarity" && <MolarityCalc />}
-        {tab === "dilution" && <DilutionCalc />}
-        {tab === "ph" && <PhCalc />}
-        {tab === "stoich" && <StoichCalc />}
-        {tab === "gas" && <GasCalc />}
+      <div className="calc-workspace-grid">
+        <div
+          className="calc-panel panel p-5"
+          id="calc-panel"
+          role="tabpanel"
+          aria-labelledby={`calc-tab-${tab}`}
+        >
+          {tab === "molar-mass" && <MolarMassCalc />}
+          {tab === "moles" && <MolesCalc />}
+          {tab === "molarity" && <MolarityCalc />}
+          {tab === "dilution" && <DilutionCalc />}
+          {tab === "ph" && <PhCalc />}
+          {tab === "stoich" && <StoichCalc />}
+          {tab === "gas" && <GasCalc />}
+        </div>
+
+        <aside className="calc-guide-rail" aria-label={locale === "bn" ? "গণনার নির্দেশনা" : "Calculator guidance"}>
+          <section className="calc-guide-card panel p-5">
+            <div className="calc-guide-symbol" aria-hidden="true">Σ</div>
+            <p className="section-eyebrow">{locale === "bn" ? "নির্বাচিত টুল" : "SELECTED TOOL"}</p>
+            <h2 className="mt-1 text-lg font-bold leading-snug">{guideCopy}</h2>
+            <div className="calc-equation">{guide.formula}</div>
+            <p className="text-sm leading-relaxed text-text-muted">{guideDescription}</p>
+            <div className="calc-guide-note">
+              <span className="calc-guide-note-icon" aria-hidden="true">i</span>
+              <p>{guideNote}</p>
+            </div>
+          </section>
+
+          <section className="calc-lab-cta panel p-4">
+            <span className="badge badge-accent">{locale === "bn" ? "ভার্চুয়াল ল্যাব" : "NEXT STEP"}</span>
+            <h3 className="mt-3 font-bold">{locale === "bn" ? "ল্যাবে মিশ্রণ বিশ্লেষণ করুন" : "Explore a mixture in the lab"}</h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-text-muted">
+              {locale === "bn"
+                ? "পাত্রে প্রকৃত উপাদান যোগ করুন; সিমুলেশন সেগুলো থেকেই ফল গণনা করে।"
+                : "Add actual contents to vessels; the simulation computes from what is in them."}
+            </p>
+            <Link href="/lab" className="btn btn-secondary mt-4 w-full">
+              {t("home.ctaLab")} <span aria-hidden="true">→</span>
+            </Link>
+          </section>
+        </aside>
       </div>
     </div>
   );

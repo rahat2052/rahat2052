@@ -2,24 +2,29 @@
 
 /**
  * Operations on the selected container: pour and combine, stir and measure,
- * heat and cool. The panel only collects the inputs. Whether an operation is
+ * heat and cool. The controls only collect the inputs. Whether an operation is
  * possible, and what it does, is decided by the bench model.
  */
 import { useRef, useState } from "react";
 import type { LabItem, LabOperation } from "@/domain/types";
 import { useI18n, useL } from "@/i18n/I18nProvider";
+import { TRACE_ML, liquidVolumeMl } from "@/engines/bench/contents";
 import { formatC } from "@/engines/bench/format";
 import { supports, temperatureRange } from "@/engines/bench/limits";
 import { itemName } from "@/engines/bench/names";
 import type { ActionResult } from "@/state/workspace-store";
 
-export interface ContainerOperationsProps {
+interface ContainerOperationsProps {
   item: LabItem;
+  /** Performs the operation and shows its result. */
+  onPerform: (op: LabOperation) => ActionResult;
+}
+
+interface PourControlsProps extends ContainerOperationsProps {
   /** Possible receiving containers. */
   otherContainers: LabItem[];
-  /** Performs the operation and shows its result on `showOn` (default: this container). */
-  onPerform: (op: LabOperation, showOn?: string) => ActionResult;
-  onSelect: (instanceId: string) => void;
+  /** Pick the receiving container on the bench instead. No volume = all that fits. */
+  onBeginPour: (volumeMl?: number) => void;
 }
 
 const SECTION = "rounded-lg border border-border bg-bg/40 p-3";
@@ -30,39 +35,135 @@ function fieldNumber(input: HTMLInputElement | null, text: string): number {
   return input?.validity.badInput ? Number.NaN : Number(text);
 }
 
-export function ContainerOperations({
-  item,
-  otherContainers,
-  onPerform,
-  onSelect,
-}: ContainerOperationsProps) {
+/** Bring reactants together: pour from this container, or tip it out completely. */
+export function PourControls({ item, otherContainers, onPerform, onBeginPour }: PourControlsProps) {
   const L = useL();
   const { locale } = useI18n();
   const [chosenTarget, setChosenTarget] = useState("");
   const [volume, setVolume] = useState("");
-  const [celsius, setCelsius] = useState("");
   const volumeRef = useRef<HTMLInputElement>(null);
-  const celsiusRef = useRef<HTMLInputElement>(null);
 
   // With two containers on the bench there is only one place to pour.
   const target =
     otherContainers.find((c) => c.instanceId === chosenTarget) ??
     (otherContainers.length === 1 ? otherContainers[0] : undefined);
   const toId = target?.instanceId ?? "";
+  const fromId = item.instanceId;
+  const hasLiquid = liquidVolumeMl(item) > TRACE_ML;
+
+  /** The volume asked for; undefined when the field is empty: everything that fits. */
+  const askedMl = (): number | undefined => {
+    const amount = fieldNumber(volumeRef.current, volume);
+    return volume.trim() === "" && !Number.isNaN(amount) ? undefined : amount;
+  };
+
+  return (
+    <section
+      aria-labelledby="transfer-h"
+      className="rounded-lg border border-accent/30 bg-accent/5 p-3"
+      data-testid="mixing-controls"
+    >
+      <h3 id="transfer-h" className="label mb-1 text-accent">
+        {L("Mix reactants", "বিকারক মেশান")}
+      </h3>
+      {otherContainers.length === 0 ? (
+        <p className="text-xs text-text-faint">
+          {L(
+            "Add a second beaker from Equipment to mix solutions between vessels.",
+            "দুই পাত্রে দ্রবণ মেশাতে যন্ত্রপাতি থেকে আরেকটি বিকার যোগ করুন।",
+          )}
+        </p>
+      ) : (
+        <>
+          <p className="mb-2 text-[11px] text-text-muted">
+            {L(
+              "Choose a destination and pour this vessel into it. The destination becomes active and its analysis updates automatically.",
+              "গন্তব্য বেছে নিয়ে এই পাত্রের দ্রবণ সেখানে ঢালুন। গন্তব্য পাত্রটি সক্রিয় হবে এবং বিশ্লেষণ নিজে থেকেই আপডেট হবে।",
+            )}
+          </p>
+          <label className="label" htmlFor="transfer-to">
+            {L("Receiving container", "গ্রহণকারী পাত্র")}
+          </label>
+          <select
+            id="transfer-to"
+            className="input"
+            value={toId}
+            onChange={(e) => setChosenTarget(e.target.value)}
+            data-testid="transfer-target"
+          >
+            <option value="">{L("— choose —", "— বেছে নিন —")}</option>
+            {otherContainers.map((c) => (
+              <option key={c.instanceId} value={c.instanceId}>
+                {itemName(c, locale)}
+              </option>
+            ))}
+          </select>
+          <form
+            className="mt-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const volumeMl = askedMl();
+              onPerform({ kind: "transfer", fromId, toId, ...(volumeMl === undefined ? {} : { volumeMl }) });
+            }}
+          >
+            <label className="label" htmlFor="transfer-volume">
+              {L("Volume to pour (mL)", "ঢালার আয়তন (mL)")}
+            </label>
+            <input
+              ref={volumeRef}
+              id="transfer-volume"
+              className="input"
+              type="number"
+              step="any"
+              inputMode="decimal"
+              placeholder={L("all that fits", "যতটা ধরে")}
+              value={volume}
+              onChange={(e) => setVolume(e.target.value)}
+              data-testid="transfer-volume"
+            />
+            <button type="submit" className="btn btn-primary mt-2 w-full" data-testid="transfer-btn">
+              {L("Pour & analyze ▸", "ঢেলে বিশ্লেষণ করুন ▸")}
+            </button>
+          </form>
+          <button
+            onClick={() => onBeginPour(askedMl())}
+            disabled={!hasLiquid}
+            className="btn btn-secondary mt-2 w-full"
+            data-testid="begin-bench-pour"
+          >
+            {L("Choose destination on bench", "বেঞ্চে গন্তব্য বেছে নিন")}
+          </button>
+          <button
+            onClick={() => onPerform({ kind: "combine", fromId, toId })}
+            className="btn btn-secondary mt-2 w-full"
+            data-testid="combine-btn"
+          >
+            {L("Combine everything ▸", "সবকিছু একত্র করুন ▸")}
+          </button>
+          <p className={HINT}>
+            {hasLiquid
+              ? L(
+                  "Pouring moves liquid and leaves solids behind. Combining tips in everything.",
+                  "ঢাললে তরল যায়, কঠিন পদার্থ থেকে যায়। একত্র করলে সবকিছু যায়।",
+                )
+              : L(
+                  "Add a liquid solution to this vessel before pouring.",
+                  "ঢালার আগে এই পাত্রে তরল দ্রবণ যোগ করুন।",
+                )}
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Stir, read the volume, and change the temperature of this container. */
+export function ContainerOperations({ item, onPerform }: ContainerOperationsProps) {
+  const L = useL();
+  const [celsius, setCelsius] = useState("");
+  const celsiusRef = useRef<HTMLInputElement>(null);
   const { minC, maxC } = temperatureRange(item.contents);
   const id = item.instanceId;
-
-  const pour = () => {
-    const amount = fieldNumber(volumeRef.current, volume);
-    const all = volume.trim() === "" && !Number.isNaN(amount);
-    onPerform({ kind: "transfer", fromId: id, toId, ...(all ? {} : { volumeMl: amount }) });
-  };
-
-  const combine = () => {
-    // The result is in the receiving container, so show that one.
-    const res = onPerform({ kind: "combine", fromId: id, toId }, toId || id);
-    if (res.ok) onSelect(toId);
-  };
 
   const applyTemperature = () => {
     const value = celsius.trim() === "" ? Number.NaN : fieldNumber(celsiusRef.current, celsius);
@@ -72,77 +173,6 @@ export function ContainerOperations({
 
   return (
     <>
-      <section aria-labelledby="transfer-h" className={SECTION}>
-        <h3 id="transfer-h" className="label mb-2">
-          {L("Pour and combine", "ঢালা ও একত্র করা")}
-        </h3>
-        {otherContainers.length === 0 ? (
-          <p className="text-xs text-text-faint">
-            {L(
-              "Place a second container on the bench to pour into it.",
-              "ঢালার জন্য বেঞ্চে আরেকটি পাত্র রাখুন।",
-            )}
-          </p>
-        ) : (
-          <>
-            <label className="label" htmlFor="transfer-to">
-              {L("Receiving container", "গ্রহণকারী পাত্র")}
-            </label>
-            <select
-              id="transfer-to"
-              className="input"
-              value={toId}
-              onChange={(e) => setChosenTarget(e.target.value)}
-              data-testid="transfer-target"
-            >
-              <option value="">{L("— choose —", "— বেছে নিন —")}</option>
-              {otherContainers.map((c) => (
-                <option key={c.instanceId} value={c.instanceId}>
-                  {itemName(c, locale)}
-                </option>
-              ))}
-            </select>
-            <form
-              className="mt-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                pour();
-              }}
-            >
-              <label className="label" htmlFor="transfer-volume">
-                {L("Volume to pour (mL)", "ঢালার আয়তন (mL)")}
-              </label>
-              <div className="flex gap-2">
-                <input
-                  ref={volumeRef}
-                  id="transfer-volume"
-                  className="input flex-1 min-w-0"
-                  type="number"
-                  step="any"
-                  inputMode="decimal"
-                  placeholder={L("all that fits", "যতটা ধরে")}
-                  value={volume}
-                  onChange={(e) => setVolume(e.target.value)}
-                  data-testid="transfer-volume"
-                />
-                <button type="submit" className="btn btn-secondary shrink-0" data-testid="transfer-btn">
-                  {L("Pour ▸", "ঢালুন ▸")}
-                </button>
-              </div>
-            </form>
-            <button onClick={combine} className="btn btn-secondary w-full mt-2" data-testid="combine-btn">
-              {L("Combine everything ▸", "সবকিছু একত্র করুন ▸")}
-            </button>
-            <p className={HINT}>
-              {L(
-                "Pouring moves liquid and leaves solids behind. Combining tips in everything.",
-                "ঢাললে তরল যায়, কঠিন পদার্থ থেকে যায়। একত্র করলে সবকিছু যায়।",
-              )}
-            </p>
-          </>
-        )}
-      </section>
-
       <section aria-labelledby="mix-h" className={SECTION}>
         <h3 id="mix-h" className="label mb-2">
           {L("Mix and measure", "মেশানো ও মাপা")}

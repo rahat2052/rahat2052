@@ -19,11 +19,12 @@ export interface LabBenchProps {
   selectedId: string | null;
   /** Visual state per item derived from contents + engine analysis. */
   visuals: Record<string, VesselVisual>;
-  /** When set, other containers are highlighted as pour targets. */
+  /** When set, choosing another container pours into it. */
   pourSourceId: string | null;
   onSelect: (id: string) => void;
   onMove: (id: string, x: number, y: number) => void;
   onPourTarget: (id: string) => void;
+  onTryReaction: () => void;
 }
 
 export function LabBench({
@@ -34,17 +35,22 @@ export function LabBench({
   onSelect,
   onMove,
   onPourTarget,
+  onTryReaction,
 }: LabBenchProps) {
   const L = useL();
   const { locale } = useI18n();
   const benchRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
 
+  const isPourTarget = (item: LabItem) =>
+    pourSourceId !== null && pourSourceId !== item.instanceId && isContainer(item.equipmentId);
+
+  /** Click, tap, Enter or Space. */
+  const choose = (item: LabItem) =>
+    isPourTarget(item) ? onPourTarget(item.instanceId) : onSelect(item.instanceId);
+
   const onPointerDown = (e: React.PointerEvent, item: LabItem) => {
-    if (pourSourceId && pourSourceId !== item.instanceId && isContainer(item.equipmentId)) {
-      onPourTarget(item.instanceId);
-      return;
-    }
+    if (isPourTarget(item)) return; // poured into on click, not dragged
     const rect = benchRef.current?.getBoundingClientRect();
     if (!rect) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -77,7 +83,7 @@ export function LabBench({
   return (
     <div
       ref={benchRef}
-      className="lab-bench-surface relative w-full h-full min-h-[420px] lg:min-h-[520px] rounded-xl border border-border overflow-hidden select-none touch-none"
+      className="lab-bench-surface @container relative w-full h-full min-h-[420px] lg:min-h-[520px] rounded-xl border border-border overflow-hidden select-none touch-none"
       role="application"
       aria-label="Laboratory workbench"
       data-testid="lab-bench"
@@ -91,31 +97,45 @@ export function LabBench({
       </div>
 
       {items.length === 0 && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 gap-2 pointer-events-none">
-          {/* decorative glassware silhouettes (2D, state-free ambience) */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 240 72"
-            className="w-52 h-16 mb-1 text-sky-400/25"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            <rect x="16" y="14" width="46" height="50" rx="5" />
-            <path d="M16 26 h46" strokeOpacity="0.5" />
-            <path d="M112 14 v18 l-18 32 h56 l-18 -32 v-18 z" />
-            <rect x="186" y="10" width="20" height="54" rx="10" />
-            <path d="M186 24 h20" strokeOpacity="0.5" />
-          </svg>
-          <p className="font-medium text-text-muted">
-            {L("The bench is empty", "বেঞ্চ খালি")}
-          </p>
-          <p className="text-sm text-text-faint max-w-sm">
-            {L(
-              "Add equipment from the panel on the left, then select a container to add chemicals.",
-              "বাঁ প্যানেল থেকে যন্ত্রপাতি রাখুন, তারপর রসায়ন যোগের জন্য একটি পাত্র নির্বাচন করুন।",
-            )}
-          </p>
+        <div className="absolute inset-0 z-10 flex items-center justify-center p-3 sm:p-5">
+          <div className="lab-empty-state">
+            <div className="lab-empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 4h8M14 4v9L7 25a2 2 0 0 0 1.7 3h14.6a2 2 0 0 0 1.7-3l-7-12V4" />
+                <path d="M10 22h12M12 18h8" />
+                <circle cx="15" cy="20" r=".7" fill="currentColor" stroke="none" />
+                <circle cx="19" cy="24" r=".7" fill="currentColor" stroke="none" />
+              </svg>
+            </div>
+            <div>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.17em] text-accent/90">
+                {L("Ready when you are", "আপনার জন্য প্রস্তুত")}
+              </p>
+              <h2 className="text-lg font-bold tracking-tight text-text">
+                {L("The bench is empty", "বেঞ্চ খালি")}
+              </h2>
+              <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-text-muted">
+                {L(
+                  "Start with two ready-to-mix solutions, or build your own setup from the equipment panel.",
+                  "দুটি প্রস্তুত দ্রবণ দিয়ে শুরু করুন, অথবা সরঞ্জাম প্যানেল থেকে নিজের সেটআপ তৈরি করুন।",
+                )}
+              </p>
+            </div>
+            <div className="lab-empty-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={onTryReaction}
+                data-testid="empty-try-reaction"
+              >
+                <span aria-hidden="true">⚗</span>
+                {L("Start a guided reaction", "নির্দেশিত বিক্রিয়া শুরু করুন")}
+              </button>
+            </div>
+            <p className="text-xs text-text-faint">
+              {L("Or choose glassware from Equipment on the left.", "অথবা বাঁ পাশের সরঞ্জাম থেকে কাচের পাত্র বেছে নিন।")}
+            </p>
+          </div>
         </div>
       )}
 
@@ -156,10 +176,12 @@ export function LabBench({
               left: `${item.x}%`,
               top: `${item.y}%`,
               transform: "translate(-50%, -30%)",
-              width: 116,
+              // Four stand side by side, so on a narrow bench they are drawn smaller.
+              width: "min(116px, 21cqw)",
               zIndex: selected ? 20 : isPourSource ? 15 : 10,
             }}
             onPointerDown={(e) => onPointerDown(e, item)}
+            onClick={() => choose(item)}
             data-testid={`bench-item-${item.equipmentId}`}
           >
             {isPourSource && (
@@ -169,18 +191,16 @@ export function LabBench({
             )}
             <svg
               viewBox="0 -5 120 160"
-              width={116}
-              height={155}
+              className="block w-full h-auto"
               role="button"
               tabIndex={0}
               aria-label={`${name}, ${formatMl(v.volumeMl)} mL${
                 selected ? ", selected" : ""
               }`}
-              onClick={() => onSelect(item.instanceId)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  onSelect(item.instanceId);
+                  choose(item);
                 }
               }}
             >
@@ -202,7 +222,7 @@ export function LabBench({
               />
             </svg>
             <div
-              className={`text-[10px] text-center truncate ${selected ? "text-sky-300" : "text-text-faint"}`}
+              className={`text-[10px] leading-[1.15] text-center line-clamp-3 break-words ${selected ? "text-sky-300" : "text-text-faint"}`}
               title={name}
             >
               {name}

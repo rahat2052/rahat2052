@@ -13,7 +13,7 @@
  *  - volumes simply add up when liquids are mixed
  */
 import type { CompoundRecord, LabContent, LabItem, UndissolvedReason } from "@/domain/types";
-import { convert, dimensionOf } from "@/domain/units";
+import { contentMoles, quantityToGrams } from "@/domain/chemical-management";
 import { COMPOUNDS, COMPOUND_BY_ID } from "@/data/compounds";
 import { ELEMENT_BY_SYMBOL } from "@/data/elements";
 import { EQUIPMENT_BY_ID } from "@/data/equipment";
@@ -44,21 +44,14 @@ function molarMassOf(compoundId: string): number {
   return COMPOUND_BY_ID[compoundId]?.molarMassGmol ?? 0;
 }
 
-/** Amount of an entry in mol, whatever unit it was entered in. */
+/** Amount of an entry in mol, whatever unit it was entered in (0 when that cannot be worked out). */
 export function amountToMol(c: LabContent): number {
-  const { value, unit } = c.amount;
-  if (dimensionOf(unit) === "amount") return convert(value, unit, "mol");
-  const molarMass = molarMassOf(c.compoundId);
-  if (dimensionOf(unit) === "mass" && molarMass > 0) return convert(value, unit, "g") / molarMass;
-  return 0;
+  return contentMoles(c, COMPOUND_BY_ID[c.compoundId]) ?? 0;
 }
 
-/** Amount of an entry in g, whatever unit it was entered in. */
+/** Amount of an entry in g, whatever unit it was entered in (0 when that cannot be worked out). */
 export function amountToG(c: LabContent): number {
-  const { value, unit } = c.amount;
-  if (dimensionOf(unit) === "mass") return convert(value, unit, "g");
-  if (dimensionOf(unit) === "amount") return convert(value, unit, "mol") * molarMassOf(c.compoundId);
-  return 0;
+  return quantityToGrams(c.amount, COMPOUND_BY_ID[c.compoundId]) ?? 0;
 }
 
 function contentMassG(c: LabContent): number {
@@ -141,18 +134,43 @@ export function isUniform(contents: LabContent[]): boolean {
 }
 
 /**
- * Strength of a dissolved substance as it is now, mol/L: its amount over the
- * whole liquid. Null for solids and pure liquids.
+ * Strength of a dissolved substance as it is now, mol/L: all of it in this
+ * container over the whole liquid. Null for solids and pure liquids.
  */
 export function currentMolarity(contents: LabContent[], entry: LabContent): number | null {
   const ml = liquidMl(contents);
   if (entry.phase !== "aqueous" || ml <= TRACE_ML) return null;
-  return tidy(amountToMol(entry) / (ml / 1000));
+  const mol = contents
+    .filter((c) => c.phase === "aqueous" && c.compoundId === entry.compoundId)
+    .reduce((sum, c) => sum + amountToMol(c), 0);
+  return tidy(mol / (ml / 1000));
+}
+
+/** How much of each compound the container holds, dissolved and undissolved together. */
+export function compoundTotals(contents: LabContent[]): Array<{ compoundId: string; mol: number; massG: number }> {
+  return [...new Set(contents.map((c) => c.compoundId))].map((compoundId) => {
+    const entries = contents.filter((c) => c.compoundId === compoundId);
+    return {
+      compoundId,
+      mol: entries.reduce((sum, c) => sum + amountToMol(c), 0),
+      massG: entries.reduce((sum, c) => sum + amountToG(c), 0),
+    };
+  });
 }
 
 /* ------------------------------------------------------------------ */
 /* Merging and splitting                                               */
 /* ------------------------------------------------------------------ */
+
+/** Strength of the bottle an entry came from, mol/L. Null: a solid, a pure liquid, or mixed since. */
+export function stockMolarity({ concentration }: LabContent): number | null {
+  if (concentration?.unit === "M") return concentration.value;
+  if (concentration?.unit === "mM") return concentration.value / 1000;
+  return null;
+}
+
+/** False for an amount that cannot be turned into moles. It is kept apart, never counted as nothing. */
+const countable = (c: LabContent) => contentMoles(c, COMPOUND_BY_ID[c.compoundId]) !== null;
 
 function mergeEntry(a: LabContent, b: LabContent): LabContent {
   if (a.phase === "solid") {
@@ -168,21 +186,38 @@ function mergeEntry(a: LabContent, b: LabContent): LabContent {
     volumeMl: tidy((a.volumeMl ?? 0) + (b.volumeMl ?? 0)),
   };
   // Two different stocks no longer share one stock strength.
-  if (a.concentration && a.concentration.value === b.concentration?.value) {
-    merged.concentration = a.concentration;
-  }
+  if (a.concentration && stockMolarity(a) === stockMolarity(b)) merged.concentration = a.concentration;
   return merged;
 }
 
-/** Add entries to a container's contents: one entry per compound and phase. */
-export function mergeContents(base: LabContent[], incoming: LabContent[]): LabContent[] {
+function mergeInto(base: LabContent[], incoming: LabContent[], anyStock: boolean): LabContent[] {
   const out = [...base];
   for (const c of incoming) {
-    const at = out.findIndex((x) => x.compoundId === c.compoundId && x.phase === c.phase);
+    const at = out.findIndex(
+      (x) =>
+        x.compoundId === c.compoundId &&
+        x.phase === c.phase &&
+        (anyStock || stockMolarity(x) === stockMolarity(c)) &&
+        countable(x) &&
+        countable(c),
+    );
     if (at < 0) out.push(c);
     else out[at] = mergeEntry(out[at], c);
   }
   return out;
+}
+
+/**
+ * Add entries to a container's contents. The same chemical from bottles of
+ * different strength stays on separate lines until the liquid is stirred.
+ */
+export function mergeContents(base: LabContent[], incoming: LabContent[]): LabContent[] {
+  return mergeInto(base, incoming, false);
+}
+
+/** One even liquid: a single entry per compound and phase, whichever bottle it came from. */
+export function evenOut(contents: LabContent[]): LabContent[] {
+  return mergeInto([], contents, true);
 }
 
 /** Add filtration residue to residue, one line per formula. */
@@ -266,11 +301,12 @@ export interface DissolveResult {
 }
 
 /**
- * Dissolve what can dissolve: each solid goes into the water present until its
- * recorded solubility is reached. Without a recorded figure nothing dissolves,
- * because the amount would be a guess.
+ * Stir: even out the liquid and dissolve what can dissolve. Each solid goes
+ * into the water present until its recorded solubility is reached. Without a
+ * recorded figure nothing dissolves, because the amount would be a guess.
  */
-export function dissolveSolids(contents: LabContent[]): DissolveResult {
+export function dissolveSolids(unstirred: LabContent[]): DissolveResult {
+  const contents = evenOut(unstirred);
   const waterMl = aqueousMl(contents);
   const dissolved: DissolveResult["dissolved"] = [];
   const undissolved: DissolveResult["undissolved"] = [];
@@ -299,7 +335,8 @@ export function dissolveSolids(contents: LabContent[]): DissolveResult {
         if (c !== solid) return [c];
         return stays > TRACE_G ? [{ ...c, amount: { value: tidy(stays), unit: "g" as const } }] : [];
       });
-      out = mergeContents(out, [
+      out = evenOut([
+        ...out,
         {
           compoundId: solid.compoundId,
           amount: { value: tidy(goes / rec.molarMassGmol!), unit: "mol" },
@@ -358,11 +395,12 @@ function unevaporableMl(contents: LabContent[]): number {
  *    their strongest solution, and completely once the dish is dry
  *  - sulfuric and phosphoric acid stay behind as concentrated acid
  */
-export function evaporateContents(contents: LabContent[], evapMl: number): LabContent[] {
-  const before = liquidMl(contents);
-  if (!(evapMl > 0) || before <= TRACE_ML) return contents;
-  const removable = Math.max(0, before - unevaporableMl(contents));
-  if (removable <= TRACE_ML) return contents;
+export function evaporateContents(unboiled: LabContent[], evapMl: number): LabContent[] {
+  const before = liquidMl(unboiled);
+  if (!(evapMl > 0) || before <= TRACE_ML) return unboiled;
+  const removable = Math.max(0, before - unevaporableMl(unboiled));
+  if (removable <= TRACE_ML) return unboiled;
+  const contents = evenOut(unboiled); // boiling mixes the liquid
   const scale = (before - Math.min(evapMl, removable)) / before;
   const dry = before * scale <= TRACE_ML;
 

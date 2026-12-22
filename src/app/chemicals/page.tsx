@@ -6,9 +6,10 @@
  */
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { COMPOUNDS, searchCompounds } from "@/data/compounds";
+import { COMPOUNDS, categoryOf, searchCompounds } from "@/data/compounds";
 import { molarMassValue } from "@/engines/chemistry/molar-mass";
 import { useI18n } from "@/i18n/I18nProvider";
+import { CATEGORY_BN, PHASE_BN } from "@/i18n/chemistry-terms";
 import type { CompoundRecord } from "@/domain/types";
 
 const HAZARD_BADGE: Record<string, string> = {
@@ -26,11 +27,20 @@ export default function ChemicalsPage() {
   const { t, locale } = useI18n();
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [category, setCategory] = useState<string>("all");
+
+  const categories = useMemo(() => {
+    const set = new Set(COMPOUNDS.map(categoryOf));
+    return ["all", ...Array.from(set).sort()];
+  }, []);
+  const catLabel = (c: string) => (locale === "bn" ? CATEGORY_BN[c] ?? c : c);
+  const phaseLabel = (ph: string) => (locale === "bn" ? PHASE_BN[ph] ?? ph : ph);
 
   const results = useMemo(() => {
     const q = query.trim();
-    return q ? searchCompounds(q) : COMPOUNDS;
-  }, [query]);
+    const base = q ? searchCompounds(q) : COMPOUNDS;
+    return category === "all" ? base : base.filter((c) => categoryOf(c) === category);
+  }, [query, category]);
 
   const selected: CompoundRecord | undefined =
     results.find((c) => c.id === selectedId) ?? COMPOUNDS.find((c) => c.id === selectedId);
@@ -52,6 +62,26 @@ export default function ChemicalsPage() {
           onChange={(e) => setQuery(e.target.value)}
           aria-label={t("chemicals.search")}
         />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("chemicals.category")}>
+        <span className="label mr-1">{t("chemicals.category")}</span>
+        {categories.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => setCategory(c)}
+            aria-pressed={category === c}
+            className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
+              category === c
+                ? "border-accent bg-accent/15 text-accent"
+                : "border-border text-text-muted hover:text-text"
+            }`}
+            data-testid={`chemicals-cat-${c}`}
+          >
+            {c === "all" ? t("chemicals.allCategories") : catLabel(c)}
+          </button>
+        ))}
       </div>
 
       {results.length === 0 && (
@@ -83,12 +113,19 @@ export default function ChemicalsPage() {
                         {c.molarMassGmol} g/mol
                       </span>
                     )}
-                    <span className="badge badge-muted capitalize">{c.phase}</span>
+                    <span className="badge badge-muted capitalize">{phaseLabel(c.phase)}</span>
+                    <span className="badge badge-muted">{catLabel(categoryOf(c))}</span>
+                    {c.densityGcm3 != null && (
+                      <span className="badge badge-muted font-mono">{c.densityGcm3} g/cm³</span>
+                    )}
                     {c.acidBase && c.acidBase !== "neutral" && (
                       <span className="badge badge-accent">{c.acidBase}</span>
                     )}
                     <span className="ml-auto flex gap-1">
-                      {(c.ghsPictograms ?? []).slice(0, 4).map((g) => (
+                      {(c.ghsPictograms ?? [])
+                        .filter((g) => g !== "none-known")
+                        .slice(0, 4)
+                        .map((g) => (
                         <span
                           key={g}
                           className="badge badge-danger"
@@ -114,6 +151,25 @@ export default function ChemicalsPage() {
                             }
                           })()}
                         </p>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <span className="label">{t("chemicals.category")}</span>
+                          <p className="mt-0.5">{catLabel(categoryOf(c))}</p>
+                        </div>
+                        <div>
+                          <span className="label">{t("chemicals.phase")}</span>
+                          <p className="mt-0.5">{phaseLabel(c.phase)}</p>
+                        </div>
+                        <div>
+                          <span className="label">{t("chemicals.density")}</span>
+                          <p className="mt-0.5 font-mono">
+                            {c.densityGcm3 != null
+                              ? `${c.densityGcm3} g/cm³`
+                              : t("periodic.unavailable")}
+                          </p>
+                        </div>
                       </div>
 
                       <div>
