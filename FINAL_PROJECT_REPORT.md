@@ -169,3 +169,29 @@ npx next start -p 3100 &       # production server
 npm run test:browser           # 23 journeys
 node scripts/phase7-audit.mjs  # 51 checks, exit 0; JSON → .browser-shots/
 ```
+
+---
+
+## Post-merge verification (Phase 3 + 5 + 6 + 7 integrated)
+
+`main` advanced twice during the PR (Phase 5/6 centralized engine, then
+Phase 3 chemical selection). Both were merged into this branch and every
+gate re-run against the integrated tree:
+
+- **typecheck + eslint**: clean.
+- **vitest**: **447/447** across 21 files — Phase-7 unit assertions
+  (mmol merge, mass, engine input) pass unchanged against Phase-3's
+  shared `chemical-management` helpers.
+- **build**: 14/14 routes (incl. Phase-3's `/chemicals` explorer).
+- **browser journeys**: **25/25, 0 issues** — including Phase-3's new
+  journeys 24 (units + palette snap-back — exercises the Phase-7 nonce
+  fix) and 25 (chemical explorer).
+- **Phase-7 audit**: **51/51 checks, 0 console/page errors** (S1–S9).
+
+Conflict resolutions worth noting: workspace-store adopted Phase-3's
+canonical `contentMassG` / `contentMoles` / `mergeContent` /
+`sanitizeWorkspace` (all Phase-7 behaviors re-verified by unit tests);
+the palette-pick adoption kept the Phase-7 **nonce** (Phase-3's id-based
+ack had a same-chemical re-pick gap); contents rows combine Phase-3's
+unit-honest display with Phase-7's float-noise `fmtNum`; journeys 11/22/23
++ audit S1/S5 open the Analysis tab before asserting Phase-6 visuals.

@@ -156,10 +156,10 @@ _Last updated: 2026-12-22 · branch `arena/f0b3ad69-rahat2052` (Phase-6 visual f
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npx vitest run` → **342/342** across 16 files (308 unit + 34 integration)
+- `npx vitest run` → **438/438** across 19 files (396 unit + 42 integration)
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
-- Browser journeys (`npm run test:browser`): 23/23 real-Chromium journeys green,
+- Browser journeys (`npm run test:browser`): 25/25 real-Chromium journeys green,
   zero console/page/request errors — includes a real **mouse drag** of bench equipment,
   the full place→add→pour→pH 7.00 workflow, honest no-reaction/precipitation checks,
   rule-engine precipitation (KI + Pb(NO₃)₂ → yellow PbI₂) and Na + HCl not-modeled,
@@ -168,7 +168,9 @@ _Last updated: 2026-12-22 · branch `arena/f0b3ad69-rahat2052` (Phase-6 visual f
   (thermometer/balance/burner), plus the Phase-4 workflow journeys (gradual burner
   heat + stir, evaporation crystallisation, filtration residue split, titration curve
   endpoint, dropper draw→dispense), Phase-5 palette oxide/organic chips +
-  bilingual why-block, particle-view engine phases/dot counts in EN+BN, and Bangla locale persistence
+  bilingual why-block, particle-view engine phases/dot counts in EN+BN, Bangla locale persistence,
+  and the Phase-3 chemical-management journeys (palette pick → dropdown change sticks, mode
+  suitability, mg/mM/L unit conversions, Explorer category filter + recorded densities)
   (see docs/TESTING.md incident log).
 
 ### Deployment & release

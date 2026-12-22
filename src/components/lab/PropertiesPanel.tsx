@@ -9,9 +9,20 @@ import { useEffect, useRef, useState } from "react";
 import type { CompoundRecord, LabItem, SimulationResult } from "@/domain/types";
 import { useI18n, useL } from "@/i18n/I18nProvider";
 import { EQUIPMENT_BY_ID, EQUIPMENT_BN, isContainer } from "@/data/equipment";
-import { COMPOUNDS, COMPOUND_BY_ID } from "@/data/compounds";
+import { COMPOUNDS, COMPOUND_BY_ID, categoryOf } from "@/data/compounds";
 import type { DeliverResult, FilterResult } from "@/state/workspace-store";
 import { capacityOf, liquidVolumeMl, massG } from "@/state/workspace-store";
+import {
+  allowedModes,
+  defaultMode,
+  solubilityMaxMolarity,
+  toMl,
+  toMolarity,
+  totalMolesFor,
+  type ConcentrationUnitChoice,
+  type SolidUnit,
+  type VolumeUnitChoice,
+} from "@/domain/chemical-management";
 
 /**
  * Phase-7 display fix: IEEE-754 noise (e.g. 0.1 M × 50 mL =
@@ -38,11 +49,11 @@ export interface PropertiesPanelProps {
       compoundId: string;
       mode: "solid" | "solution" | "liquid";
       solidValue?: number;
-      solidUnit?: "mol" | "mmol" | "g";
+      solidUnit?: SolidUnit;
       concentrationM?: number;
       volumeMl?: number;
     },
-  ) => { ok: boolean; error?: string };
+  ) => { ok: boolean; error?: string; warning?: string };
   onTransfer: (toId: string) => { ok: boolean; error?: string; movedMl?: number };
   onSetTemperature: (c: number) => void;
   onAdjustTemperature: (d: number) => void;
@@ -58,6 +69,26 @@ export interface PropertiesPanelProps {
 }
 
 type Mode = "solid" | "solution" | "liquid";
+
+const CATEGORY_BN: Record<string, string> = {
+  acid: "অ্যাসিড",
+  base: "ভিত্তি",
+  salt: "লবণ",
+  metal: "ধাতু",
+  indicator: "ইঙ্গিতকারী",
+  solvent: "দ্রাবক",
+  reagent: "বিকারক",
+  oxide: "অক্সাইড",
+  organic: "অর্গানিক",
+  other: "অন্যান্য",
+};
+
+const PHASE_BN: Record<string, string> = {
+  solid: "ঘন",
+  liquid: "তরল",
+  gas: "গ্যাস",
+  unknown: "অজানা",
+};
 
 export function PropertiesPanel({
   item,
@@ -80,9 +111,12 @@ export function PropertiesPanel({
   const [chemId, setChemId] = useState<string>("");
   const [mode, setMode] = useState<Mode>("solid");
   const [solidValue, setSolidValue] = useState("1");
-  const [solidUnit, setSolidUnit] = useState<"mol" | "mmol" | "g">("g");
+  const [solidUnit, setSolidUnit] = useState<SolidUnit>("g");
   const [conc, setConc] = useState("0.1");
+  const [concUnit, setConcUnit] = useState<ConcentrationUnitChoice>("M");
   const [vol, setVol] = useState("10");
+  const [solVolUnit, setSolVolUnit] = useState<VolumeUnitChoice>("mL");
+  const [liqVolUnit, setLiqVolUnit] = useState<VolumeUnitChoice>("mL");
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [transferTo, setTransferTo] = useState("");
@@ -118,13 +152,7 @@ export function PropertiesPanel({
     setSeenPick(pendingPick.n);
     const picked = pendingPick.c;
     setChemId(picked.id);
-    setMode(
-      picked.phase === "solid" && !picked.indicator
-        ? "solid"
-        : picked.id === "h2o" || picked.phase === "liquid"
-          ? "liquid"
-          : "solution",
-    );
+    setMode(defaultMode(picked));
   }
 
   if (!item) {
@@ -157,6 +185,13 @@ export function PropertiesPanel({
     return locale === "bn" && rec?.nameBn ? rec.nameBn : rec?.name ?? it.equipmentId;
   };
   const chemName = (r: CompoundRecord) => (locale === "bn" && r.nameBn ? r.nameBn : r.name);
+  const modeLabel = (m: Mode) =>
+    m === "solid"
+      ? L("Solid (weigh)", "ঘন (ওজন)")
+      : m === "solution"
+        ? L("Solution (M × mL)", "দ্রবণ (M × mL)")
+        : L("Liquid (mL)", "তরল (mL)");
+  const modeOptions: Mode[] = chem ? allowedModes(chem) : ["solid", "solution", "liquid"];
   const eqDesc =
     locale === "bn" ? EQUIPMENT_BN[item.equipmentId]?.description ?? eq?.description : eq?.description;
   const eqInstr =
@@ -169,16 +204,23 @@ export function PropertiesPanel({
       setError(L("Choose a chemical first.", "প্রথমে রসায়ন বেছে নিন।"));
       return;
     }
+    const volMl =
+      mode === "liquid" ? toMl(Number(vol), liqVolUnit) : toMl(Number(vol), solVolUnit);
+    const concM = toMolarity(Number(conc), concUnit);
     const res = onAddSubstance({
       compoundId: chem.id,
       mode,
       solidValue: Number(solidValue),
       solidUnit,
-      concentrationM: Number(conc),
-      volumeMl: Number(vol),
+      concentrationM: concM ?? Number.NaN,
+      volumeMl: volMl ?? Number.NaN,
     });
     if (!res.ok) setError(res.error ?? L("Could not add.", "যোগ করা যায়নি।"));
-    else setInfo(L(`Added ${chem.name} (${mode}).`, `${chemName(chem)} যোগ হয়েছে।`));
+    else
+      setInfo(
+        L(`Added ${chem.name} (${mode}).`, `${chemName(chem)} যোগ হয়েছে।`) +
+          (res.warning ? ` ⚠ ${res.warning}` : ""),
+      );
   };
 
   const submitTransfer = () => {
@@ -247,12 +289,13 @@ export function PropertiesPanel({
             ) : (
               <>
               {item.contents.length > 0 && (
+              <>
               <ul className="flex flex-col gap-1" data-testid="props-contents">
-                {item.contents.map((c) => {
+                {item.contents.map((c, idx) => {
                   const rec = COMPOUND_BY_ID[c.compoundId];
                   return (
                     <li
-                      key={`${c.compoundId}-${c.phase}`}
+                      key={`${c.compoundId}-${c.phase}-${c.concentration?.value ?? ""}-${idx}`}
                       className="flex items-center justify-between gap-2 rounded-md bg-bg/60 border border-border px-2 py-1.5 text-xs"
                     >
                       <span className="truncate">
@@ -262,15 +305,35 @@ export function PropertiesPanel({
                         </span>
                       </span>
                       <span className="font-mono text-text-faint shrink-0">
-                        {c.amount.unit === "g"
-                          ? `${fmtNum(c.amount.value)} g`
-                          : `${fmtNum(c.amount.value)} mol`}
+                        {fmtNum(c.amount.value)} {c.amount.unit}
+                        {c.concentration
+                          ? ` · @ ${fmtNum(c.concentration.value)} ${c.concentration.unit}`
+                          : ""}
                         {(c.volumeMl ?? 0) > 0 ? ` · ${Math.round(c.volumeMl! * 10) / 10} mL` : ""}
                       </span>
                     </li>
                   );
                 })}
               </ul>
+              {(() => {
+                const ids = [...new Set(item.contents.map((c) => c.compoundId))];
+                if (ids.length === 0) return null;
+                const fmt = (n: number) => String(Math.round(n * 1e6) / 1e6);
+                return (
+                  <p className="mt-1 text-[11px] text-text-faint" data-testid="props-totals">
+                    {L("Totals: ", "মোট: ")}
+                    {ids
+                      .map((id) => {
+                        const rec = COMPOUND_BY_ID[id];
+                        const mol = totalMolesFor(item.contents, id, (x) => COMPOUND_BY_ID[x] ?? null);
+                        const g = rec?.molarMassGmol ? mol * rec.molarMassGmol : null;
+                        return `${rec?.formula ?? id} ${fmt(mol)} mol${g !== null ? ` (${fmt(g)} g)` : ""}`;
+                      })
+                      .join(" · ")}
+                  </p>
+                );
+              })()}
+              </>
               )}
               {(item.residue ?? []).length > 0 && (
                 <ul className="mt-1 flex flex-col gap-1" data-testid="props-residue">
@@ -314,7 +377,7 @@ export function PropertiesPanel({
                 onChange={(e) => {
                   setChemId(e.target.value);
                   const r = COMPOUND_BY_ID[e.target.value];
-                  if (r) setMode(r.phase === "solid" && !r.indicator ? "solid" : r.id === "h2o" || r.phase === "liquid" ? "liquid" : "solution");
+                  if (r) setMode(defaultMode(r));
                 }}
                 data-testid="add-chem-select"
               >
@@ -336,10 +399,64 @@ export function PropertiesPanel({
                 onChange={(e) => setMode(e.target.value as Mode)}
                 data-testid="add-mode"
               >
-                <option value="solid">{L("Solid (weigh)", "ঘন (ওজন)")}</option>
-                <option value="solution">{L("Solution (M × mL)", "দ্রবণ (M × mL)")}</option>
-                <option value="liquid">{L("Liquid (mL)", "তরল (mL)")}</option>
+                {modeOptions.map((m) => (
+                  <option key={m} value={m}>
+                    {modeLabel(m)}
+                  </option>
+                ))}
               </select>
+
+              {chem && (
+                <div
+                  className="rounded-md bg-bg/60 border border-border px-2 py-1.5 text-[11px] text-text-faint"
+                  data-testid="chem-info"
+                >
+                  <p>
+                    <span className="font-mono text-sky-300">{chem.formula}</span>
+                    {" · "}
+                    {L(categoryOf(chem), CATEGORY_BN[categoryOf(chem)] ?? categoryOf(chem))}
+                    {" · "}
+                    {chem.molarMassGmol ? `${chem.molarMassGmol} g/mol` : "— g/mol"}
+                    {" · "}
+                    {L(chem.phase, PHASE_BN[chem.phase] ?? chem.phase)}
+                  </p>
+                  <p className="mt-0.5">
+                    {L("Density", "ঘনত্ব")}:{" "}
+                    {chem.densityGcm3 != null ? `${chem.densityGcm3} g/cm³` : "—"}
+                    {" · "}
+                    {L("Solubility", "দ্রাব্যতা")}:{" "}
+                    {chem.solubilityG100g != null
+                      ? `${chem.solubilityG100g} g/100 g ${L("water", "পানি")}`
+                      : "—"}
+                  </p>
+                  <p className="mt-0.5 text-rose-300/90">
+                    {chem.safety.hazardClasses.join(", ")}
+                    {chem.safety.hazardStatements[0]
+                      ? ` — ${chem.safety.hazardStatements[0]}`
+                      : ""}
+                  </p>
+                </div>
+              )}
+              {chem &&
+                mode === "solution" &&
+                (() => {
+                  const maxM = solubilityMaxMolarity(chem);
+                  const cm = toMolarity(Number(conc), concUnit);
+                  if (maxM === null || cm === null || cm <= maxM) return null;
+                  const maxTxt = String(Math.round(maxM * 100) / 100);
+                  return (
+                    <p
+                      className="text-[11px] text-amber-300 bg-amber-500/10 rounded-md px-2 py-1.5"
+                      data-testid="chem-warning"
+                      role="status"
+                    >
+                      {L(
+                        `Above the recorded solubility (≈${maxTxt} M at 25 °C) — excess may not dissolve.`,
+                        `রেকর্ডকৃত দ্রাব্যতার (≈${maxTxt} M, ২৫ °সে.) উপরে — অতিরিক্ত অংশ নাও গলতে পারে।`,
+                      )}
+                    </p>
+                  );
+                })()}
 
               {mode === "solid" && (
                 <div className="flex gap-2">
@@ -363,22 +480,25 @@ export function PropertiesPanel({
                     id="solid-unit"
                     className="input w-24"
                     value={solidUnit}
-                    onChange={(e) => setSolidUnit(e.target.value as "mol" | "mmol" | "g")}
+                    onChange={(e) => setSolidUnit(e.target.value as SolidUnit)}
+                    data-testid="solid-unit"
                   >
                     <option value="g">g</option>
+                    <option value="mg">mg</option>
+                    <option value="kg">kg</option>
                     <option value="mol">mol</option>
                     <option value="mmol">mmol</option>
                   </select>
                 </div>
               )}
               {mode === "solution" && (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <label className="sr-only" htmlFor="conc">
                     {L("Concentration", "ঘনমাত্রা")}
                   </label>
                   <input
                     id="conc"
-                    className="input flex-1"
+                    className="input flex-1 min-w-20"
                     type="number"
                     min="0"
                     step="any"
@@ -387,12 +507,25 @@ export function PropertiesPanel({
                     onChange={(e) => setConc(e.target.value)}
                     data-testid="conc-value"
                   />
+                  <label className="sr-only" htmlFor="conc-unit">
+                    {L("Concentration unit", "ঘনমাত্রার একক")}
+                  </label>
+                  <select
+                    id="conc-unit"
+                    className="input w-20"
+                    value={concUnit}
+                    onChange={(e) => setConcUnit(e.target.value as ConcentrationUnitChoice)}
+                    data-testid="conc-unit"
+                  >
+                    <option value="M">M</option>
+                    <option value="mM">mM</option>
+                  </select>
                   <label className="sr-only" htmlFor="sol-vol">
-                    {L("Volume mL", "আয়তন mL")}
+                    {L("Volume", "আয়তন")}
                   </label>
                   <input
                     id="sol-vol"
-                    className="input flex-1"
+                    className="input flex-1 min-w-20"
                     type="number"
                     min="0"
                     step="any"
@@ -401,23 +534,51 @@ export function PropertiesPanel({
                     onChange={(e) => setVol(e.target.value)}
                     data-testid="volume-value"
                   />
+                  <label className="sr-only" htmlFor="sol-volume-unit">
+                    {L("Volume unit", "আয়তনের একক")}
+                  </label>
+                  <select
+                    id="sol-volume-unit"
+                    className="input w-20"
+                    value={solVolUnit}
+                    onChange={(e) => setSolVolUnit(e.target.value as VolumeUnitChoice)}
+                    data-testid="sol-volume-unit"
+                  >
+                    <option value="mL">mL</option>
+                    <option value="L">L</option>
+                  </select>
                 </div>
               )}
               {mode === "liquid" && (
-                <div>
-                  <label className="label" htmlFor="liq-vol">
-                    {L("Volume (mL)", "আয়তন (mL)")}
+                <div className="flex gap-2 items-end">
+                  <div className="flex-1">
+                    <label className="label" htmlFor="liq-vol">
+                      {L("Volume (mL)", "আয়তন (mL)")}
+                    </label>
+                    <input
+                      id="liq-vol"
+                      className="input w-full"
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={vol}
+                      onChange={(e) => setVol(e.target.value)}
+                      data-testid="volume-value"
+                    />
+                  </div>
+                  <label className="sr-only" htmlFor="liquid-volume-unit">
+                    {L("Volume unit", "আয়তনের একক")}
                   </label>
-                  <input
-                    id="liq-vol"
-                    className="input"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={vol}
-                    onChange={(e) => setVol(e.target.value)}
-                    data-testid="volume-value"
-                  />
+                  <select
+                    id="liquid-volume-unit"
+                    className="input w-20"
+                    value={liqVolUnit}
+                    onChange={(e) => setLiqVolUnit(e.target.value as VolumeUnitChoice)}
+                    data-testid="liquid-volume-unit"
+                  >
+                    <option value="mL">mL</option>
+                    <option value="L">L</option>
+                  </select>
                 </div>
               )}
 
@@ -754,8 +915,8 @@ export function PropertiesPanel({
                         <span className="font-mono text-text">{massG(toolTargetItem)} g</span>
                         <span className="block text-[10px] text-text-faint mt-1">
                           {L(
-                            "Vessel tared; aqueous volumes counted at ≈1 g/mL.",
-                            "পাত্র টেয়ার করা; জলীয় আয়তন ≈1 g/mL হিসেব করা হয়।",
+                            "Vessel tared; neat liquids use recorded density, aqueous stocks ≈1 g/mL.",
+                            "পাত্র টেয়ার করা; খাঁটি তরল রেকর্ডকৃত ঘনত্বে, জলীয় দ্রবণ ≈1 g/mL হিসেবে গণনা হয়।",
                           )}
                         </span>
                       </div>

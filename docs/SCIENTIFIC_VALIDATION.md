@@ -3,9 +3,9 @@
 This document records the equations, assumptions, and independently computed reference
 values that the test suite enforces. Nothing in the app is asserted without a derivation.
 
-**Engine version:** `chem-sim/1.0.0` · **Current branch verification:** 316 Vitest tests
-(282 unit + 34 integration, across 15 files) + a pinned 2,278-pair coverage matrix
-(`tests/unit/coverage-matrix.snapshot.tsv`) and 23 real-browser journeys, all passing
+**Engine version:** `chem-sim/1.0.0` · **Current branch verification:** 438 Vitest tests
+(396 unit + 42 integration, across 19 files) + a pinned 2,278-pair coverage matrix
+(`tests/unit/coverage-matrix.snapshot.tsv`) and 25 real-browser journeys, all passing
 
 ## Global assumptions (surfaced in every result)
 
