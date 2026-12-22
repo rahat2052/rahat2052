@@ -23,6 +23,22 @@ import { COMPOUND_BY_ID } from "@/data/compounds";
 import { MODEL_VERSION } from "@/engines/chemistry/simulate";
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { parseIonCounts } from "@/engines/chemistry/ions";
+import {
+  allowedModes,
+  concentrationWarning,
+  contentMassG,
+  contentMoles,
+  isPositiveFinite,
+  MAX_CONCENTRATION_M,
+  MAX_MOLES,
+  MAX_SOLID_GRAMS,
+  MAX_VOLUME_ML,
+  mergeContent,
+  quantityToGrams,
+  quantityToMoles,
+  scaledContent,
+  type SolidUnit,
+} from "@/domain/chemical-management";
 
 const HISTORY_LIMIT = 50;
 
@@ -38,23 +54,16 @@ export function liquidVolumeMl(item: LabItem): number {
   );
 }
 
-/** Total mass in grams: solids via molar mass, liquids via density (≈1 g/mL). */
+/**
+ * Total mass in grams: solids via molar mass (any amount unit), neat
+ * liquids via recorded density, aqueous stocks at ≈1 g/mL (dilute model).
+ */
 export function massG(item: LabItem): number {
   let total = 0;
   for (const c of item.contents) {
     const rec = COMPOUND_BY_ID[c.compoundId];
     if (!rec) continue;
-    const moles =
-      c.amount.unit === "mol"
-        ? c.amount.value
-        : c.amount.unit === "g"
-          ? c.amount.value / (rec.molarMassGmol || 1)
-          : 0;
-    if (c.phase === "solid") {
-      total += moles * (rec.molarMassGmol || 0);
-    } else {
-      total += c.volumeMl ?? 0; // dilute aqueous: density ≈ 1 g/mL
-    }
+    total += contentMassG(c, rec);
   }
   for (const r of item.residue ?? []) total += r.massG;
   return Math.round(total * 1000) / 1000;
@@ -92,13 +101,10 @@ export function buildWorkspaceInput(item: LabItem): ExperimentInput {
   return {
     substances: item.contents
       .filter((c) => {
-        const moles =
-          c.amount.unit === "mol"
-            ? c.amount.value
-            : c.amount.unit === "g"
-              ? c.amount.value
-              : 0;
-        return moles > 0;
+        const rec = COMPOUND_BY_ID[c.compoundId];
+        if (!rec) return false;
+        const moles = contentMoles(c, rec);
+        return moles !== null && Number.isFinite(moles) && moles > 0;
       })
       .map((c) => ({
         compoundId: c.compoundId,
@@ -112,13 +118,9 @@ export function buildWorkspaceInput(item: LabItem): ExperimentInput {
   };
 }
 
-/** Content amount → moles (mol / g / mmol). */
+/** Content amount → moles (mol / mmol / g / mg / kg via the shared converter). */
 function amountToMol(c: LabContent): number {
-  if (c.amount.unit === "mol") return c.amount.value;
-  if (c.amount.unit === "mmol") return c.amount.value / 1000;
-  const rec = COMPOUND_BY_ID[c.compoundId];
-  if (c.amount.unit === "g" && rec?.molarMassGmol) return c.amount.value / rec.molarMassGmol;
-  return 0;
+  return contentMoles(c, COMPOUND_BY_ID[c.compoundId]) ?? 0;
 }
 
 /** Engine pH for one item's current contents (null when not modeled). */
@@ -148,9 +150,17 @@ export function evaporateContents(contents: LabContent[], evapMl: number): LabCo
   const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
   const round9 = (x: number) => Math.round(x * 1e9) / 1e9;
 
-  const shrunk = contents.map((c) =>
-    c.phase === "solid" ? c : { ...c, volumeMl: round6((c.volumeMl ?? 0) * scale) },
-  );
+  const shrunk = contents.map((c) => {
+    if (c.phase === "solid") return c;
+    if (c.phase === "aqueous") {
+      // Solute moles stay: only the solvent leaves (crystallisation below
+      // moves any excess into solids, conserving mass).
+      return { ...c, volumeMl: round6((c.volumeMl ?? 0) * scale) };
+    }
+    // Neat liquids/gases: the substance itself evaporates, so its amount
+    // scales down together with its volume.
+    return scaledContent(c, COMPOUND_BY_ID[c.compoundId], scale);
+  });
   const waterNow = shrunk.reduce((a, c) => a + (c.phase !== "solid" ? (c.volumeMl ?? 0) : 0), 0);
 
   const out: LabContent[] = [];
@@ -208,10 +218,17 @@ export interface AddSubstancePayload {
   mode: "solid" | "solution" | "liquid";
   /** For solids. */
   solidValue?: number;
-  solidUnit?: "mol" | "mmol" | "g";
+  solidUnit?: SolidUnit;
   /** For solutions. */
   concentrationM?: number;
   volumeMl?: number;
+}
+
+export interface AddSubstanceResult {
+  ok: boolean;
+  error?: string;
+  /** Non-blocking caution (e.g. concentration above recorded solubility). */
+  warning?: string;
 }
 
 export interface TransferResult {
@@ -250,7 +267,7 @@ interface WorkspaceState {
   moveItem: (instanceId: string, x: number, y: number) => void;
   select: (instanceId: string | null) => void;
   setLabel: (instanceId: string, label: string) => void;
-  addSubstance: (instanceId: string, payload: AddSubstancePayload) => { ok: boolean; error?: string };
+  addSubstance: (instanceId: string, payload: AddSubstancePayload) => AddSubstanceResult;
   transfer: (fromId: string, toId: string) => TransferResult;
   filter: (sourceId: string, targetId: string) => FilterResult;
   deliverTitrant: (fromId: string, toId: string, mL: number) => DeliverResult;
@@ -264,6 +281,105 @@ interface WorkspaceState {
   loadWorkspace: (ws: LabWorkspace) => void;
   tutorialSeed: () => void;
   getSnapshot: () => LabWorkspace;
+}
+
+/**
+ * Restoration hygiene (Phase 3): a saved workspace may be old, hand-edited
+ * or corrupt. Unknown compounds, non-finite/non-positive amounts and
+ * unresolvable quantities are dropped (never silently zeroed into the
+ * engine), volumes are clamped to vessel capacity, and duplicate slots
+ * are merged through the shared mole-conserving merge. Valid workspaces
+ * (tutorial seeds, current saves) pass through unchanged.
+ */
+function sanitizeWorkspace(ws: LabWorkspace): LabItem[] {
+  const validPhases = new Set(["solid", "aqueous", "liquid", "gas"]);
+  const items: LabItem[] = [];
+  for (const raw of ws.items ?? []) {
+    if (!raw || typeof raw !== "object") continue;
+    if (!EQUIPMENT_BY_ID[raw.equipmentId]) continue;
+    let contents: LabContent[] = [];
+    for (const c of raw.contents ?? []) {
+      const rec = COMPOUND_BY_ID[c?.compoundId];
+      if (!rec || !c?.amount || !validPhases.has(c.phase)) continue;
+      if (!Number.isFinite(c.amount.value) || c.amount.value <= 0) continue;
+      if (contentMoles(c, rec) === null) continue;
+      const concentration =
+        c.concentration &&
+        Number.isFinite(c.concentration.value) &&
+        c.concentration.value > 0 &&
+        (c.concentration.unit === "M" || c.concentration.unit === "mM")
+          ? c.concentration
+          : undefined;
+      const volumeMl =
+        c.phase === "solid"
+          ? 0
+          : Number.isFinite(c.volumeMl) && (c.volumeMl ?? 0) > 0
+            ? (c.volumeMl as number)
+            : 0;
+      contents = mergeContent(
+        contents,
+        {
+          compoundId: rec.id,
+          amount: c.amount,
+          concentration,
+          phase: c.phase,
+          volumeMl: volumeMl > 0 ? volumeMl : undefined,
+        },
+        (id) => COMPOUND_BY_ID[id] ?? null,
+      );
+    }
+    // Clamp total liquid volume to the vessel capacity (scale volumes only;
+    // amounts — the exact quantities — are preserved).
+    const cap = EQUIPMENT_BY_ID[raw.equipmentId]?.capacityMl ?? 0;
+    const totalVol = contents.reduce(
+      (a, c) => a + (c.phase !== "solid" ? (c.volumeMl ?? 0) : 0),
+      0,
+    );
+    if (cap > 0 && totalVol > cap) {
+      const f = cap / totalVol;
+      contents = contents.map((c) =>
+        c.phase === "solid"
+          ? c
+          : { ...c, volumeMl: Math.round((c.volumeMl ?? 0) * f * 1e6) / 1e6 },
+      );
+    }
+    const residue = (raw.residue ?? [])
+      .filter((r) => r && typeof r.formula === "string" && Number.isFinite(r.massG) && r.massG > 0)
+      .map((r) => ({ formula: r.formula, massG: Math.round(r.massG * 1e4) / 1e4 }));
+    items.push({
+      instanceId: typeof raw.instanceId === "string" && raw.instanceId ? raw.instanceId : `restored-${items.length}`,
+      equipmentId: raw.equipmentId,
+      x: Number.isFinite(raw.x) ? Math.min(94, Math.max(1, raw.x)) : 12,
+      y: Number.isFinite(raw.y) ? Math.min(90, Math.max(4, raw.y)) : 30,
+      contents,
+      temperatureC: Number.isFinite(raw.temperatureC)
+        ? Math.min(500, Math.max(-50, raw.temperatureC))
+        : 25,
+      label: raw.label,
+      residue: residue.length > 0 ? residue : undefined,
+    });
+  }
+  return items;
+}
+
+/** Keep only finite titration points from restored data. */
+function sanitizeTitration(
+  titration: LabWorkspace["titration"],
+): Record<string, TitrationLog> {
+  const out: Record<string, TitrationLog> = {};
+  for (const [id, log] of Object.entries(titration ?? {})) {
+    const points = (log?.points ?? []).filter(
+      (pt) => pt && Number.isFinite(pt.volumeMl) && pt.volumeMl >= 0 && Number.isFinite(pt.ph),
+    );
+    if (points.length === 0) continue;
+    out[id] = {
+      points,
+      deliveredMl: Number.isFinite(log.deliveredMl) && log.deliveredMl >= 0
+        ? log.deliveredMl
+        : points[points.length - 1].volumeMl,
+    };
+  }
+  return out;
 }
 
 function clampTemperature(item: LabItem, c: number): number {
@@ -356,12 +472,34 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       if (!isContainer(item.equipmentId)) return { ok: false, error: "This equipment cannot hold substances" };
       const rec = COMPOUND_BY_ID[payload.compoundId];
       if (!rec) return { ok: false, error: `Unknown chemical: ${payload.compoundId}` };
+      if (!allowedModes(rec).includes(payload.mode)) {
+        return {
+          ok: false,
+          error: `${rec.name} cannot be added as a ${payload.mode} — pick a mode that suits this chemical.`,
+        };
+      }
 
       let content: LabContent;
+      let warning: string | undefined;
       if (payload.mode === "solid") {
         const v = payload.solidValue ?? 0;
         const unit = payload.solidUnit ?? "g";
-        if (!(v > 0)) return { ok: false, error: "Amount must be greater than zero" };
+        if (!isPositiveFinite(v)) return { ok: false, error: "Amount must be greater than zero" };
+        const grams = quantityToGrams({ value: v, unit }, rec);
+        const moles = quantityToMoles({ value: v, unit }, rec);
+        if (grams === null || moles === null) {
+          return { ok: false, error: `Cannot convert ${v} ${unit} of ${rec.name}: molar mass unavailable` };
+        }
+        if (grams > MAX_SOLID_GRAMS || moles > MAX_MOLES) {
+          return { ok: false, error: "Amount is implausibly large for a bench vessel" };
+        }
+        const cap0 = capacityOf(item);
+        if (rec.densityGcm3 && cap0 > 0 && grams / rec.densityGcm3 > cap0 + 1e-9) {
+          return {
+            ok: false,
+            error: `Not enough space: that much ${rec.name} would exceed the ${cap0} mL vessel at its recorded density`,
+          };
+        }
         content = {
           compoundId: rec.id,
           amount: { value: v, unit },
@@ -370,9 +508,19 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       } else if (payload.mode === "solution") {
         const m = payload.concentrationM ?? 0;
         const vol = payload.volumeMl ?? 0;
-        if (!(m > 0) || !(vol > 0)) {
+        if (!isPositiveFinite(m) || !isPositiveFinite(vol)) {
           return { ok: false, error: "Concentration and volume must be greater than zero" };
         }
+        if (m > MAX_CONCENTRATION_M) {
+          return {
+            ok: false,
+            error: `Concentration ${m} M is not physically attainable (limit ${MAX_CONCENTRATION_M} M)`,
+          };
+        }
+        if (vol > MAX_VOLUME_ML || m * (vol / 1000) > MAX_MOLES) {
+          return { ok: false, error: "Amount is implausibly large for a bench vessel" };
+        }
+        warning = concentrationWarning(rec, m) ?? undefined;
         content = {
           compoundId: rec.id,
           amount: { value: m * (vol / 1000), unit: "mol" },
@@ -382,15 +530,24 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         };
       } else {
         const vol = payload.volumeMl ?? 0;
-        if (!(vol > 0)) return { ok: false, error: "Volume must be greater than zero" };
-        // Neat liquid: moles from density (g/mL) and molar mass.
-        const density = rec.densityGcm3 ?? 1;
-        const grams = vol * density;
-        const moles = rec.molarMassGmol ? grams / rec.molarMassGmol : 0;
+        if (!isPositiveFinite(vol)) return { ok: false, error: "Volume must be greater than zero" };
+        if (vol > MAX_VOLUME_ML) return { ok: false, error: "Volume is implausibly large for a bench vessel" };
+        // Neat liquid: moles from the recorded density (g/mL) and molar
+        // mass. Indicators are trace solutions, so only they may fall
+        // back to ≈1 g/mL (their mole count is presentational).
+        const density = rec.densityGcm3 ?? (rec.indicator ? 1 : null);
+        if (density === null) {
+          return { ok: false, error: `No recorded density for ${rec.name} — add it as a solution instead` };
+        }
+        if (!rec.molarMassGmol) {
+          return { ok: false, error: `Molar mass unavailable for ${rec.name}` };
+        }
+        const moles = (vol * density) / rec.molarMassGmol;
+        if (moles > MAX_MOLES) return { ok: false, error: "Amount is implausibly large for a bench vessel" };
         content = {
           compoundId: rec.id,
           amount: { value: Math.round(moles * 1e6) / 1e6, unit: "mol" },
-          phase: rec.phase === "solid" ? "aqueous" : "liquid",
+          phase: "liquid",
           volumeMl: vol,
         };
       }
@@ -407,31 +564,16 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
       commit();
       set({
-        items: get().items.map((i) => {
-          if (i.instanceId !== instanceId) return i;
-          const contents = [...i.contents];
-          const idx = contents.findIndex(
-            (c) =>
-              c.compoundId === content.compoundId &&
-              c.phase === content.phase &&
-              (c.concentration?.value ?? -1) === (content.concentration?.value ?? -1),
-          );
-          if (idx >= 0) {
-            const prev = contents[idx];
-            const prevMol = prev.amount.unit === "mol" ? prev.amount.value : 0;
-            const addMol = content.amount.unit === "mol" ? content.amount.value : 0;
-            contents[idx] = {
-              ...prev,
-              amount: { value: prevMol + addMol, unit: "mol" },
-              volumeMl: (prev.volumeMl ?? 0) + (content.volumeMl ?? 0),
-            };
-          } else {
-            contents.push(content);
-          }
-          return { ...i, contents };
-        }),
+        items: get().items.map((i) =>
+          i.instanceId !== instanceId
+            ? i
+            : {
+                ...i,
+                contents: mergeContent(i.contents, content, (id) => COMPOUND_BY_ID[id] ?? null),
+              },
+        ),
       });
-      return { ok: true };
+      return warning ? { ok: true, warning } : { ok: true };
     },
 
     transfer: (fromId, toId) => {
@@ -456,49 +598,22 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         items: get().items.map((i) => {
           if (i.instanceId === fromId) {
             const contents = i.contents
-              .map((c) => {
-                if (c.phase === "solid" || (c.volumeMl ?? 0) <= 0) return c;
-                const moveVol = (c.volumeMl ?? 0) * fraction;
-                const mol = c.amount.unit === "mol" ? c.amount.value : 0;
-                const moveMol = mol * fraction;
-                return {
-                  ...c,
-                  amount: { value: Math.round((mol - moveMol) * 1e9) / 1e9, unit: "mol" as const },
-                  volumeMl: Math.round(((c.volumeMl ?? 0) - moveVol) * 1e6) / 1e6,
-                };
-              })
+              .map((c) =>
+                c.phase === "solid" || (c.volumeMl ?? 0) <= 0
+                  ? c
+                  : scaledContent(c, COMPOUND_BY_ID[c.compoundId], 1 - fraction),
+              )
               .filter((c) => c.phase === "solid" || (c.volumeMl ?? 0) > 1e-6);
             return { ...i, contents };
           }
           if (i.instanceId === toId) {
-            const contents = [...i.contents];
+            let contents = i.contents;
             for (const c of liquids) {
-              const moveVol = (c.volumeMl ?? 0) * fraction;
-              const mol = c.amount.unit === "mol" ? c.amount.value : 0;
-              const moveMol = mol * fraction;
-              const idx = contents.findIndex(
-                (x) =>
-                  x.compoundId === c.compoundId &&
-                  x.phase === c.phase &&
-                  (x.concentration?.value ?? -1) === (c.concentration?.value ?? -1),
+              contents = mergeContent(
+                contents,
+                scaledContent(c, COMPOUND_BY_ID[c.compoundId], fraction),
+                (id) => COMPOUND_BY_ID[id] ?? null,
               );
-              if (idx >= 0) {
-                const prev = contents[idx];
-                const prevMol = prev.amount.unit === "mol" ? prev.amount.value : 0;
-                contents[idx] = {
-                  ...prev,
-                  amount: { value: prevMol + moveMol, unit: "mol" },
-                  volumeMl: (prev.volumeMl ?? 0) + moveVol,
-                };
-              } else {
-                contents.push({
-                  compoundId: c.compoundId,
-                  amount: { value: moveMol, unit: "mol" },
-                  concentration: c.concentration,
-                  phase: c.phase,
-                  volumeMl: moveVol,
-                });
-              }
             }
             // Heat transfer: receiving contents adopt the warmer of the two.
             const temperatureC = Math.max(i.temperatureC, from.temperatureC);
@@ -635,7 +750,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
               return {
                 compoundId: "h2o",
                 amount: {
-                  value: Math.round((vol / 1000 / 18.01528) * 1e9) / 1e9,
+                  // vol is mL of water (≈ grams): moles = grams / M(H2O).
+                  value: Math.round((vol / (COMPOUND_BY_ID.h2o?.molarMassGmol ?? 18.01528)) * 1e9) / 1e9,
                   unit: "mol" as const,
                 },
                 phase: "liquid" as const,
@@ -660,55 +776,26 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const srcVol = liquids.reduce((a, c) => a + (c.volumeMl ?? 0), 0);
       const moved = Math.min(srcVol, free);
       const fraction = srcVol > 0 ? moved / srcVol : 0;
-      const round9 = (x: number) => Math.round(x * 1e9) / 1e9;
 
       commit();
       set({
         items: get().items.map((i) => {
           if (i.instanceId === sourceId) {
             const nextContents = contents
-              .map((c) => {
-                if (c.phase === "solid" || (c.volumeMl ?? 0) <= 0) return c;
-                const moveVol = (c.volumeMl ?? 0) * fraction;
-                const mol = amountToMol(c);
-                const moveMol = mol * fraction;
-                return {
-                  ...c,
-                  amount: { value: round9(mol - moveMol), unit: "mol" as const },
-                  volumeMl: Math.round(((c.volumeMl ?? 0) - moveVol) * 1e6) / 1e6,
-                };
-              })
+              .map((c) =>
+                c.phase === "solid" || (c.volumeMl ?? 0) <= 0
+                  ? c
+                  : scaledContent(c, COMPOUND_BY_ID[c.compoundId], 1 - fraction),
+              )
               .filter((c) => c.phase === "solid" || (c.volumeMl ?? 0) > 1e-6);
             return { ...i, contents: nextContents, residue };
           }
           if (i.instanceId === targetId) {
-            const dstContents = [...i.contents];
+            let dstContents = i.contents;
             for (const c of liquids) {
-              const moveVol = (c.volumeMl ?? 0) * fraction;
-              const moveMol = amountToMol(c) * fraction;
-              if (moveVol <= 1e-9 && moveMol <= 1e-12) continue;
-              const idx = dstContents.findIndex(
-                (x) =>
-                  x.compoundId === c.compoundId &&
-                  x.phase === c.phase &&
-                  (x.concentration?.value ?? -1) === (c.concentration?.value ?? -1),
-              );
-              if (idx >= 0) {
-                const prev = dstContents[idx];
-                dstContents[idx] = {
-                  ...prev,
-                  amount: { value: round9(amountToMol(prev) + moveMol), unit: "mol" },
-                  volumeMl: (prev.volumeMl ?? 0) + moveVol,
-                };
-              } else {
-                dstContents.push({
-                  compoundId: c.compoundId,
-                  amount: { value: round9(moveMol), unit: "mol" },
-                  concentration: c.concentration,
-                  phase: c.phase,
-                  volumeMl: moveVol,
-                });
-              }
+              const slice = scaledContent(c, COMPOUND_BY_ID[c.compoundId], fraction);
+              if ((slice.volumeMl ?? 0) <= 1e-9 && amountToMol(slice) <= 1e-12) continue;
+              dstContents = mergeContent(dstContents, slice, (id) => COMPOUND_BY_ID[id] ?? null);
             }
             return { ...i, contents: dstContents, temperatureC: Math.max(i.temperatureC, src.temperatureC) };
           }
@@ -759,48 +846,17 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       }
 
       const fraction = mL / srcVol;
-      const round9 = (x: number) => Math.round(x * 1e9) / 1e9;
-      const fromContents = from.contents
-        .map((c) => {
-          if (c.phase === "solid" || (c.volumeMl ?? 0) <= 0) return c;
-          const moveVol = (c.volumeMl ?? 0) * fraction;
-          const mol = amountToMol(c);
-          const moveMol = mol * fraction;
-          return {
-            ...c,
-            amount: { value: round9(mol - moveMol), unit: "mol" as const },
-            volumeMl: Math.round(((c.volumeMl ?? 0) - moveVol) * 1e6) / 1e6,
-          };
-        })
-        .filter((c) => c.phase === "solid" || (c.volumeMl ?? 0) > 1e-6);
+      const fromContents = from.contents.map((c) =>
+        c.phase === "solid" || (c.volumeMl ?? 0) <= 0
+          ? c
+          : scaledContent(c, COMPOUND_BY_ID[c.compoundId], 1 - fraction),
+      ).filter((c) => c.phase === "solid" || (c.volumeMl ?? 0) > 1e-6);
 
-      const toContents = [...to.contents];
+      let toContents = to.contents;
       for (const c of liquids) {
-        const moveVol = (c.volumeMl ?? 0) * fraction;
-        const moveMol = amountToMol(c) * fraction;
-        if (moveVol <= 1e-9 && moveMol <= 1e-12) continue;
-        const idx = toContents.findIndex(
-          (x) =>
-            x.compoundId === c.compoundId &&
-            x.phase === c.phase &&
-            (x.concentration?.value ?? -1) === (c.concentration?.value ?? -1),
-        );
-        if (idx >= 0) {
-          const prev = toContents[idx];
-          toContents[idx] = {
-            ...prev,
-            amount: { value: round9(amountToMol(prev) + moveMol), unit: "mol" },
-            volumeMl: (prev.volumeMl ?? 0) + moveVol,
-          };
-        } else {
-          toContents.push({
-            compoundId: c.compoundId,
-            amount: { value: round9(moveMol), unit: "mol" },
-            concentration: c.concentration,
-            phase: c.phase,
-            volumeMl: moveVol,
-          });
-        }
+        const slice = scaledContent(c, COMPOUND_BY_ID[c.compoundId], fraction);
+        if ((slice.volumeMl ?? 0) <= 1e-9 && amountToMol(slice) <= 1e-12) continue;
+        toContents = mergeContent(toContents, slice, (id) => COMPOUND_BY_ID[id] ?? null);
       }
       const newTo: LabItem = {
         ...to,
@@ -835,12 +891,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const item = findItem(instanceId);
       if (!item) return;
       commit();
+      const titration = { ...get().titration };
+      delete titration[instanceId];
       set({
         items: get().items.map((i) =>
           i.instanceId === instanceId
-            ? { ...i, contents: [], temperatureC: 25 }
+            ? { ...i, contents: [], residue: undefined, temperatureC: 25 }
             : i,
         ),
+        titration,
       });
     },
 
@@ -876,11 +935,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     loadWorkspace: (ws) => {
-      const restored = cloneItems(ws.items ?? []);
+      const restored = sanitizeWorkspace(ws);
       commit();
       set({
         items: restored,
-        titration: ws.titration ?? {},
+        titration: sanitizeTitration(ws.titration),
         selectedId: restored[0]?.instanceId ?? null,
         past: get().past.slice(-1),
         future: [],

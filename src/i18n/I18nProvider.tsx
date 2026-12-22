@@ -145,6 +145,10 @@ const en = {
   "chemicals.noResults": "No chemicals match your search.",
   "chemicals.solubility": "Solubility in water (~20 °C)",
   "chemicals.molarMass": "Molar mass",
+  "chemicals.density": "Density",
+  "chemicals.category": "Category",
+  "chemicals.allCategories": "All categories",
+  "chemicals.phase": "Physical state",
 
   "calc.title": "Scientific Calculators",
   "calc.molarMass": "Molar mass",
@@ -357,6 +361,10 @@ const bn: Partial<Record<TranslationKey, string>> = {
   "chemicals.noResults": "কোনো পদার্থ মেলেনি।",
   "chemicals.solubility": "পানিতে দ্রাব্যতা (~২০° সে.)",
   "chemicals.molarMass": "মোলার ভর",
+  "chemicals.density": "ঘনত্ব",
+  "chemicals.category": "ধরন",
+  "chemicals.allCategories": "সব ধরন",
+  "chemicals.phase": "পদার্থের অবস্থা",
 
   "calc.title": "বৈজ্ঞানিক ক্যালকুলেটর",
   "calc.molarMass": "মোলার ভর",
