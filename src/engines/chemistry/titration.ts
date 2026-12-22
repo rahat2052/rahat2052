@@ -151,13 +151,15 @@ export function buildTitrationCurve(config: TitrationConfig): TitrationCurveResu
   const bothStrong = analyteRec?.acidBase === "strong-acid" && titrantRec?.acidBase === "strong-base" ||
                      analyteRec?.acidBase === "strong-base" && titrantRec?.acidBase === "strong-acid";
   if (bothStrong) {
+    const nProtons = analyteRec?.nProtons ?? 1;
+    const nOH = titrantRec?.nHydroxides ?? 1;
     // For simplicity, 1:1 strong monoprotic case; diprotic handled via moles already accounting for protons?
     // equivalence volume = moles analyte / M titrant (when 1:1)
     // For H2SO4 (2 protons) the input moles is already molecular moles, so need accounting:
     // Actually analyte.moles is molecular moles; titrant moles = M * V; need proton equivalents.
     // We use molecular amounts as the engine does — equivalence when titrant molecular moles = analyte proton equivalents / titrant hydroxide equivalents
-    const hEquivalents = analyte.moles * (analyteRec?.nProtons ?? 1);
-    const ohEquivalentsPerMole = titrantRec?.nHydroxides ?? 1;
+    const hEquivalents = analyte.moles * nProtons;
+    const ohEquivalentsPerMole = nOH;
     equivalenceMl = (hEquivalents / ohEquivalentsPerMole) / titrant.concentrationM * 1000;
     equivalenceMl = Math.round(equivalenceMl * 100) / 100;
   }

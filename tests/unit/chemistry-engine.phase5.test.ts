@@ -19,36 +19,6 @@ import { isBufferNotModeled } from "@/engines/chemistry/equilibrium";
 import { MODEL_VERSION } from "@/engines/chemistry/simulate";
 import type { LabItem, LabContent, SimulationResult } from "@/domain/types";
 
-/** Narrowed result shapes (success vs honest-fallback members of engine unions). */
-type ConcentrationOk = Extract<
-  ReturnType<typeof ChemistryEngine.calculateConcentration>,
-  { molarityM: number }
->;
-type DilutionOk = Extract<
-  ReturnType<typeof ChemistryEngine.calculateDilution>,
-  { v2: number }
->;
-type HonestFallback = Extract<
-  ReturnType<typeof ChemistryEngine.calculateConcentration>,
-  { supported: false }
->;
-type KspOk = Extract<
-  ReturnType<typeof ChemistryEngine.solubility.ksp>,
-  { willPrecipitate: boolean }
->;
-type SolubilityOk = Extract<
-  ReturnType<typeof ChemistryEngine.solubility.evaluate>,
-  { solubilityGper100g: number | null }
->;
-type TitrationOk = Extract<
-  ReturnType<typeof ChemistryEngine.titration.buildCurve>,
-  { points: { volumeMl: number; ph: number }[] }
-> & { supported?: boolean };
-type EquilibriumOk = Extract<
-  ReturnType<typeof ChemistryEngine.equilibrium.evaluate>,
-  { validated: boolean }
->;
-
 function labItem(contents: LabContent[], temp = 25): LabItem {
   return {
     instanceId: "test-vessel",
@@ -254,7 +224,8 @@ describe("Phase 5 — stoichiometry & limiting reagents (different ratios)", () 
 
 describe("Phase 5 — concentration (molarity)", () => {
   it("0.5 mol in 2 L → 0.25 M (deterministic)", () => {
-    const r = ChemistryEngine.calculateConcentration({ moles:0.5, volumeL:2 }) as unknown as ConcentrationOk;
+    const r = ChemistryEngine.calculateConcentration({ moles:0.5, volumeL:2 });
+    if (!("molarityM" in r)) throw new Error(r.reason);
     expect(r.molarityM).toBeCloseTo(0.25,10);
   });
 
@@ -262,19 +233,22 @@ describe("Phase 5 — concentration (molarity)", () => {
     const item = labItem([
       { compoundId:"nacl", amount:{value:0.01, unit:"mol"}, phase:"aqueous", volumeMl:100 },
     ]);
-    const r = ChemistryEngine.concentrationFromContainer(item,"nacl") as unknown as ConcentrationOk;
+    const r = ChemistryEngine.concentrationFromContainer(item,"nacl");
+    if (!("molarityM" in r)) throw new Error(r.reason);
     expect(r.molarityM).toBeCloseTo(0.1,10);
   });
 
   it("honest fallback for zero volume", () => {
-    const r = ChemistryEngine.calculateConcentration({ moles:0.01, volumeL:0 }) as unknown as HonestFallback;
+    const r = ChemistryEngine.calculateConcentration({ moles:0.01, volumeL:0 });
+    if (!("supported" in r)) throw new Error("Expected unsupported concentration input.");
     expect(r.supported).toBe(false);
     expect(r.reason).toMatch(/cannot be reliably predicted/i);
   });
 
   it("different reagent ratio changes concentration", () => {
-    const c1 = ChemistryEngine.calculateConcentration({ moles:0.01, volumeL:0.1 }) as unknown as ConcentrationOk;
-    const c2 = ChemistryEngine.calculateConcentration({ moles:0.005, volumeL:0.1 }) as unknown as ConcentrationOk;
+    const c1 = ChemistryEngine.calculateConcentration({ moles:0.01, volumeL:0.1 });
+    const c2 = ChemistryEngine.calculateConcentration({ moles:0.005, volumeL:0.1 });
+    if (!("molarityM" in c1) || !("molarityM" in c2)) throw new Error("Expected supported concentration inputs.");
     expect(c1.molarityM).toBeCloseTo(0.1,10);
     expect(c2.molarityM).toBeCloseTo(0.05,10);
   });
@@ -284,19 +258,22 @@ describe("Phase 5 — concentration (molarity)", () => {
 
 describe("Phase 5 — dilution C1V1=C2V2", () => {
   it("12 M × 5 mL → 0.24 M V2=250 mL", () => {
-    const r = ChemistryEngine.calculateDilution({ c1:12, v1:0.005, c2:0.24 }) as unknown as DilutionOk;
+    const r = ChemistryEngine.calculateDilution({ c1:12, v1:0.005, c2:0.24 });
+    if (!("v2" in r)) throw new Error(r.reason);
     expect(r.v2).toBeCloseTo(0.25,8);
   });
 
   it("honest fallback when not enough values", () => {
-    const r = ChemistryEngine.calculateDilution({ c1:1, v1:1 }) as unknown as HonestFallback;
+    const r = ChemistryEngine.calculateDilution({ c1:1, v1:1 });
+    if (!("supported" in r)) throw new Error("Expected unsupported dilution input.");
     expect(r.supported).toBe(false);
   });
 
   it("dilution conserves moles deterministically", () => {
-    const r1 = ChemistryEngine.calculateDilution({ c1:6, v1:0.01, c2:0.6 }) as unknown as DilutionOk;
+    const r1 = ChemistryEngine.calculateDilution({ c1:6, v1:0.01, c2:0.6 });
+    const r2 = ChemistryEngine.calculateDilution({ c1:6, v1:0.01, v2:0.1 });
+    if (!("v2" in r1) || !("c2" in r2)) throw new Error("Expected supported dilution inputs.");
     expect(r1.v2).toBeCloseTo(0.1,10);
-    const r2 = ChemistryEngine.calculateDilution({ c1:6, v1:0.01, v2:0.1 }) as unknown as DilutionOk;
     expect(r2.c2).toBeCloseTo(0.6,10);
   });
 });
@@ -368,18 +345,21 @@ describe("Phase 5 — precipitation & solubility", () => {
 
   it("Ksp Q>Ksp precipitates, Q<Ksp honest no-reaction", () => {
     const q1 = ChemistryEngine.solubility.ksp({ cationSym:"Ag", cationCharge:1, anionSym:"Cl", anionCharge:-1, cCatM:0.05, cAnionM:0.05 });
-    expect((q1 as KspOk).willPrecipitate).toBe(true);
     const q2 = ChemistryEngine.solubility.ksp({ cationSym:"Ag", cationCharge:1, anionSym:"Cl", anionCharge:-1, cCatM:1e-6, cAnionM:1e-6 });
-    expect((q2 as KspOk).willPrecipitate).toBe(false);
+    if (!("willPrecipitate" in q1) || !("willPrecipitate" in q2)) throw new Error("Expected supported Ksp inputs.");
+    expect(q1.willPrecipitate).toBe(true);
+    expect(q2.willPrecipitate).toBe(false);
   });
 
   it("solubility sourced → max dissolved, unsourced → honest fallback", () => {
     const s1 = ChemistryEngine.solubility.evaluate({ compoundId:"nacl", waterG:100 });
-    expect((s1 as SolubilityOk).solubilityGper100g).toBe(36);
-    expect((s1 as SolubilityOk).maxDissolvedG).toBe(36);
+    if ("supported" in s1) throw new Error(s1.reason);
+    expect(s1.solubilityGper100g).toBe(36);
+    expect(s1.maxDissolvedG).toBe(36);
     const s2 = ChemistryEngine.solubility.evaluate({ compoundId:"co2", waterG:100 });
-    expect((s2 as HonestFallback).supported).toBe(false);
-    expect((s2 as HonestFallback).reason).toMatch(/cannot be reliably predicted/i);
+    if (!("supported" in s2)) throw new Error("Expected unsupported solubility data.");
+    expect(s2.supported).toBe(false);
+    expect(s2.reason).toMatch(/cannot be reliably predicted/i);
   });
 
   it("precipitate below Ksp does not form — no invented product", () => {
@@ -448,11 +428,11 @@ describe("Phase 5 — titration (deterministic, from engine pH)", () => {
       titrant:{ compoundId:"naoh", concentrationM:0.1 },
       stepMl: Array(40).fill(1), // 0→40 mL
       initialVolumeMl:25,
-    }) as unknown as TitrationOk;
-    expect(curve.supported).not.toBe(false);
+    });
+    if (!("points" in curve)) throw new Error(curve.reason);
     expect(curve.points.length).toBeGreaterThan(20);
-    expect(curve.endpoint).not.toBeNull();
-    expect(curve.endpoint!.volumeMl).toBeCloseTo(25,0);
+    if (!curve.endpoint) throw new Error("Expected a detected titration endpoint.");
+    expect(curve.endpoint.volumeMl).toBeCloseTo(25,0);
     expect(curve.equivalenceMl).toBeCloseTo(25,1);
   });
 
@@ -461,7 +441,8 @@ describe("Phase 5 — titration (deterministic, from engine pH)", () => {
       analyte:{ compoundId:"hcl", moles:0.0025, phase:"aqueous" },
       titrant:{ compoundId:"unknown-id", concentrationM:0.1 },
       stepMl:[1,1,1],
-    }) as unknown as HonestFallback;
+    });
+    if ("points" in r) throw new Error("Expected unsupported titration input.");
     expect(r.supported).toBe(false);
     expect(r.reason).toMatch(/cannot be reliably predicted/i);
   });
@@ -472,10 +453,10 @@ describe("Phase 5 — titration (deterministic, from engine pH)", () => {
       titrant:{ compoundId:"naoh", concentrationM:0.1 },
       stepMl: Array(30).fill(1),
       initialVolumeMl:25,
-    }) as unknown as TitrationOk;
+    });
+    if (!("points" in curve)) throw new Error(curve.reason);
     // Weak acid + strong base: buffer region is honestly not modeled, so points are sparse (initial + post-equivalence)
     // Engine remains deterministic and honest — it reports what it can, skips buffer gaps.
-    expect(curve.supported).not.toBe(false);
     expect(curve.points.length).toBeGreaterThan(5);
   });
 });
@@ -484,26 +465,30 @@ describe("Phase 5 — titration (deterministic, from engine pH)", () => {
 
 describe("Phase 5 — equilibrium where validated models are available", () => {
   it("weak acid 0.1 M acetic Ka 1.8e-5 → pH ~2.87 (validated)", () => {
-    const r = ChemistryEngine.equilibrium.evaluate({ type:"weak-acid", concentrationM:0.1, ka:1.8e-5 }) as unknown as EquilibriumOk;
+    const r = ChemistryEngine.equilibrium.evaluate({ type:"weak-acid", concentrationM:0.1, ka:1.8e-5 });
+    if (!("validated" in r)) throw new Error(r.reason);
     expect(r.validated).toBe(true);
     expect(r.ph).toBeCloseTo(2.87,1);
   });
 
   it("Ksp threshold AgCl Q>Ksp → precipitate (validated)", () => {
-    const r = ChemistryEngine.equilibrium.evaluate({ type:"ksp-threshold", cationSym:"Ag", cationCharge:1, anionSym:"Cl", anionCharge:-1, cCationM:0.05, cAnionM:0.05 }) as unknown as EquilibriumOk;
+    const r = ChemistryEngine.equilibrium.evaluate({ type:"ksp-threshold", cationSym:"Ag", cationCharge:1, anionSym:"Cl", anionCharge:-1, cCationM:0.05, cAnionM:0.05 });
+    if (!("validated" in r)) throw new Error(r.reason);
     expect(r.validated).toBe(true);
     expect(r.willPrecipitate).toBe(true);
   });
 
   it("buffer → honest not modeled (no invented Henderson–Hasselbalch)", () => {
     expect(isBufferNotModeled({ "CH3COOH":0.01, "CH3COONa":0.01 })).toBe(true);
-    const r = ChemistryEngine.equilibrium.evaluate({ type:"amphoteric", concentrationM:0.01 }) as unknown as HonestFallback;
+    const r = ChemistryEngine.equilibrium.evaluate({ type:"amphoteric", concentrationM:0.01 });
+    if (!("supported" in r)) throw new Error("Expected unsupported amphoteric equilibrium.");
     expect(r.supported).toBe(false);
     expect(r.reason).toMatch(/cannot be reliably predicted/i);
   });
 
   it("unsupported equilibrium returns cannot be reliably predicted, does not invent numbers", () => {
-    const r = ChemistryEngine.equilibrium.evaluate({ type:"weak-acid", concentrationM:0.1 }) as unknown as HonestFallback;
+    const r = ChemistryEngine.equilibrium.evaluate({ type:"weak-acid", concentrationM:0.1 });
+    if (!("supported" in r)) throw new Error("Expected unsupported weak-acid equilibrium.");
     expect(r.supported).toBe(false);
     expect(r.reason).toMatch(/cannot be reliably predicted/i);
     expect(r.reasonBn).toBeTruthy();
@@ -539,11 +524,10 @@ describe("Phase 5 — integration with laboratory operations (container contents
   });
 
   it("pour/transfer equivalent: two containers → combined chemistry", () => {
+    const beakerA = labItem([{ compoundId:"hcl", amount:{value:0.005, unit:"mol"}, phase:"aqueous", volumeMl:50 }]);
+    const beakerB = labItem([{ compoundId:"naoh", amount:{value:0.005, unit:"mol"}, phase:"aqueous", volumeMl:50 }]);
     // After pour, combined beaker should equal HCl+NaOH reaction
-    const combined = labItem([
-      { compoundId:"hcl", amount:{value:0.005, unit:"mol"}, phase:"aqueous", volumeMl:50 },
-      { compoundId:"naoh", amount:{value:0.005, unit:"mol"}, phase:"aqueous", volumeMl:50 },
-    ]);
+    const combined = labItem([...beakerA.contents, ...beakerB.contents]);
     const r = ChemistryEngine.simulateFromContainer(combined);
     expect(r.validationStatus).toBe("validated");
     expect(r.ph!.value).toBe(7);
@@ -556,7 +540,7 @@ describe("Phase 5 — integration with laboratory operations (container contents
     ]);
     const a = ChemistryEngine.simulateFromContainer(item);
     const b = ChemistryEngine.simulateFromContainer(item);
-    const strip = (r: SimulationResult)=> ({...r, modelProvenance:{...r.modelProvenance, computedAt:""}});
+    const strip = (r: SimulationResult) => ({ ...r, modelProvenance: { ...r.modelProvenance, computedAt: "" } });
     expect(JSON.stringify(strip(a))).toBe(JSON.stringify(strip(b)));
   });
 

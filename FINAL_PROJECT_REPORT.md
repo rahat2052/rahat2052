@@ -195,3 +195,32 @@ the palette-pick adoption kept the Phase-7 **nonce** (Phase-3's id-based
 ack had a same-chemical re-pick gap); contents rows combine Phase-3's
 unit-honest display with Phase-7's float-noise `fmtNum`; journeys 11/22/23
 + audit S1/S5 open the Analysis tab before asserting Phase-6 visuals.
+
+### Third integration (PR #20 — guided experiment & lab workflows)
+
+`main` advanced a third time (PR #20: guided experiment cards, Try-a-
+reaction flow, mobile pour, calculator guidance, new `/chemicals`
+navigation, local Bangla webfont). Resolutions:
+
+- **globals.css tokens**: keep Phase-7 WCAG-verified palette (PR #20's
+  variant would regress the periodic-table tint contrast fix).
+- **SiteHeader**: keep Phase-7 `xl` breakpoints (nav overflow) and drop
+  PR #20's `aria-label` on desktop nav links — visible short labels
+  ("Experiments", "Chemicals") were not contained in the accessible
+  names ("Experiment Library", "Chemical Explorer"), a WCAG 2.5.3
+  violation axe flagged as serious on all 9 audited routes.
+- **command header**: adopt PR #20's grouped actions + Try-a-reaction,
+  re-attach the Phase-7 `save-status` line (auto-close save flow).
+- **palette cards**: adopt PR #20's `lab-palette-item` styling but keep
+  name-from-visible-text (no aria-label), per Phase-7 a11y finding.
+- **lab/page**: merge both type imports (`SimulationResult` +
+  `ExperimentTemplate`); map guided-flow `setPendingChemical(null)` to
+  the Phase-7 `setPendingPick(null)` nonce API.
+- installed the new `@fontsource-variable/noto-sans-bengali` dependency
+  (stale `.next` cache also had to be cleared for Turbopack).
+
+Final integrated gates: typecheck/lint clean; **vitest 448/448** (21
+files); build 14/14 routes; **browser journeys 33/33, 0 issues**
+(including PR #20's guided/mobile/calculator journeys); **phase7-audit
+51/51, 0 console/page errors** (axe serious/critical clean on all 9
+routes + lab-with-analysis).

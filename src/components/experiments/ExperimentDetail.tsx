@@ -8,7 +8,7 @@ import { REACTION_BY_ID } from "@/data/reactions";
 import { COMPOUND_BY_ID } from "@/data/compounds";
 import { EQUIPMENT_BY_ID } from "@/data/equipment";
 import { useLabStore } from "@/state/lab-store";
-import { seedWorkspaceFromTemplate } from "@/state/tutorial-seed";
+import { requestLabGuideOnEntry, requestLabPanelOnEntry, seedWorkspaceFromTemplate } from "@/state/tutorial-seed";
 
 export function ExperimentDetail({ id }: { id: string }) {
   const { t, locale } = useI18n();
@@ -197,6 +197,8 @@ export function ExperimentDetail({ id }: { id: string }) {
         onClick={() => {
           startFromTemplate(exp.id, "guided");
           seedWorkspaceFromTemplate(exp);
+          requestLabGuideOnEntry(exp.id);
+          requestLabPanelOnEntry("analysis");
           router.push("/lab");
         }}
       >

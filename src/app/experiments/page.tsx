@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useI18n } from "@/i18n/I18nProvider";
 import { EXPERIMENTS } from "@/data/experiments";
 import { useLabStore } from "@/state/lab-store";
-import { seedWorkspaceFromTemplate } from "@/state/tutorial-seed";
+import { requestLabGuideOnEntry, requestLabPanelOnEntry, seedWorkspaceFromTemplate } from "@/state/tutorial-seed";
 
 const DIFFICULTY_BADGE: Record<string, string> = {
   beginner: "badge-success",
@@ -68,6 +68,8 @@ export default function ExperimentsPage() {
                 onClick={() => {
                   startFromTemplate(exp.id, "guided");
                   seedWorkspaceFromTemplate(exp);
+                  requestLabGuideOnEntry(exp.id);
+                  requestLabPanelOnEntry("analysis");
                   router.push("/lab");
                 }}
               >

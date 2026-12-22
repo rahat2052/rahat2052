@@ -129,14 +129,34 @@ describe("journey: place two containers → combine → engine result", () => {
       ).toHaveLength(2),
     );
 
-    // 5. Engine evaluates the receiving container's ACTUAL contents.
-    selectItem(b.instanceId);
+    // 5. Follow the mixture automatically; users should not need to find and
+    // re-select the destination just to see whether a reaction occurred.
+    expect(useWorkspace.getState().selectedId).toBe(b.instanceId);
     expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
     expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
     // Balanced equation shown from the engine.
     expect(await screen.findByText(/HCl \+ NaOH/)).toBeInTheDocument();
     // Volume updated on the receiving container (50 + 50 = 100 mL).
     expect(useWorkspace.getState().items[1].contents).toHaveLength(2);
+  });
+
+  it("Try a reaction sets up two reactants and pouring shows the live result", async () => {
+    render(wrap(<LabPage />));
+    fireEvent.click(screen.getByTestId("try-reaction"));
+
+    const [acidVessel, baseVessel] = useWorkspace.getState().items;
+    expect(acidVessel.contents[0]?.compoundId).toBe("hcl");
+    expect(baseVessel.contents[0]?.compoundId).toBe("naoh");
+    expect(useWorkspace.getState().selectedId).toBe(acidVessel.instanceId);
+    expect(screen.getByTestId("mixing-controls")).toBeInTheDocument();
+    expect(screen.getByTestId("transfer-target")).toHaveValue(baseVessel.instanceId);
+    expect(screen.getByTestId("transfer-btn")).toBeEnabled();
+
+    fireEvent.click(screen.getByTestId("transfer-btn"));
+    await waitFor(() => expect(useWorkspace.getState().selectedId).toBe(baseVessel.instanceId));
+    expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
+    expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
+    expect(await screen.findByText(/HCl \+ NaOH/)).toBeInTheDocument();
   });
 
   it("Zn + HCl (tutorial starter contents) keeps the pinned engine numbers", async () => {
