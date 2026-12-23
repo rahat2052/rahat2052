@@ -23,9 +23,9 @@ import {
   UNRECORDED_MAX_MOLARITY,
   contentFromShelf,
   dispenseModes,
-  shownLimit,
   solutionLimit,
 } from "@/engines/bench/limits";
+import { formatLimit } from "@/engines/bench/format";
 import { buildWorkspaceInput } from "@/engines/bench/engine-input";
 import { performOperation, type BenchState } from "@/engines/bench/operations";
 import { runSimulation } from "@/engines/chemistry/simulate";
@@ -730,10 +730,9 @@ describe("add: only substances and quantities that can exist", () => {
     expect(add(6)).not.toHaveProperty("warning");
     const { warning, warningBn } = add(7);
     expect(warning).toBe(
-      "7 M is above the recorded solubility of Sodium chloride (about 6.16 M at room temperature). " +
-        "In a real lab the excess would stay undissolved or crystallise.",
+      "Above the recorded solubility, about 6.15 M at room temperature. In a real lab the excess would not dissolve.",
     );
-    expect(warningBn).toContain("6.16 M");
+    expect(warningBn).toContain("6.15 M");
     expect(molOf(b.item("a"), "nacl")).toBeCloseTo(0.13, 12);
   });
 
@@ -743,7 +742,7 @@ describe("add: only substances and quantities that can exist", () => {
       expect(modes.length, rec.id).toBeGreaterThan(0);
       for (const mode of modes) {
         const limit = solutionLimit(rec);
-        const strongest = limit.possible ? Number(shownLimit(limit.molarity)) : undefined;
+        const strongest = limit.possible ? Number(formatLimit(limit.molarity)) : undefined;
         const made = contentFromShelf(rec, {
           compoundId: rec.id,
           mode,

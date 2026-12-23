@@ -277,7 +277,7 @@ describe("the add form only offers what exists", () => {
     expect(screen.getByTestId("add-limit")).toHaveTextContent("Dissolves up to 3.12 M at room temperature.");
     type("conc-value", "4000");
     type("conc-unit", "mM");
-    const warning = "4 M is above the recorded solubility of Potassium nitrate (about 3.13 M at room temperature).";
+    const warning = "Above the recorded solubility, about 3.12 M at room temperature.";
     expect(screen.getByTestId("chem-warning")).toHaveTextContent(warning);
     expect(screen.queryByTestId("add-limit")).toBeNull();
     click("add-substance");

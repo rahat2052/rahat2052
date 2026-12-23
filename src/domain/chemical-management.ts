@@ -6,6 +6,7 @@
  * in (`dispenseModes`) and what happens to it in a container (merging,
  * pouring, dissolving, mass) is decided in `src/engines/bench`.
  */
+import { formatLimit } from "@/engines/bench/format";
 import type { CompoundRecord, LabContent, Quantity } from "./types";
 
 export type VolumeUnitChoice = "mL" | "L";
@@ -107,14 +108,10 @@ export function concentrationWarning(
 ): { en: string; bn: string } | null {
   const maxM = solubilityMaxMolarity(rec);
   if (maxM === null || !(maxM > 0) || concentrationM <= maxM * (1 + 1e-9)) return null;
-  const max = Number(maxM.toPrecision(3));
+  const max = formatLimit(maxM);
   return {
-    en:
-      `${concentrationM} M is above the recorded solubility of ${rec.name} ` +
-      `(about ${max} M at room temperature). In a real lab the excess would stay undissolved or crystallise.`,
-    bn:
-      `${concentrationM} M ${rec.nameBn ?? rec.name}-এর নথিভুক্ত দ্রাব্যতার চেয়ে বেশি ` +
-      `(ঘরের তাপমাত্রায় প্রায় ${max} M)। বাস্তবে বাড়তি অংশ অদ্রবীভূত থাকত বা স্ফটিক হয়ে যেত।`,
+    en: `Above the recorded solubility, about ${max} M at room temperature. In a real lab the excess would not dissolve.`,
+    bn: `নথিভুক্ত দ্রাব্যতার চেয়ে বেশি, ঘরের তাপমাত্রায় যা প্রায় ${max} M। বাস্তবে বাড়তি অংশ দ্রবীভূত হতো না।`,
   };
 }
 

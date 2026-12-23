@@ -19,7 +19,7 @@ import {
 } from "@/domain/chemical-management";
 import { COMPOUND_BY_ID } from "@/data/compounds";
 import { EQUIPMENT_BY_ID } from "@/data/equipment";
-import { formatNumber } from "./format";
+import { formatLimit } from "./format";
 import {
   TRACE_ML,
   capacityOf,
@@ -85,14 +85,6 @@ export function dispenseModes(rec: CompoundRecord): DispenseMode[] {
   if (rec.liquidRangeC) modes.push("liquid");
   if (solutionLimit(rec).possible) modes.push("solution");
   return modes;
-}
-
-/** Round a limit down so that typing the number shown is always accepted. */
-export function shownLimit(x: number): string {
-  if (x >= 100) return String(Math.floor(x));
-  const digits = 2 - Math.floor(Math.log10(x));
-  const factor = 10 ** digits;
-  return formatNumber(Math.floor(x * factor + 1e-9) / factor, 9);
 }
 
 function refuseMode(rec: CompoundRecord, mode: DispenseMode): Refusal {
@@ -212,7 +204,7 @@ export function contentFromShelf(
   if (molarity <= 0) return refuse("Concentration must be greater than zero.", "ঘনমাত্রা শূন্যের বেশি হতে হবে।");
   const limit = solutionLimit(rec);
   if (limit.possible && molarity > limit.molarity * (1 + 1e-9)) {
-    const max = shownLimit(limit.molarity);
+    const max = formatLimit(limit.molarity);
     const name = rec.name;
     const nameBn = rec.nameBn ?? rec.name;
     switch (limit.basis) {

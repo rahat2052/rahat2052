@@ -37,8 +37,8 @@ import {
   stockMolarity,
 } from "@/engines/bench/contents";
 import { describeResult } from "@/engines/bench/describe";
-import { formatAmount, formatC, formatG, formatMl } from "@/engines/bench/format";
-import { dispenseModes, shownLimit, solutionLimit } from "@/engines/bench/limits";
+import { formatAmount, formatC, formatG, formatLimit, formatMl } from "@/engines/bench/format";
+import { dispenseModes, solutionLimit } from "@/engines/bench/limits";
 import { itemName } from "@/engines/bench/names";
 import type { ActionResult } from "@/state/workspace-store";
 import { ContainerOperations, PourControls } from "./ContainerOperations";
@@ -80,6 +80,59 @@ function amountText(c: LabContent): string {
   return `${formatAmount(amountToMol(c))} mol${volume}`;
 }
 
+/** A number with the unit it is in. */
+function AmountField<U extends string>({
+  label,
+  value,
+  onValue,
+  unit,
+  units,
+  onUnit,
+  testIds: [valueId, unitId],
+}: {
+  label: string;
+  value: string;
+  onValue: (value: string) => void;
+  unit: U;
+  units: readonly U[];
+  onUnit: (unit: U) => void;
+  testIds: [value: string, unit: string];
+}) {
+  const L = useL();
+  return (
+    <div>
+      <label className="label" htmlFor={valueId}>
+        {label}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={valueId}
+          className="input flex-1 min-w-0"
+          type="number"
+          min="0"
+          step="any"
+          value={value}
+          onChange={(e) => onValue(e.target.value)}
+          data-testid={valueId}
+        />
+        <select
+          className="input w-24"
+          aria-label={`${label}: ${L("unit", "একক")}`}
+          value={unit}
+          onChange={(e) => onUnit(e.target.value as U)}
+          data-testid={unitId}
+        >
+          {units.map((u) => (
+            <option key={u} value={u}>
+              {u}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
 export function PropertiesPanel({
   item,
   analysis,
@@ -103,8 +156,7 @@ export function PropertiesPanel({
   const [conc, setConc] = useState("0.1");
   const [concUnit, setConcUnit] = useState<ConcentrationUnitChoice>("M");
   const [vol, setVol] = useState("10");
-  const [solVolUnit, setSolVolUnit] = useState<VolumeUnitChoice>("mL");
-  const [liqVolUnit, setLiqVolUnit] = useState<VolumeUnitChoice>("mL");
+  const [volUnit, setVolUnit] = useState<VolumeUnitChoice>("mL");
   const [toolTarget, setToolTarget] = useState("");
   const [filterSource, setFilterSource] = useState("");
   const [filterTarget, setFilterTarget] = useState("");
@@ -182,22 +234,21 @@ export function PropertiesPanel({
   const modes = chem ? dispenseModes(chem) : ALL_MODES;
   const modeLabel: Record<DispenseMode, string> = {
     solid: L("Solid (weigh)", "কঠিন (ওজন)"),
-    solution: L("Solution (concentration × volume)", "দ্রবণ (ঘনমাত্রা × আয়তন)"),
-    liquid: chem?.indicator
-      ? L("1% indicator solution (volume)", "১% ইঙ্গিতকারী দ্রবণ (আয়তন)")
-      : L("Liquid (volume)", "তরল (আয়তন)"),
+    solution: L("Solution", "দ্রবণ"),
+    liquid: chem?.indicator ? L("1% indicator solution", "১% ইঙ্গিতকারী দ্রবণ") : L("Liquid", "তরল"),
   };
   const molarity = toMolarity(Number(conc), concUnit);
   const limit = chem && mode === "solution" ? solutionLimit(chem) : null;
   const tooStrong = chem && limit?.possible ? concentrationWarning(chem, molarity) : null;
 
   const submitAdd = () => {
+    const volumeMl = toMl(Number(vol), volUnit);
     const amount =
       mode === "solid"
         ? { solidValue: Number(solidValue), solidUnit }
         : mode === "solution"
-          ? { concentrationM: molarity, volumeMl: toMl(Number(vol), solVolUnit) }
-          : { volumeMl: toMl(Number(vol), liqVolUnit) };
+          ? { concentrationM: molarity, volumeMl }
+          : { volumeMl };
     onPerform({ kind: "add", itemId: item.instanceId, substance: { compoundId: chemId, mode, ...amount } });
   };
 
@@ -324,7 +375,7 @@ export function PropertiesPanel({
                           : now !== null
                             ? L(`${formatAmount(now)} M in this liquid`, `এই তরলে ${formatAmount(now)} M`)
                             : L("pure liquid", "বিশুদ্ধ তরল")}
-                        {diluted && L(` · added as ${formatAmount(stock)} M`, ` · যোগ করা হয় ${formatAmount(stock)} M`)}
+                        {diluted && L(` · added as ${formatAmount(stock)} M`, ` · ${formatAmount(stock)} M হিসেবে যোগ করা হয়েছে`)}
                       </span>
                     </li>
                   );
@@ -457,127 +508,37 @@ export function PropertiesPanel({
                 </div>
               )}
               {mode === "solid" && (
-                <div className="flex gap-2">
-                  <label className="sr-only" htmlFor="solid-value">
-                    {L("Amount", "পরিমাণ")}
-                  </label>
-                  <input
-                    id="solid-value"
-                    className="input flex-1"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={solidValue}
-                    onChange={(e) => setSolidValue(e.target.value)}
-                    data-testid="solid-value"
-                  />
-                  <label className="sr-only" htmlFor="solid-unit">
-                    {L("Unit", "একক")}
-                  </label>
-                  <select
-                    id="solid-unit"
-                    className="input w-24"
-                    value={solidUnit}
-                    onChange={(e) => setSolidUnit(e.target.value as SolidUnit)}
-                    data-testid="solid-unit"
-                  >
-                    <option value="g">g</option>
-                    <option value="mg">mg</option>
-                    <option value="kg">kg</option>
-                    <option value="mol">mol</option>
-                    <option value="mmol">mmol</option>
-                  </select>
-                </div>
+                <AmountField
+                  label={L("Amount", "পরিমাণ")}
+                  value={solidValue}
+                  onValue={setSolidValue}
+                  unit={solidUnit}
+                  units={["g", "mg", "kg", "mol", "mmol"]}
+                  onUnit={setSolidUnit}
+                  testIds={["solid-value", "solid-unit"]}
+                />
               )}
               {mode === "solution" && (
-                <div className="flex flex-wrap gap-2">
-                  <label className="sr-only" htmlFor="conc">
-                    {L("Concentration", "ঘনমাত্রা")}
-                  </label>
-                  <input
-                    id="conc"
-                    className="input flex-1 min-w-20"
-                    type="number"
-                    min="0"
-                    step="any"
-                    placeholder="M"
-                    value={conc}
-                    onChange={(e) => setConc(e.target.value)}
-                    data-testid="conc-value"
-                  />
-                  <label className="sr-only" htmlFor="conc-unit">
-                    {L("Concentration unit", "ঘনমাত্রার একক")}
-                  </label>
-                  <select
-                    id="conc-unit"
-                    className="input w-20"
-                    value={concUnit}
-                    onChange={(e) => setConcUnit(e.target.value as ConcentrationUnitChoice)}
-                    data-testid="conc-unit"
-                  >
-                    <option value="M">M</option>
-                    <option value="mM">mM</option>
-                  </select>
-                  <label className="sr-only" htmlFor="sol-vol">
-                    {L("Volume", "আয়তন")}
-                  </label>
-                  <input
-                    id="sol-vol"
-                    className="input flex-1 min-w-20"
-                    type="number"
-                    min="0"
-                    step="any"
-                    placeholder="mL"
-                    value={vol}
-                    onChange={(e) => setVol(e.target.value)}
-                    data-testid="volume-value"
-                  />
-                  <label className="sr-only" htmlFor="sol-volume-unit">
-                    {L("Volume unit", "আয়তনের একক")}
-                  </label>
-                  <select
-                    id="sol-volume-unit"
-                    className="input w-20"
-                    value={solVolUnit}
-                    onChange={(e) => setSolVolUnit(e.target.value as VolumeUnitChoice)}
-                    data-testid="sol-volume-unit"
-                  >
-                    <option value="mL">mL</option>
-                    <option value="L">L</option>
-                  </select>
-                </div>
+                <AmountField
+                  label={L("Concentration", "ঘনমাত্রা")}
+                  value={conc}
+                  onValue={setConc}
+                  unit={concUnit}
+                  units={["M", "mM"]}
+                  onUnit={setConcUnit}
+                  testIds={["conc-value", "conc-unit"]}
+                />
               )}
-              {mode === "liquid" && (
-                <div className="flex gap-2 items-end">
-                  <div className="flex-1">
-                    <label className="label" htmlFor="liq-vol">
-                      {L("Volume", "আয়তন")}
-                    </label>
-                    <input
-                      id="liq-vol"
-                      className="input w-full"
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={vol}
-                      onChange={(e) => setVol(e.target.value)}
-                      data-testid="volume-value"
-                    />
-                  </div>
-                  <label className="sr-only" htmlFor="liquid-volume-unit">
-                    {L("Volume unit", "আয়তনের একক")}
-                  </label>
-                  <select
-                    id="liquid-volume-unit"
-                    className="input w-20"
-                    value={liqVolUnit}
-                    onChange={(e) => setLiqVolUnit(e.target.value as VolumeUnitChoice)}
-                    data-testid="liquid-volume-unit"
-                  >
-                    <option value="mL">mL</option>
-                    <option value="L">L</option>
-                  </select>
-                </div>
+              {mode !== "solid" && (
+                <AmountField
+                  label={L("Volume", "আয়তন")}
+                  value={vol}
+                  onValue={setVol}
+                  unit={volUnit}
+                  units={["mL", "L"]}
+                  onUnit={setVolUnit}
+                  testIds={["volume-value", mode === "solution" ? "sol-volume-unit" : "liquid-volume-unit"]}
+                />
               )}
 
               {tooStrong ? (
@@ -593,17 +554,17 @@ export function PropertiesPanel({
                   <p className="text-[11px] text-text-faint" data-testid="add-limit">
                     {limit.basis === "unrecorded"
                       ? L(
-                          `No solubility on record. This lab stops at ${shownLimit(limit.molarity)} M.`,
-                          `দ্রাব্যতার তথ্য নথিভুক্ত নেই। এই ল্যাবে সর্বোচ্চ ${shownLimit(limit.molarity)} M।`,
+                          `No solubility on record. This lab stops at ${formatLimit(limit.molarity)} M.`,
+                          `দ্রাব্যতার তথ্য নথিভুক্ত নেই। এই ল্যাবে সর্বোচ্চ ${formatLimit(limit.molarity)} M।`,
                         )
                       : limit.basis === "solubility"
                         ? L(
-                            `Dissolves up to ${shownLimit(limit.molarity)} M at room temperature.`,
-                            `ঘরের তাপমাত্রায় ${shownLimit(limit.molarity)} M পর্যন্ত দ্রবীভূত হয়।`,
+                            `Dissolves up to ${formatLimit(limit.molarity)} M at room temperature.`,
+                            `ঘরের তাপমাত্রায় ${formatLimit(limit.molarity)} M পর্যন্ত দ্রবীভূত হয়।`,
                           )
                         : L(
-                            `Up to ${shownLimit(limit.molarity)} M at room temperature.`,
-                            `ঘরের তাপমাত্রায় সর্বোচ্চ ${shownLimit(limit.molarity)} M।`,
+                            `Up to ${formatLimit(limit.molarity)} M at room temperature.`,
+                            `ঘরের তাপমাত্রায় সর্বোচ্চ ${formatLimit(limit.molarity)} M।`,
                           )}
                   </p>
                 )
@@ -894,7 +855,11 @@ export function PropertiesPanel({
             <p
               role={result.ok ? "status" : "alert"}
               className={`flex-1 text-xs rounded-md px-2 py-1.5 ${
-                result.ok ? "text-emerald-300 bg-emerald-500/10" : "text-rose-300 bg-rose-500/10"
+                !result.ok
+                  ? "text-rose-300 bg-rose-500/10"
+                  : result.warning
+                    ? "text-amber-300 bg-amber-500/10"
+                    : "text-emerald-300 bg-emerald-500/10"
               }`}
               data-testid={result.ok ? "props-info" : "props-error"}
             >

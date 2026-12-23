@@ -19,3 +19,10 @@ export const formatMl = (ml: number) => formatNumber(ml, 2);
 export const formatG = (g: number) => formatNumber(g, 3);
 /** Thermometer precision: 0.1 °C. */
 export const formatC = (celsius: number) => formatNumber(celsius, 1);
+
+/** A limit to three digits, rounded down so that typing the number shown is always accepted. */
+export function formatLimit(x: number): string {
+  if (x >= 100) return String(Math.floor(x));
+  const factor = 10 ** (2 - Math.floor(Math.log10(x)));
+  return formatNumber(Math.floor(x * factor + 1e-9) / factor, 9);
+}
