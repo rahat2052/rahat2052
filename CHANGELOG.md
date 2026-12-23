@@ -71,6 +71,8 @@ The "Phase 4" of the current project brief. Entries below use the older numberin
 - The analysis history showed only the first of several pours into the same vessel.
 - A new item was placed by counting the others, so after removing one it could land on another.
 - On phones and 1024 px laptops the vessels covered each other's names; phones scrolled sideways.
+- On laptops, opening the chemical list made the page 5,751 px tall, mostly empty. On phones My
+  Experiments scrolled sideways once a session was saved; the audit could not see it and now does.
 - With Bangla saved, pages logged a hydration error on slow devices (now guarded by a unit test
   and journey 40). In Bangla, "base" and "solid" were translated with the wrong words.
 

@@ -1536,6 +1536,8 @@ await step("38-side-panel-stays-in-place", async () => {
     if (!(await footerInSight())) throw new Error(`the panel's result line is off screen at scroll ${y}`);
   }
   await page.evaluate(() => window.scrollTo(0, 0));
+  const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+  const heightBefore = await pageHeight();
   // Picking a chemical fills in the form; the panel must not jump over the bench.
   await clickButton("Chemicals");
   await page.waitForSelector('[data-testid="chem-hcl"]', { timeout: 5000 });
@@ -1547,6 +1549,11 @@ await step("38-side-panel-stays-in-place", async () => {
   const after = await panelBox();
   if (after.x !== before.x || after.w !== before.w) {
     throw new Error(`panel moved: ${JSON.stringify({ before, after })}`);
+  }
+  // The 68 chemicals scroll inside their own panel.
+  const heightAfter = await pageHeight();
+  if (heightAfter > heightBefore + 1) {
+    throw new Error(`the chemical list stretched the page from ${heightBefore} to ${heightAfter} px`);
   }
 });
 

@@ -333,7 +333,7 @@ await step("S2-responsive", async () => {
     for (const route of ROUTES) {
       await page.goto(`${BASE}${route}`, { waitUntil: "load" });
       await new Promise((r) => setTimeout(r, 150));
-      // Not innerWidth: on a phone it grows with content that is too wide.
+      // Not innerWidth: on a phone it grows with the overflow and hides it.
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -346,9 +346,9 @@ await step("S2-responsive", async () => {
   check("S2", `responsive: no horizontal overflow (${VIEWPORTS.length} viewports × ${ROUTES.length} routes)`,
     failures === 0, failures === 0 ? "54 combinations clean" : details.join("; "));
 
-  // Mobile menu opens and navigates.
+  // Mobile menu opens and navigates. A click before hydration would be lost.
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-  await page.goto(`${BASE}/`, { waitUntil: "load" });
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   await page.evaluate(() => {
     const b = [...document.querySelectorAll("button")].find((x) => x.getAttribute("aria-controls") === "mobile-menu");
     if (!b) throw new Error("menu button missing");
