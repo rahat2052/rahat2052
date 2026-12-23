@@ -120,8 +120,10 @@ console/page/request errors.**
    hydrated: 0 of 120 loads. Guarded by `i18n-hydration.test.tsx` and journey 40.
 8. **Layout that only exists on some screens (2026-12-22)** — vessels had a fixed 116 px width, so on
    a phone and on a 1024 px laptop they covered each other's names; a decorative glow made phones
-   scroll sideways by 12 px; a taller page header pushed the panel's result line below the window.
-   Journeys 36, 38 and 41 measure boxes instead of looking for text.
+   scroll sideways by 12 px; a taller page header pushed the panel's result line below the window;
+   hidden hints on the chemical cards escaped their scroll area and made the page 5,751 px tall.
+   Journeys 36, 38 and 41 measure boxes instead of looking for text. Compare `scrollWidth` with
+   `clientWidth`: on a phone `innerWidth` grows with the overflow and hides it.
 
 ## Key regression guards (do not weaken)
 

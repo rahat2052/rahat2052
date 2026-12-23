@@ -91,7 +91,9 @@ export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected
         )}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-3">
+      {/* relative: the cards' hidden hints are placed absolutely. Without it they
+          escape this scroll area and make the whole page thousands of pixels tall. */}
+      <div className="relative flex-1 min-h-0 overflow-y-auto p-3">
         {tab === "equipment" ? (
           <ul className="grid grid-cols-2 gap-2" aria-label="Equipment list">
             {EQUIPMENT.map((e) => (

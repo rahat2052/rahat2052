@@ -94,7 +94,7 @@ export default function MyExperimentsPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="font-semibold truncate">{exp.name}</h2>
-                  <p className="text-xs text-text-faint font-mono mt-0.5">{exp.id}</p>
+                  <p className="text-xs text-text-faint font-mono mt-0.5 break-all">{exp.id}</p>
                   <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted">
                     <span>
                       {t("report.generated")}: {new Date(exp.updatedAt).toLocaleString(locale)}
@@ -123,7 +123,7 @@ export default function MyExperimentsPage() {
                     </p>
                   )}
                 </div>
-                <div className="flex gap-2 shrink-0">
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     className="btn btn-primary !min-h-9"
