@@ -121,7 +121,9 @@ class Learner {
         continue;
       }
       const middle = (at.area.top + at.area.bottom) / 2;
-      const distance = Math.max(-320, Math.min(320, at.y - middle));
+      // A finger has to start and end inside the area it scrolls.
+      const longest = this.phone ? Math.min(320, at.area.bottom - at.area.top - 40) : 320;
+      const distance = Math.max(-longest, Math.min(longest, at.y - middle));
       if (Math.abs(distance) < 4) break;
       await this.scroll(at.area.x, middle, distance);
     }
@@ -139,8 +141,11 @@ class Learner {
   }
 
   async type(id, value) {
-    // A press on a filled field selects its value, so typing replaces it.
+    // Select what is there (Ctrl+A), so typing replaces it.
     await this.press(byId(id));
+    await this.page.keyboard.down("Control");
+    await this.page.keyboard.press("a");
+    await this.page.keyboard.up("Control");
     await this.page.keyboard.type(String(value));
     const now = await this.page.$eval(byId(id), (el) => el.value);
     check(now === String(value), `${id} should read ${value} after typing, but reads ${now}`);
@@ -192,6 +197,7 @@ class Learner {
 
   /** The reaction equation as drawn (H₂O, phases in small print), fully on screen. */
   async waitToSeeEquation(equation) {
+    if (!this.phone) await this.reach(byId("reaction-equation"));
     const plain = (text) =>
       text
         .replace(/[₀-₉]/g, (d) => "₀₁₂₃₄₅₆₇₈₉".indexOf(d))
@@ -264,32 +270,39 @@ class Learner {
     await this.type("solid-value", grams);
     await this.press(byId("add-substance"));
   }
-  /** Contents as the properties panel lists them: formula → amounts. */
+  /** Contents as the properties panel sums them up: formula → amounts. */
   async contents() {
     await this.page.waitForSelector(byId("props-state"));
-    return this.page.$$eval(byId("content-row"), (rows) =>
-      Object.fromEntries(
-        rows.map((r) => {
-          const text = r.textContent;
-          const read = (unit) => Number(text.match(new RegExp(`([\\d.e-]+) ${unit}\\b`))?.[1] ?? NaN);
-          return [r.dataset.formula, { mol: read("mol"), g: read("g"), mL: read("mL"), text }];
-        }),
-      ),
+    const totals = await this.page.$$eval(byId("props-totals"), (lines) => lines[0]?.textContent ?? "");
+    return Object.fromEntries(
+      [...totals.matchAll(/(\S+) ([\d.e-]+) mol \(([\d.e-]+) g\)/g)].map(([, formula, mol, g]) => [
+        formula,
+        { mol: Number(mol), g: Number(g) },
+      ]),
     );
+  }
+  /** Liquid volume shown for the selected container, in mL. */
+  async volume() {
+    return parseFloat(await this.page.$eval(`${byId("props-state")} dd`, (el) => el.textContent));
   }
   async pour(into, mL) {
     await this.openPanel("properties");
     await this.choose("transfer-target", into);
-    if (mL !== undefined) await this.type("pour-volume", mL);
+    if (mL !== undefined) await this.type("transfer-volume", mL);
     await this.press(byId("transfer-btn"));
-    await sleep(700); // smooth scroll or sheet
+    await sleep(400);
+    await this.seeResults();
+  }
+  /** A pour opens the results on a phone; on a laptop they are below the bench. */
+  async seeResults() {
+    if (!this.phone) await this.reach(byId("tab-overview"));
   }
   resultText() {
     return this.page.$eval(byId("analysis-panel"), (el) => el.innerText);
   }
 }
 
-const SECOND = "Beaker (250 mL) 2";
+const SECOND = "Beaker (250 mL) #2";
 const FIRST = "Beaker (250 mL)";
 
 /** Beaker 1 and beaker 2 each get one reagent, then 1 is poured into 2. */
@@ -324,15 +337,16 @@ const SCENARIOS = {
         near(c.NaOH.mol, 0.005, 1e-6, "NaOH in beaker 2");
       },
     );
-    await lab.waitToSeeEquation("HCl + NaOH → NaCl + H2O");
+    if (!lab.phone) await lab.waitToSee("They reacted: HCl + NaOH → NaCl + H2O.", byId("props-footer"));
     await lab.waitToSee("pH = 7.00", byId("analysis-panel"));
+    await lab.waitToSeeEquation("HCl + NaOH → NaCl + H2O");
     const text = await lab.resultText();
     check(/validated/.test(text), "result is marked validated");
-    check(/T = 25\.68 °C/.test(text), `temperature rises to 25.68 °C: ${text.slice(0, 120)}`);
+    check(/T = 25\.7 °C/.test(text), `temperature rises to 25.7 °C: ${text.slice(0, 120)}`);
     const c = await lab.contents();
     check(Object.keys(c).sort().join() === "H2O,NaCl", `only products left: ${Object.keys(c)}`);
     near(c.NaCl.mol, 0.005, 1e-6, "NaCl formed");
-    near(c.H2O.mL, 100, 0.01, "volume");
+    near(await lab.volume(), 100, 0.01, "volume");
   },
 
   "A2. excess HCl: limiting reagent decides": async (lab) => {
@@ -413,17 +427,18 @@ const SCENARIOS = {
     await lab.selectVessel(0);
     await lab.addSolution("hcl", "0.1", "50");
     if (lab.phone) await lab.openPanel("properties");
-    await lab.type("pour-volume", "20");
+    await lab.type("transfer-volume", "20");
     await lab.press(byId("begin-bench-pour"));
     await lab.waitToSee("Tap the receiving vessel to pour");
     await lab.press(`${byId("bench-item-beaker")} button`, 1);
-    await sleep(600);
+    await sleep(400);
+    await lab.seeResults();
     // 0.002 mol HCl meets 0.005 mol NaOH in 70 mL: 0.003 mol left → pH 12.63.
     await lab.waitToSee("pH = 12.63", byId("analysis-panel"));
     const c = await lab.contents();
     near(c.NaOH.mol, 0.003, 1e-6, "NaOH left over");
     near(c.NaCl.mol, 0.002, 1e-6, "NaCl formed");
-    near(c.H2O.mL, 70, 0.01, "volume");
+    near(await lab.volume(), 70, 0.01, "volume");
   },
 
   "unsupported: copper in nitric acid is explained, not invented": async (lab) => {
@@ -458,26 +473,23 @@ const SCENARIOS = {
     await lab.pick("hcl");
     await lab.type("volume-value", "0");
     await lab.press(byId("add-substance"));
-    await lab.waitToSee("Enter a volume greater than zero.");
+    await lab.waitToSee("Volume must be greater than zero.");
     await lab.type("volume-value", "300");
     await lab.press(byId("add-substance"));
-    await lab.waitToSee("Not enough space for 300 mL: 250 mL free of 250 mL");
+    await lab.waitToSee("Not enough space: this needs 300 mL");
     await lab.type("conc-value", "40");
     await lab.type("volume-value", "10");
     await lab.press(byId("add-substance"));
-    await lab.waitToSee("Concentrated hydrochloric acid is about 12.1 M");
+    await lab.waitToSee("The strongest Hydrochloric acid available is 12.1 M.");
     check(Object.keys(await lab.contents()).length === 0, "nothing was added");
 
-    const pour = await lab.reach(byId("transfer-btn"));
-    check(pour.disabled, "an empty beaker cannot be poured");
-    await lab.reach(byId("mixing-controls"));
-    await lab.waitToSee("Add a substance to this vessel before pouring.");
-
-    await lab.addSolution("hcl", "0.1", "50");
     await lab.choose("transfer-target", SECOND);
-    await lab.type("pour-volume", "60");
     await lab.press(byId("transfer-btn"));
-    await lab.waitToSee("Source holds only 50 mL");
+    await lab.waitToSee("The source container has no liquid to pour.");
+    await lab.addSolution("hcl", "0.1", "50");
+    await lab.type("transfer-volume", "60");
+    await lab.press(byId("transfer-btn"));
+    await lab.waitToSee("Only 50 mL is available to pour.");
     near((await lab.contents()).HCl.mol, 0.005, 1e-6, "nothing was poured");
   },
 
@@ -494,7 +506,7 @@ const SCENARIOS = {
     await lab.choose("filter-source", SECOND);
     await lab.choose("filter-target", FIRST);
     await lab.press(byId("filter-btn"));
-    await lab.waitToSee("residue 0.143 g stayed behind");
+    await lab.waitToSee("0.143 g of undissolved solid stayed behind");
     await lab.selectVessel(0);
     await lab.openPanel("properties");
     const c = await lab.contents();
@@ -515,8 +527,7 @@ const SCENARIOS = {
     near(c["Cu(OH)2"].g, 0.2927, 5e-4, "Cu(OH)2 in the beaker");
     near(c.CuSO4.mol, 0.002, 1e-6, "CuSO4 left over");
     check(!c.NaOH, "NaOH is used up");
-    await lab.press(byId("show-results"));
-    await sleep(700);
+    await lab.openPanel("analysis");
     await lab.reach(byId("further-reactions"));
     const text = await lab.resultText();
     check(/CuSO4 \+ 2NaOH → Cu\(OH\)2\(s\) \+ Na2SO4/.test(text), "the second reaction is shown");
@@ -531,7 +542,8 @@ const SCENARIOS = {
     await lab.place("burette");
     await lab.addSolution("naoh", "0.1", "50");
     await lab.openPanel("properties");
-    const status = () => lab.page.$eval(byId("deliver-status"), (el) => el.innerText);
+    await lab.choose("titration-target", "Conical flask");
+    const status = () => lab.page.$eval(byId("props-info"), (el) => el.innerText);
     await lab.press(byId("deliver-5"));
     await lab.press(byId("deliver-5"));
     check(/pH 4\.7/.test(await status()), `half-way pH = pKa 4.74: ${await status()}`);
@@ -540,9 +552,12 @@ const SCENARIOS = {
     check(/pH 8\.7/.test(await status()), `equivalence pH 8.7: ${await status()}`);
     await lab.press(byId("deliver-5"));
     check(/pH 12\.0/.test(await status()), `excess base pH 12.0: ${await status()}`);
+    await lab.closePanel();
+    await lab.press(`${byId("bench-item-conical-flask")} button`);
     await lab.openPanel("analysis");
     await lab.reach(byId("titration-curve"));
-    check(/Conical flask/.test(await lab.resultText()), "the flask's results are shown");
+    const c = await lab.contents();
+    near(c.CH3COONa.mol, 0.002, 1e-6, "all acetic acid has become acetate");
   },
 
   "a tutorial set-up reacts when the learner mixes it": async (lab) => {
@@ -560,8 +575,8 @@ const SCENARIOS = {
     await sleep(500);
     check((await lab.page.$(byId("vessel-bubbles"))) === null, "no gas before mixing");
     await lab.openPanel("properties");
-    await lab.press(byId("mix-btn"));
-    await lab.waitToSee("CO₂ escaped as gas");
+    await lab.press(byId("stir-here-btn"));
+    await lab.waitToSee("CO2 escaped as gas");
     const c = await lab.contents();
     check(!c.Na2CO3 && c.NaCl.mol > 0, `carbonate has become salt: ${Object.keys(c)}`);
     check((await lab.page.$(byId("vessel-bubbles"))) !== null, "gas after mixing");

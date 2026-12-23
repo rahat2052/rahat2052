@@ -143,24 +143,18 @@ export function buildTitrationCurve(config: TitrationConfig): TitrationCurveResu
 
   const endpoint = findEndpoint(points);
 
-  // Equivalence estimate: if the analyte/titrant are strong acid/base 1:1, equivalence is at n_analyte / M_titrant
-  // We report it only when both are strong (validated); otherwise null with honest limitation.
+  // Equivalence: H⁺ and OH⁻ in equal amounts. Reported only when both are strong (validated);
+  // otherwise null with honest limitation.
   let equivalenceMl: number | null = null;
   const analyteRec = COMPOUND_BY_ID[analyte.compoundId];
   const titrantRec = COMPOUND_BY_ID[titrant.compoundId];
   const bothStrong = analyteRec?.acidBase === "strong-acid" && titrantRec?.acidBase === "strong-base" ||
                      analyteRec?.acidBase === "strong-base" && titrantRec?.acidBase === "strong-acid";
   if (bothStrong) {
-    const nProtons = analyteRec?.nProtons ?? 1;
-    const nOH = titrantRec?.nHydroxides ?? 1;
-    // For simplicity, 1:1 strong monoprotic case; diprotic handled via moles already accounting for protons?
-    // equivalence volume = moles analyte / M titrant (when 1:1)
-    // For H2SO4 (2 protons) the input moles is already molecular moles, so need accounting:
-    // Actually analyte.moles is molecular moles; titrant moles = M * V; need proton equivalents.
-    // We use molecular amounts as the engine does — equivalence when titrant molecular moles = analyte proton equivalents / titrant hydroxide equivalents
-    const hEquivalents = analyte.moles * nProtons;
-    const ohEquivalentsPerMole = nOH;
-    equivalenceMl = (hEquivalents / ohEquivalentsPerMole) / titrant.concentrationM * 1000;
+    // One mole of an acid gives nProtons H⁺, one mole of a base nHydroxides OH⁻; either may be in the flask.
+    const equivalents = (rec: typeof analyteRec) => rec?.nProtons ?? rec?.nHydroxides ?? 1;
+    const titrantMoles = (analyte.moles * equivalents(analyteRec)) / equivalents(titrantRec);
+    equivalenceMl = (titrantMoles / titrant.concentrationM) * 1000;
     equivalenceMl = Math.round(equivalenceMl * 100) / 100;
   }
 
@@ -183,7 +177,7 @@ export function buildTitrationCurve(config: TitrationConfig): TitrationCurveResu
       ...(bothStrong ? [] : ["Equivalence volume is not reported for weak/buffered systems (not validated)"]),
     ],
     calculated: [
-      ...(equivalenceMl !== null ? [{ label: "Equivalence volume", quantity: { value: equivalenceMl, unit: "mL" as const }, derivation: "V_eq = n_analyte / M_titrant (strong 1:1)" }] : []),
+      ...(equivalenceMl !== null ? [{ label: "Equivalence volume", quantity: { value: equivalenceMl, unit: "mL" as const }, derivation: "V_eq = (n_analyte × its H⁺ or OH⁻) / (M_titrant × its H⁺ or OH⁻)" }] : []),
       ...(endpoint ? [{ label: "Detected endpoint", quantity: { value: endpoint.volumeMl, unit: "mL" as const }, derivation: `steepest ΔpH/ΔV = ${endpoint.slope.toFixed(2)} pH/mL` }] : []),
     ],
     validationStatus,

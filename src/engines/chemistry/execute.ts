@@ -8,11 +8,12 @@
  *   2. ask the engine which supported reaction runs first and how far
  *   3. take the consumed reactants out, put the products in, let gas escape
  *   4. repeat until nothing supported reacts any more
- *   5. dissolve remaining soluble solids, then evaluate the final mixture
+ *   5. let soluble solids that are left dissolve, then evaluate the final mixture
  *
  * Every number comes from `runSimulation`; this module only does the
- * bookkeeping. It is pure and deterministic: the bench state calls it and
- * stores what it returns.
+ * bookkeeping. It is pure and deterministic: the bench calls it after every
+ * operation that brings substances together (engines/bench/react.ts). When
+ * nothing reacts, the contents stay as they are.
  */
 import type {
   ExperimentInput,
@@ -21,16 +22,15 @@ import type {
   SubstancePhase,
   Warning,
 } from "@/domain/types";
-import { tidy } from "@/domain/chemical-management";
 import {
-  WATER_ID,
-  WATER_MOLAR_MASS,
-  contentMoles,
+  amountToG,
+  amountToMol,
   dissolveSolids,
-  isAqueousLiquid,
   liquidMl,
-  type DissolvedAmount,
-} from "./container";
+  mergeContents,
+  tidy,
+  waterEntry,
+} from "@/engines/bench/contents";
 import { runSimulationCached } from "./memo";
 import { MODEL_VERSION, MOLE_EPS, isGasProduct, substanceMoles } from "./simulate";
 import { resolveSpecies, speciesByFormula } from "./species";
@@ -39,11 +39,12 @@ import { resolveSpecies, speciesByFormula } from "./species";
 const MAX_STEPS = 12;
 /** Water-based mixtures are held at the boiling point (boiling is not modeled). */
 const BOILING_C = 100;
+const WATER_ID = "h2o";
 
 export interface ExperimentOutcome {
   /**
    * reacted      at least one supported reaction took place
-   * no-reaction  the substances mix (or dissolve) without a supported reaction
+   * no-reaction  the substances mix without a supported reaction
    * not-modeled  they do react in reality, but this release does not cover it
    * empty        nothing to evaluate
    */
@@ -60,15 +61,13 @@ export interface ExperimentOutcome {
   temperatureC: number;
   /** Gases that left the vessel. */
   gases: Array<{ formula: string; moles: number }>;
-  /** Solids that went into solution without reacting. */
-  dissolved: DissolvedAmount[];
 }
 
 /** Engine input for a container's contents: the bridge between bench and engine. */
 export function engineInputFor(contents: LabContent[], temperatureC: number): ExperimentInput {
   return {
     substances: contents
-      .filter((c) => contentMoles(c) > MOLE_EPS)
+      .filter((c) => amountToMol(c) > MOLE_EPS)
       .map((c) => ({
         compoundId: c.compoundId,
         amount: c.amount,
@@ -109,7 +108,7 @@ export function executeExperiment(
     temperature = Math.min(BOILING_C, computed);
   }
 
-  const { contents: settled, dissolved } = dissolveSolids(current);
+  const settled = steps.length > 0 ? dissolveSolids(current).contents : contents;
   const finalInput = engineInputFor(settled, temperature);
   const final = finalInput.substances.length > 0 ? runSimulationCached(finalInput) : null;
 
@@ -128,7 +127,6 @@ export function executeExperiment(
     contents: settled,
     temperatureC: temperature,
     gases: [...gases].map(([formula, moles]) => ({ formula, moles: tidy(moles) })),
-    dissolved,
   };
 }
 
@@ -148,6 +146,18 @@ export function executeExperimentCached(
   return outcome;
 }
 
+/** A liquid that mixes into the aqueous phase: water, a solution, or a pure acid. */
+function isAqueousLiquid(c: LabContent): boolean {
+  if (c.phase !== "liquid" || c.compoundId === WATER_ID) return c.phase !== "solid";
+  const kind = resolveSpecies(c.compoundId)?.acidBase;
+  return kind !== undefined && kind !== "neutral";
+}
+
+const solid = (compoundId: string, moles: number): LabContent => {
+  const inMoles: LabContent = { compoundId, amount: { value: moles, unit: "mol" }, phase: "solid" };
+  return { ...inMoles, amount: { value: tidy(amountToG(inMoles)), unit: "g" } };
+};
+
 /** Contents after one reaction: reactants out, products in, gas gone. */
 function applyReaction(contents: LabContent[], step: SimulationResult): LabContent[] {
   // One stirred solution: a single amount of water, solutes listed by amount.
@@ -161,11 +171,12 @@ function applyReaction(contents: LabContent[], step: SimulationResult): LabConte
       solids.push(c);
     } else if (c.compoundId === WATER_ID) {
       waterMl += c.volumeMl ?? 0;
-      waterMol += contentMoles(c);
+      waterMol += amountToMol(c);
     } else if (isAqueousLiquid(c)) {
+      // The water carries the volume of the mixture; a pure acid brings no water.
       waterMl += c.volumeMl ?? 0;
-      waterMol += (c.volumeMl ?? 0) / WATER_MOLAR_MASS;
-      solutes.set(c.compoundId, (solutes.get(c.compoundId) ?? 0) + contentMoles(c));
+      if (c.phase === "aqueous") waterMol += amountToMol(waterEntry(c.volumeMl ?? 0));
+      solutes.set(c.compoundId, (solutes.get(c.compoundId) ?? 0) + amountToMol(c));
     } else {
       otherLiquids.push(c);
     }
@@ -187,9 +198,9 @@ function applyReaction(contents: LabContent[], step: SimulationResult): LabConte
     }
     for (let i = 0; i < solids.length; i++) {
       if (!(need > 0) || formulaOf(solids[i].compoundId) !== used.formula) continue;
-      const moles = contentMoles(solids[i]);
+      const moles = amountToMol(solids[i]);
       const take = Math.min(need, moles);
-      solids[i] = { ...solids[i], amount: { value: moles - take, unit: "mol" } };
+      solids[i] = { ...solids[i], ...solid(solids[i].compoundId, moles - take) };
       need -= take;
     }
   }
@@ -204,12 +215,7 @@ function applyReaction(contents: LabContent[], step: SimulationResult): LabConte
     const rec = speciesByFormula(p.formula);
     if (!rec) throw new Error(`No species record for product ${p.formula}`);
     if (p.phase === "s") {
-      formed.push({
-        compoundId: rec.id,
-        amount: { value: p.moles, unit: "mol" },
-        phase: "solid",
-        precipitate: true,
-      });
+      formed.push({ ...solid(rec.id, p.moles), precipitate: true });
     } else {
       solutes.set(rec.id, (solutes.get(rec.id) ?? 0) + p.moles);
     }
@@ -226,20 +232,8 @@ function applyReaction(contents: LabContent[], step: SimulationResult): LabConte
       });
     }
   }
-  for (const s of [...solids, ...formed]) {
-    if (!(contentMoles(s) > MOLE_EPS)) continue;
-    const same = out.findIndex(
-      (x) => x.phase === "solid" && x.compoundId === s.compoundId && !x.precipitate === !s.precipitate,
-    );
-    const amount = { value: tidy(contentMoles(s)), unit: "mol" as const };
-    if (same >= 0) {
-      amount.value = tidy(contentMoles(out[same]) + amount.value);
-      out[same] = { ...out[same], amount };
-    } else {
-      out.push({ ...s, amount: s.amount.unit === "mol" ? amount : s.amount });
-    }
-  }
-  out.push(...otherLiquids);
+  const settledSolids = [...solids, ...formed].filter((c) => amountToMol(c) > MOLE_EPS);
+  out.push(...mergeContents([], settledSolids), ...otherLiquids);
   if (waterMl > 0 || waterMol > MOLE_EPS) {
     out.push({
       compoundId: WATER_ID,

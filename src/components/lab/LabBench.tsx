@@ -5,20 +5,21 @@
  * bench surface. Selection, drag-to-move, and pour-target highlighting
  * are all driven by workspace state.
  */
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { LabItem } from "@/domain/types";
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { VesselGlyph } from "./VesselGlyph";
 import type { VesselVisual } from "./visuals";
 import { useI18n, useL } from "@/i18n/I18nProvider";
-import { itemName } from "./names";
+import { formatC, formatMl } from "@/engines/bench/format";
+import { itemName } from "@/engines/bench/names";
 
 export interface LabBenchProps {
   items: LabItem[];
   selectedId: string | null;
   /** Visual state per item derived from contents + engine analysis. */
   visuals: Record<string, VesselVisual>;
-  /** When set, other containers are highlighted as pour targets. */
+  /** When set, choosing another container pours into it. */
   pourSourceId: string | null;
   onSelect: (id: string) => void;
   onMove: (id: string, x: number, y: number) => void;
@@ -39,52 +40,50 @@ export function LabBench({
   const L = useL();
   const { locale } = useI18n();
   const benchRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
 
-  const canReceive = (item: LabItem) =>
+  const isPourTarget = (item: LabItem) =>
     pourSourceId !== null && pourSourceId !== item.instanceId && isContainer(item.equipmentId);
 
-  /** Click, tap or Enter: receive the pour when one is pending, else select. */
-  const activate = (item: LabItem) =>
-    canReceive(item) ? onPourTarget(item.instanceId) : onSelect(item.instanceId);
+  /** Click, tap, Enter or Space. */
+  const choose = (item: LabItem) =>
+    isPourTarget(item) ? onPourTarget(item.instanceId) : onSelect(item.instanceId);
 
   const onPointerDown = (e: React.PointerEvent, item: LabItem) => {
-    if (canReceive(item)) return; // the click that follows completes the pour
+    if (isPourTarget(item)) return; // poured into on click, not dragged
     const rect = benchRef.current?.getBoundingClientRect();
     if (!rect) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = {
+    setDrag({
       id: item.instanceId,
       dx: (e.clientX - rect.left) / rect.width - item.x / 100,
       dy: (e.clientY - rect.top) / rect.height - item.y / 100,
       moved: false,
-    };
+    });
     onSelect(item.instanceId);
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
-    const d = drag.current;
+    if (!drag) return;
     const rect = benchRef.current?.getBoundingClientRect();
-    if (!d || !rect) return;
-    const x = ((e.clientX - rect.left) / rect.width - d.dx) * 100;
-    const y = ((e.clientY - rect.top) / rect.height - d.dy) * 100;
-    if (!d.moved) {
-      const item = items.find((i) => i.instanceId === d.id);
+    if (!rect) return;
+    const x = ((e.clientX - rect.left) / rect.width - drag.dx) * 100;
+    const y = ((e.clientY - rect.top) / rect.height - drag.dy) * 100;
+    if (!drag.moved) {
+      const item = items.find((i) => i.instanceId === drag.id);
       if (!item) return;
       if (Math.abs(x - item.x) < 1 && Math.abs(y - item.y) < 1) return;
+      setDrag({ ...drag, moved: true });
     }
-    onMove(d.id, Math.max(1, Math.min(94, x)), Math.max(4, Math.min(90, y)));
-    d.moved = true;
+    onMove(drag.id, Math.max(1, Math.min(94, x)), Math.max(4, Math.min(90, y)));
   };
 
-  const endDrag = () => {
-    drag.current = null;
-  };
+  const endDrag = () => setDrag(null);
 
   return (
     <div
       ref={benchRef}
-      className="lab-bench-surface relative w-full h-full min-h-[380px] rounded-xl border border-border overflow-hidden select-none"
+      className="lab-bench-surface @container relative w-full h-full min-h-[420px] lg:min-h-[520px] rounded-xl border border-border overflow-hidden select-none touch-none"
       role="application"
       aria-label="Laboratory workbench"
       data-testid="lab-bench"
@@ -142,7 +141,6 @@ export function LabBench({
 
       {items.map((item) => {
         const eq = EQUIPMENT_BY_ID[item.equipmentId];
-        const label = itemName(item, locale);
         const v = visuals[item.instanceId] ?? {
           volumeMl: 0,
           color: "rgba(148, 197, 233, 0.45)",
@@ -163,10 +161,11 @@ export function LabBench({
         };
         const selected = item.instanceId === selectedId;
         const isPourSource = item.instanceId === pourSourceId;
+        const name = itemName(item, locale);
         return (
           <div
             key={item.instanceId}
-            className={`absolute w-[74px] sm:w-[116px] touch-none cursor-grab active:cursor-grabbing${
+            className={`absolute cursor-grab active:cursor-grabbing${
               item.temperatureC >= 60
                 ? " lab-hot"
                 : item.temperatureC > 26 || v.exothermic
@@ -177,22 +176,21 @@ export function LabBench({
               left: `${item.x}%`,
               top: `${item.y}%`,
               transform: "translate(-50%, -30%)",
+              // Four stand side by side, so on a narrow bench they are drawn smaller.
+              width: "min(116px, 21cqw)",
               zIndex: selected ? 20 : isPourSource ? 15 : 10,
             }}
             onPointerDown={(e) => onPointerDown(e, item)}
-            onClick={() => activate(item)}
+            onClick={() => choose(item)}
             data-testid={`bench-item-${item.equipmentId}`}
           >
-            {(isPourSource || canReceive(item)) && (
-              <div
-                className="absolute -top-5 left-0 right-0 text-center text-[10px] font-medium text-amber-300"
-                data-testid={isPourSource ? "pour-source" : "pour-target"}
-              >
-                {isPourSource ? L("pouring from", "এখান থেকে") : L("pour here", "এখানে ঢালুন")}
+            {isPourSource && (
+              <div className="absolute -top-6 left-0 right-0 text-center text-[10px] font-medium text-amber-300">
+                {L("tap destination", "গন্তব্য ট্যাপ করুন")}
               </div>
             )}
             <svg
-              viewBox="0 0 120 160"
+              viewBox="0 -5 120 160"
               className="block w-full h-auto"
               aria-hidden="true"
             >
@@ -208,26 +206,27 @@ export function LabBench({
                 precipitateColor={v.precipitateColor}
                 precipitateG={v.precipitateG}
                 exothermic={v.exothermic}
-                label={label}
+                label={name}
                 phStripColor={v.phStripColor ?? null}
                 reactionGlow={v.reactionGlow}
               />
             </svg>
             {/* Phase-7 a11y: transparent overlay button carries the accessible
                 name (glyph readings stay decorative) and gives native keyboard
-                activation; its clicks reach the handler of the item around it. */}
+                activation. Its clicks, like those on the drawing, reach the
+                wrapper above. */}
             <button
               type="button"
-              className="absolute inset-0 cursor-[inherit] rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-              aria-label={`${label}, ${Math.round(v.volumeMl)} mL, ${Math.round(
-                item.temperatureC,
-              )} °C${selected ? ", selected" : ""}`}
+              className="absolute inset-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+              aria-label={`${name}, ${formatMl(v.volumeMl)} mL, ${formatC(item.temperatureC)} °C${
+                selected ? L(", selected", ", নির্বাচিত") : ""
+              }`}
             />
             <div
-              className={`min-h-[2.5em] text-[10px] leading-tight text-center line-clamp-2 ${selected ? "text-sky-300" : "text-text-faint"}`}
-              title={label}
+              className={`text-[10px] leading-[1.15] text-center line-clamp-3 break-words ${selected ? "text-sky-300" : "text-text-faint"}`}
+              title={name}
             >
-              {label}
+              {name}
             </div>
           </div>
         );

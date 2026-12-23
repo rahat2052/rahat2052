@@ -14,11 +14,15 @@ Physics and Biology are honest "coming later" stubs (no simulated behavior is fa
   - **Searchable chemical inventory** (68 sourced compounds: acids, bases, salts,
     metals, indicators, solvents, oxides and organics) with formula, molar mass, state,
     solubility, safety and model data
-  - **Add** solids (g/mol), solutions (M × mL) or liquids (mL); **pour** all or a
-    measured part between containers; **mix**, titrate, filter; heat/cool;
-    clear/remove; **undo/redo**; save & reopen locally
+  - **Add** solids (g/mol), solutions (M × mL) or liquids (mL)
+  - **Laboratory operations**: pour a chosen volume, combine containers, stir and
+    dissolve, read volumes off each vessel's own scale, heat, cool, set a temperature,
+    filter, titrate, empty, and **repeat** any of them. Impossible operations are refused
+    with the reason, mass and amounts are conserved, and every step is written in a lab
+    notebook ([docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md))
   - Substances **react when they meet**: products replace reactants in the
     container, gas escapes, the temperature changes
+  - **Undo/redo**; save & reopen locally
   - **Right properties panel** + **bottom analysis panel** (live volume,
     temperature, pH, color chips + observations, calculated quantities,
     warnings, limitations); a particle mini-view uses engine product/unreacted moles and
@@ -59,9 +63,9 @@ npm run dev        # http://localhost:3000
 Other commands:
 
 ```bash
-npm test           # 494 unit tests
-npx vitest run      # full suite: 559 tests (494 unit + 65 integration; 26 files)
-npm run test:browser  # 33 real-Chromium journeys (needs `npm run build` + start)
+npm test           # NNU unit tests
+npx vitest run      # full suite: NNT tests (NNU unit + NNI integration; NNF files)
+npm run test:browser  # 41 real-Chromium journeys (needs `npm run build` + start)
 npm run test:workflow # the lab workflow with real clicks and taps (same server)
 node scripts/phase7-audit.mjs  # 51 checks: layout, touch, accessibility, security (same server)
 npm run typecheck  # tsc --noEmit
@@ -77,6 +81,7 @@ npm run build      # production build (next build)
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, data flow, state, rendering decisions |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Milestones and acceptance criteria |
 | [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | What is done / in progress / deferred |
+| [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md) | Every bench operation: effect, limits, model assumptions and their error |
 | [docs/SCIENTIFIC_VALIDATION.md](docs/SCIENTIFIC_VALIDATION.md) | Equations, assumptions, test-verified reference values |
 | [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | Dataset provenance and licenses |
 | [docs/SECURITY.md](docs/SECURITY.md) | Data handling, privacy, threat notes |

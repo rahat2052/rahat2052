@@ -25,10 +25,10 @@ const resetStorage = async () => {
   const client = await page.createCDPSession().catch(() => null);
   if (!client) return;
   await client.send("Network.clearBrowserCookies").catch(() => {});
-  // IndexedDB (saved experiments live under origin http://localhost:3100)
+  // IndexedDB (saved experiments live under the origin being tested)
   await client
     .send("Storage.clearDataForOrigin", {
-      origin: "http://localhost:3100",
+      origin: new URL(BASE).origin,
       storageTypes: "local_storage,session_storage,indexeddb",
     })
     .catch(() => {});
@@ -655,9 +655,8 @@ const selectVesselAt = (testid, index) =>
 
 const readVesselTemp = (testid) =>
   page.evaluate((tid) => {
-    const svg = document.querySelector(`[data-testid="${tid}"] svg`);
-    const m = svg?.textContent?.match(/(\d+(?:\.\d+)?)°C/);
-    return m ? Number(m[1]) : null;
+    const badge = document.querySelector(`[data-testid="${tid}"] [data-testid="vessel-temp"]`);
+    return badge ? Number.parseFloat(badge.textContent) : null;
   }, testid);
 
 await step("17-burner-gradual-heat", async () => {
@@ -682,7 +681,7 @@ await step("17-burner-gradual-heat", async () => {
   );
   if (!reading.includes("25 °C")) throw new Error(`baseline reading: "${reading}"`);
 
-  // Item 6 workflow: stirrer mixes (honest: numbers do not change).
+  // Stirring plain water: nothing to dissolve, the liquid is homogeneous.
   await clickTestId("palette-stirrer");
   await selectVesselAt("bench-item-stirrer", 0);
   await selectOption("tool-target", "Beaker (250 mL)");
@@ -697,9 +696,8 @@ await step("17-burner-gradual-heat", async () => {
   await waitText("Heating:", 20000);
   await page.waitForFunction(
     () => {
-      const svg = document.querySelector('[data-testid="bench-item-beaker"] svg');
-      const m = svg?.textContent?.match(/(\d+(?:\.\d+)?)°C/);
-      return !!m && Number(m[1]) >= 26;
+      const badge = document.querySelector('[data-testid="bench-item-beaker"] [data-testid="vessel-temp"]');
+      return !!badge && Number.parseFloat(badge.textContent) >= 26;
     },
     { timeout: 15000 },
   );
@@ -774,18 +772,18 @@ await step("19-filtration-residue", async () => {
   await selectOption("filter-source", "Beaker A");
   await selectOption("filter-target", "Beaker B");
   await clickTestId("filter-btn");
-  await waitText("residue 0.143 g");
+  await waitText("0.143 g of undissolved solid stayed behind");
 
-  // Source keeps the engine's precipitate as residue; liquid is gone.
+  // Source keeps the precipitate; liquid is gone.
   await selectVesselAt("bench-item-beaker", 0);
-  await waitText("residue (filtered)");
+  await waitText("solid formed by a reaction");
   await waitText("V = 0 mL");
   const srcSolid = await page.evaluate(() => {
     const svg = document.querySelectorAll('[data-testid="bench-item-beaker"] svg')[0];
     const el = svg?.querySelector('[data-testid="vessel-solids"]');
     return el ? el.getAttribute("data-mass-g") : null;
   });
-  if (srcSolid !== "0.143") throw new Error(`source residue mass: ${srcSolid}`);
+  if (srcSolid !== "0.1433") throw new Error(`mass of the solid in the source: ${srcSolid}`);
 
   // Receiving vessel: clear filtrate — no precipitate, ions deducted.
   await selectVesselAt("bench-item-beaker", 1);
@@ -942,7 +940,6 @@ await step("22-palette-categories-why", async () => {
   await setInput("volume-value", "10");
   await clickTestId("add-substance");
   await waitText("HCl + NaOH → NaCl + H2O");
-  await clickTestId("tab-analysis");
 
   // Phase-6 panel: why-block + particles live in the Analysis tab.
   await clickTestId("tab-analysis");
@@ -1218,7 +1215,7 @@ await step("31-mobile-experiment-detail-starts-guide", async () => {
 });
 
 
-await step("24-chemical-selection-units", async () => {
+await step("32-chemical-selection-units", async () => {
   await page.setViewport({ width: 1280, height: 900 });
   await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
   // Journey 23 ends in Bangla; this journey drives the English labels.
@@ -1261,6 +1258,11 @@ await step("24-chemical-selection-units", async () => {
   await clickTestId("add-substance");
   await waitText("Added Zinc");
   await waitText("Totals:");
+  // A mass in kilograms used to bring the page down.
+  await selectOption("solid-unit", "kg");
+  await setInput("solid-value", "0.001");
+  await clickTestId("add-substance");
+  await waitText("(1.13 g)");
   // Concentration/volume unit choices: 100 mM x 0.05 L = 0.1 M x 50 mL.
   await selectOption("add-chem-select", "hcl");
   await selectOption("conc-unit", "mM");
@@ -1272,7 +1274,7 @@ await step("24-chemical-selection-units", async () => {
   await waitText("pH =");
 });
 
-await step("25-chemical-explorer-filter", async () => {
+await step("33-chemical-explorer-filter", async () => {
   await page.goto(`${BASE}/chemicals`, { waitUntil: "networkidle0" });
   await waitText("Chemical Explorer");
   await clickTestId("chemicals-cat-salt");
@@ -1293,6 +1295,366 @@ await step("25-chemical-explorer-filter", async () => {
   });
   await waitText("Density");
   await waitText("Category");
+});
+
+/** Text of one element, by test id. */
+const textOf = (testid) =>
+  page.evaluate((tid) => document.querySelector(`[data-testid="${tid}"]`)?.innerText ?? "", testid);
+
+const expectText = async (testid, needle) => {
+  const text = await textOf(testid);
+  if (!text.includes(needle)) throw new Error(`${testid}: expected "${needle}", got "${text}"`);
+};
+
+/** The language choice is remembered between pages, so set it explicitly. */
+const useLanguage = async (lang) => {
+  await page.evaluate((label) => {
+    [...document.querySelectorAll("button, a")].find((el) => el.textContent.trim() === label).click();
+  }, lang === "bn" ? "বাংলা" : "EN");
+  await page.waitForFunction((l) => document.documentElement.lang === l, { timeout: 5000 }, lang);
+};
+
+await step("34-two-containers-combined", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await useLanguage("en");
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+
+  // Beaker A: 50 mL of 1 M salt solution, left at 25 °C.
+  await selectVesselAt("bench-item-beaker", 0);
+  await selectOption("add-chem-select", "nacl");
+  await selectOption("add-mode", "solution");
+  await setInput("conc-value", "1");
+  await setInput("volume-value", "50");
+  await clickTestId("add-substance");
+  await expectText("props-info", "Added Sodium chloride (50 mL of 1 M solution) to Beaker A.");
+
+  // Beaker B: 100 mL of water, warmed to 70 °C.
+  await selectVesselAt("bench-item-beaker", 1);
+  await selectOption("add-chem-select", "h2o");
+  await setInput("volume-value", "100");
+  await clickTestId("add-substance");
+  await setInput("temp-input", "70");
+  await clickTestId("temp-apply");
+  await expectText("props-info", "Set Beaker B to 70 °C.");
+
+  // Combine A into B: the receiving container is shown with the balanced result.
+  await selectVesselAt("bench-item-beaker", 0);
+  await clickTestId("combine-btn");
+  await expectText("props-title", "Beaker B");
+  await expectText("props-info", "Combined Beaker A into Beaker B, now 150 mL, 55 °C.");
+  await expectText("props-state", "152.922 g");
+  await expectText("mix-state", "Not stirred yet");
+  await clickTestId("stir-here-btn");
+  await expectText("mix-state", "evenly mixed");
+  await page.screenshot({ path: `${SHOTS}/34-combined.png` });
+
+  // The result line sits outside the scroll area, so it is on screen without scrolling.
+  const visible = await page.evaluate(() => {
+    const r = document.querySelector('[data-testid="props-info"]').getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= window.innerHeight;
+  });
+  if (!visible) throw new Error("the result of the operation is off screen");
+
+  // Undo brings both containers back.
+  await clickTestId("undo-btn");
+  await clickTestId("undo-btn");
+  await expectText("props-state", "100 / 250 mL");
+  await selectVesselAt("bench-item-beaker", 0);
+  await expectText("props-state", "50 / 250 mL");
+});
+
+await step("35-measure-pour-repeat-empty", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await waitText("The bench is empty");
+  await clickTestId("palette-beaker");
+  await selectOption("add-chem-select", "h2o");
+  await setInput("volume-value", "70");
+  await clickTestId("add-substance");
+  await clickTestId("palette-measuring-cylinder");
+  await selectVesselAt("bench-item-beaker", 0);
+
+  // Pour a chosen volume, twice, then hit the limit.
+  await setInput("transfer-volume", "30");
+  await clickTestId("transfer-btn");
+  await expectText("props-title", "Measuring cylinder (100 mL)");
+  await expectText("props-info", "Poured 30 mL");
+  await clickTestId("repeat-btn");
+  await expectText("log-latest", "Poured 30 mL");
+  await clickTestId("repeat-btn");
+  await expectText("log-error", "Only 10 mL is available to pour.");
+
+  // The cylinder reads what was poured; it cannot be heated.
+  await clickTestId("measure-btn");
+  await expectText("props-info", "60 ± 0.5 mL");
+  await expectText("temp-unsupported", "not heated or cooled");
+
+  // Dissolve a weighed solid, then empty the container.
+  await selectVesselAt("bench-item-beaker", 0);
+  await selectOption("add-chem-select", "nacl");
+  await setInput("solid-value", "5");
+  await clickTestId("add-substance");
+  await clickTestId("stir-here-btn");
+  await expectText("props-info", "3.6 g of Sodium chloride dissolved. 1.4 g of Sodium chloride stayed solid");
+  await clickTestId("clear-contents");
+  await expectText("props-info", "Emptied Beaker (250 mL) (10 mL, 15 g discarded).");
+  await clickTestId("log-toggle");
+  await expectText("log-list", "1.");
+  await expectText("model-assumptions", "Volumes add up exactly");
+});
+
+await step("36-operations-on-a-phone", async () => {
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+  await selectVesselAt("bench-item-beaker", 0);
+  await clickTestId("sheet-properties");
+  await page.waitForSelector('[data-testid="add-chem-select"]', { visible: true, timeout: 5000 });
+
+  /**
+   * Reach a control the way a finger does: swipe the panel until the control is
+   * on screen, then tap it. (scrollIntoView would also move boxes that touch cannot.)
+   */
+  const swipe = async (dy) => {
+    const y0 = dy < 0 ? 680 : 440;
+    const finger = await page.touchscreen.touchStart(195, y0);
+    for (let i = 1; i <= 10; i++) {
+      await finger.move(195, y0 + (dy * i) / 10);
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    await finger.end();
+    await new Promise((r) => setTimeout(r, 300));
+  };
+  const tap = async (testid) => {
+    for (let swipes = 0; swipes < 14; swipes++) {
+      const spot = await page.evaluate((tid) => {
+        const r = document.querySelector(`[data-testid="${tid}"]`).getBoundingClientRect();
+        const x = r.x + r.width / 2;
+        const y = r.y + r.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        return { x, y, hit: !!hit?.closest(`[data-testid="${tid}"]`) };
+      }, testid);
+      if (spot.hit) return page.touchscreen.tap(spot.x, spot.y);
+      await swipe(spot.y > 560 ? -160 : 160);
+    }
+    throw new Error(`${testid} cannot be reached by swiping on a phone`);
+  };
+
+  await selectOption("add-chem-select", "h2o");
+  await setInput("volume-value", "40");
+  await tap("add-substance");
+  await expectText("props-info", "Added Water (40 mL)");
+  await setInput("transfer-volume", "15");
+  await tap("transfer-btn");
+  // The analysis of the receiving container opens; its panel has the result.
+  await expectText("analysis-panel", "V = 15 mL");
+  await tap("close-analysis-sheet");
+  await tap("sheet-properties");
+  await expectText("props-info", "Poured 15 mL from Beaker A into Beaker B.");
+  await tap("props-repeat");
+  await expectText("props-state", "30 / 250 mL");
+  await page.screenshot({ path: `${SHOTS}/36-phone-panel.png` });
+
+  // Back to Beaker A, by tapping it on the bench.
+  await tap("close-properties-sheet");
+  const beakerA = await page.$eval('[data-testid="bench-item-beaker"] svg', (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await page.touchscreen.tap(beakerA.x, beakerA.y);
+  await tap("sheet-properties");
+  await expectText("props-title", "Beaker A");
+  await tap("heat-btn");
+  await expectText("props-info", "Heated Beaker A to 35 °C.");
+  await tap("combine-btn");
+  await expectText("analysis-panel", "V = 40 mL");
+  await expectText("analysis-panel", "T = 27.5 °C");
+  await tap("close-analysis-sheet");
+  await tap("sheet-properties");
+  await expectText("props-info", "Combined Beaker A into Beaker B, now 40 mL, 27.5 °C.");
+  await tap("clear-contents");
+  await expectText("props-info", "Emptied Beaker B");
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  if (overflow > 0) throw new Error(`page scrolls sideways by ${overflow}px`);
+});
+
+await step("37-operations-in-bangla", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await useLanguage("bn");
+  await clickTestId("palette-beaker");
+  await selectOption("add-chem-select", "h2o");
+  await setInput("volume-value", "50");
+  await clickTestId("add-substance");
+  await expectText("props-info", "যোগ করা হয়েছে");
+  await clickTestId("palette-beaker");
+  await expectText("props-title", "বিকার (২৫০ মিলি) #2");
+  await clickTestId("heat-btn"); // empty container: refused, in Bangla
+  await expectText("props-error", "পাত্রটি খালি");
+  await selectVesselAt("bench-item-beaker", 0);
+  await clickTestId("combine-btn");
+  await expectText("props-info", "একত্র করা হয়েছে");
+  await expectText("log-latest", "একত্র করা হয়েছে");
+
+  // No English sentence may be left in the operation controls.
+  const english = await page.evaluate(() => {
+    const ids = ["transfer-h", "mix-h", "temp-h", "log-h"];
+    return ids
+      .map((id) => document.getElementById(id)?.closest("section")?.innerText ?? `missing ${id}`)
+      .join("\n")
+      .split("\n")
+      .filter((line) => /[A-Za-z]{4,}/.test(line));
+  });
+  if (english.length > 0) throw new Error(`English left in Bangla mode: ${JSON.stringify(english)}`);
+  await useLanguage("en");
+});
+
+await step("38-side-panel-stays-in-place", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  await clickTestId("palette-beaker");
+  const footerInSight = () =>
+    page.$eval('[data-testid="props-footer"]', (el) => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= window.innerHeight + 1;
+    });
+  const panelBox = () =>
+    page.evaluate(() => {
+      const r = document.querySelector('[data-testid="props-title"]').closest(".lab-side-panel").getBoundingClientRect();
+      return { x: Math.round(r.x), w: Math.round(r.width) };
+    });
+  const before = await panelBox();
+  // Results and the buttons below them are on screen before and after scrolling down.
+  for (const y of [0, 150, 400]) {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    if (!(await footerInSight())) throw new Error(`the panel's result line is off screen at scroll ${y}`);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // Picking a chemical fills in the form; the panel must not jump over the bench.
+  await clickButton("Chemicals");
+  await page.waitForSelector('[data-testid="chem-hcl"]', { timeout: 5000 });
+  await clickTestId("chem-hcl");
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="add-chem-select"]').value === "hcl",
+    { timeout: 5000 },
+  );
+  const after = await panelBox();
+  if (after.x !== before.x || after.w !== before.w) {
+    throw new Error(`panel moved: ${JSON.stringify({ before, after })}`);
+  }
+});
+
+await step("39-analysis-follows-every-pour", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  const addSolution = async (id, molarity, ml) => {
+    await selectOption("add-chem-select", id);
+    await selectOption("add-mode", "solution");
+    await setInput("conc-value", molarity);
+    await setInput("volume-value", ml);
+    await clickTestId("add-substance");
+  };
+  await clickTestId("palette-beaker");
+  await addSolution("agno3", "0.1", "50");
+  await clickTestId("palette-conical-flask");
+  await addSolution("nacl", "0.1", "50");
+
+  // Pour 10 mL of silver nitrate into the salt, twice.
+  await selectVesselAt("bench-item-beaker", 0);
+  await setInput("transfer-volume", "10");
+  await clickTestId("transfer-btn");
+  await clickTestId("props-repeat");
+  await expectText("props-info", "Poured 10 mL");
+
+  // The overview is about the flask as it is now: 2 mmol AgCl = 0.2866 g.
+  await selectVesselAt("bench-item-conical-flask", 0);
+  await expectText("result-calculated", "0.2866");
+  const layer = await page.$eval(
+    '[data-testid="bench-item-conical-flask"] [data-testid="precipitate-layer"]',
+    (el) => Number(el.dataset.massG),
+  );
+  if (layer !== 0.2866) throw new Error(`the bench shows ${layer} g of precipitate, expected 0.2866`);
+
+  // The history has one line per pour, newest first, with the amount readable.
+  await clickTestId("tab-history");
+  const lines = await page.$$eval('[data-testid^="history-entry-"]', (els) =>
+    els.map((el) => ({ text: el.innerText, cut: el.scrollWidth > el.clientWidth })),
+  );
+  const pours = lines.filter((l) => l.text.includes("precipitate"));
+  if (pours.length !== 2 || !pours[0].text.includes("0.287 g") || !pours[1].text.includes("0.143 g")) {
+    throw new Error(`history does not follow the pours: ${JSON.stringify(lines)}`);
+  }
+  if (lines.some((l) => l.cut)) throw new Error("a history line is cut off");
+  // A line leads back to its container.
+  await page.$$eval('[data-testid^="history-entry-"]', (els) => els.at(-1).click());
+  await expectText("props-title", "Beaker (250 mL)");
+});
+
+await step("40-saved-bangla-on-a-slow-device", async () => {
+  // The site header hydrates last. On a slow device the saved language used to
+  // arrive first, and React threw the server's header away (error #418).
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
+  await useLanguage("bn");
+  const seen = issues.length;
+  const cdp = await page.createCDPSession();
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  for (const path of ["/", "/lab", "/", "/lab", "/", "/lab", "/", "/lab", "/", "/lab"]) {
+    await page.goto(`${BASE}${path}`, { waitUntil: "load" });
+    await page.waitForFunction(() => document.documentElement.lang === "bn", { timeout: 20000 });
+    await page.waitForFunction(
+      () => document.querySelector("header")?.innerText.includes("ইউনিভার্সাল"),
+      { timeout: 20000 },
+    );
+  }
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await cdp.detach();
+  const errors = issues.slice(seen);
+  if (errors.length > 0) {
+    throw new Error(`${errors.length} of 10 loads logged an error: ${errors[0].text.slice(0, 90)}`);
+  }
+  await useLanguage("en");
+});
+
+await step("41-vessels-stand-apart-on-every-screen", async () => {
+  // Phone, small phone, tablet, small laptop (a narrow bench between two panels), desktop.
+  for (const [width, height] of [[390, 844], [320, 640], [820, 1180], [1024, 768], [1440, 900]]) {
+    const touch = width < 1000;
+    await page.setViewport({ width, height, isMobile: touch, hasTouch: touch });
+    await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+    for (const id of ["beaker", "beaker", "conical-flask", "measuring-cylinder", "burette", "test-tube", "beaker", "evaporating-dish"]) {
+      await clickTestId(`palette-${id}`);
+    }
+    const problems = await page.evaluate(() => {
+      const bench = document.querySelector('[data-testid="lab-bench"]').getBoundingClientRect();
+      const boxes = [...document.querySelectorAll('[data-testid^="bench-item-"]')].map((el) => ({
+        name: el.lastElementChild.textContent,
+        cut: el.lastElementChild.scrollHeight > el.lastElementChild.clientHeight + 1,
+        ...el.getBoundingClientRect().toJSON(),
+      }));
+      const found = boxes.length === 8 ? [] : [`${boxes.length} vessels`];
+      boxes.forEach((a, i) => {
+        if (a.cut) found.push(`the name of ${a.name} is cut off`);
+        if (a.left < bench.left || a.right > bench.right || a.top < bench.top || a.bottom > bench.bottom) {
+          found.push(`${a.name} sticks out of the bench`);
+        }
+        for (const b of boxes.slice(i + 1)) {
+          const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (across > 1 && down > 1) found.push(`${a.name} covers ${b.name}`);
+        }
+      });
+      return found;
+    });
+    await page.screenshot({ path: `${SHOTS}/41-bench-${width}.png` });
+    if (problems.length > 0) throw new Error(`${width}×${height}: ${problems.join("; ")}`);
+  }
+  await page.setViewport({ width: 1280, height: 900 });
 });
 
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));

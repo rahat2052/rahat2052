@@ -3,39 +3,87 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
-## [Unreleased] — 2026-12-22 (working laboratory, engine `chem-sim/1.1.0`)
+## [Unreleased] — 2026-12-23 (reactions change the container, engine `chem-sim/1.1.0`)
 
 Root causes, tested experiments and limitations are in `PROJECT_PROGRESS.md`.
 
 ### Added
-- `executeExperiment`: carries out every supported reaction in a container and returns its new
-  contents, temperature, released gases and a structured result. Adding, pouring, mixing,
-  titrating and filtering use it, so products now replace reactants.
-- Species registry for products that are not on the shelf (AgCl, K₂SO₄, Cu(OH)₂ …).
-- Mix button, measured pours, pouring by tapping the receiver, amounts in moles, feedback next to
-  the button, bilingual error messages.
+- **Reactions are carried out in the container.** After every operation that brings substances
+  together, `performAndReact` (`src/engines/bench/react.ts`) replaces reactants by products, lets
+  gas escape and sets the new temperature, using `executeExperiment` in the chemistry engine. The
+  operation and its reaction are one undo step and one notebook line.
+- Records for products that are not on the shelf (AgCl, K₂SO₄, Cu(OH)₂ …).
 - Rules: strong acid + salt of a weak acid, bicarbonate + strong base, calcium in any solution,
   CO₂ from HNO₂ and H₂SO₃; pH of buffers and of saturated hydroxides.
 - `not-modeled` with a reason for combinations that are known to react but are not covered.
 - `npm run test:workflow`: the lab workflow with real clicks and taps at two screen sizes.
 
 ### Fixed
-- On phones, "Add to container" was below the edge of the sheet and could not be scrolled to.
-- With the chemical list open, the page was almost eight screens tall on a laptop.
-- Solids could not be poured, and mixtures took the hotter vessel's temperature.
-- Acids and ammonia are added as solutions only: as a plain volume, 10 mL of ammonia counted as
-  0.53 mol instead of 0.145 mol.
+- Filtering lost the dissolved by-product, and refused a precipitate with two possible sources.
 - Precipitates below Ksp or between dry solids, "dissolved" solids that were in excess, wrong
   products and pH values (details in `docs/SCIENTIFIC_VALIDATION.md`).
-- One continuous heating is a single undo step instead of dozens.
+- Turning the mouse wheel over a number field changed the number instead of scrolling the panel.
 - The bar chart of species drew no bars.
-- The lab, My Experiments and the site header were wider than a phone screen. The audit script
-  could not see it, because `innerWidth` grows with content that is too wide.
+- `isSupportedPair()` disagreed with the engine on 125 of 2,278 pairs; it now asks the engine.
 
 ### Changed
+- The bench shows gas and precipitate once substances are mixed, not already in a prepared set-up.
 - `coverage-matrix.snapshot.tsv` was regenerated after review: 474 of 2,278 lines differ.
 - Two visual tests now use enough acid for zinc to dissolve completely.
 - Sessions saved with `chem-sim/1.0.0` without a result are recalculated by the current engine.
+
+## [Unreleased] — 2026-12-22 (Laboratory operations)
+
+The "Phase 4" of the current project brief. Entries below use the older numbering.
+
+### Added
+- **Bench engine** (`src/engines/bench/`): one pure function, `performOperation`, applies every
+  laboratory operation or refuses it with the reason, in English and Bangla.
+- **Pour a chosen volume**, from the list or into a vessel tapped on the bench, **combine** two
+  containers (liquid, solids and residue), **stir** (dissolves solids up to their recorded
+  solubility), **read a volume** off the vessel's own scale with its uncertainty, **set an exact
+  temperature**, **empty** a container.
+- **Lab notebook** under the bench: every operation, newest first, each with a repeat button, and
+  the list of model assumptions. Saved with the bench; undo and redo include it.
+- Limits: chemicals only in forms that exist, no solution stronger than can be made, solids take
+  up room, measuring glassware is not heated, narrow vessels are not stirred and take no solids.
+- Room-temperature solubility for nine salts, strengths of concentrated reagents, and the liquid
+  range of water, ethanol and acetic acid, with sources.
+- Scale marks on the glass now sit at their true volume; the conical flask fills to scale.
+- [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md); browser journeys 34–41.
+
+### Fixed
+- Pouring kept the warmer of the two temperatures; it is now the volume-weighted average, and
+  adding room-temperature stock cools a hot container.
+- Hydrochloric acid dried to "solid HCl"; it now leaves as vapour.
+- "Sodium chloride solution" from the shelf was not recognised as dissolved sodium chloride, so
+  it showed no reaction with silver nitrate.
+- Two beakers had the same name. They are now numbered.
+- On phones the properties sheet could not be scrolled; on desktop the result of an operation was
+  below the window.
+- Undo dropped the selection; dragging an item or running the burner used up the undo history.
+- **Adding a solid in kg stopped the lab page** ("Unsupported amount unit kg").
+- **Precipitation looked at the first stock of a salt only**: a dilute stock followed by a strong
+  one was reported as "no precipitate". `concentrationFromContainer` had the same fault, used the
+  solute's own share of the liquid, and read mmol as nothing.
+- Titration: the equivalence volume ignored the OH⁻ count of a base in the flask and the H⁺ count
+  of an acid titrant (Ba(OH)₂ with HCl gave 25 mL instead of 50, NaOH with H₂SO₄ 25 instead of 12.5).
+- The analysis history showed only the first of several pours into the same vessel.
+- A new item was placed by counting the others, so after removing one it could land on another.
+- On phones and 1024 px laptops the vessels covered each other's names; phones scrolled sideways.
+- With Bangla saved, pages logged a hydration error on slow devices (now guarded by a unit test
+  and journey 40). In Bangla, "base" and "solid" were translated with the wrong words.
+
+### Changed
+- Two stocks of one chemical stay on separate lines until the liquid is stirred, then merge.
+- After a combine, as after a pour, the receiving container is selected.
+- With more than two containers on the bench the receiving one has to be chosen.
+- Mass of a solution now includes the solute (50 mL of 0.1 M HCl: 50.182 g).
+- Empty containers can no longer be heated; temperatures stay within 0–100 °C, also for solids. A
+  temperature outside that range is refused with the reason instead of being moved to the limit.
+- One earlier test asserted an impossible state (solid HCl) and was corrected.
+- Quality gates: **612/612 tests across 26 files**, **41/41 real-browser journeys**, **51/51
+  audit checks**, `tsc` 0, eslint 0, and production build passes.
 
 ## [Unreleased] — 2026-12-22 (Chemical selection & management — user-requested Phase 3)
 
@@ -65,7 +113,7 @@ Root causes, tested experiments and limitations are in `PROJECT_PROGRESS.md`.
   salts, Mg/Fe/Cu/Zn…), solubilities for KI/KBr/Pb(NO₃)₂/Al(OH)₃; pinned nulls
   (CO₂/CaO/SiO₂/urea) unchanged. Broken `zncl2 → exp-zn-hcl` link fixed.
 - **Tests**: `tests/unit/chemical-management.test.ts` (40) +
-  `tests/integration/chemical-selection.test.tsx` (8); browser journeys 24–25
+  `tests/integration/chemical-selection.test.tsx` (8); browser journeys 32–33
   (selection snap-back regression + Explorer filter/density).
 
 ### Fixed

@@ -68,7 +68,7 @@ export function validateInput(input: ExperimentInput): EngineValidation {
   // Phase-7 audit hardening: runtime data (restored saves, tampered IndexedDB)
   // bypasses the type system — reject unsupported units/phases as honest
   // validation errors instead of letting substanceMoles()/phaseLabel() throw.
-  const SUPPORTED_UNITS = new Set(["mol", "mmol", "g", "mg", "M"]);
+  const SUPPORTED_UNITS = new Set(["mol", "mmol", "g", "mg", "kg", "M"]);
   const SUPPORTED_PHASES = new Set(["solid", "liquid", "gas", "aqueous"]);
   for (const s of input.substances) {
     if (!resolveSpecies(s.compoundId)) {
@@ -134,12 +134,18 @@ function phaseLabel(phase: SubstancePhase): PhaseLabel {
  * from those inputs. No product set is invented.
  */
 function untouchedInputs(input: ExperimentInput): SimulationResult["unreacted"] {
-  return input.substances.flatMap((sub) => {
-    const compound = resolveSpecies(sub.compoundId);
-    if (!compound) return [];
+  const rows: SimulationResult["unreacted"] = [];
+  for (const sub of input.substances) {
+    const formula = resolveSpecies(sub.compoundId)?.formula;
+    if (!formula) continue;
     const moles = substanceMoles(sub);
-    return moles > 0 ? [{ formula: compound.formula, moles, phase: phaseLabel(sub.phase) }] : [];
-  });
+    if (!(moles > 0)) continue;
+    const phase = phaseLabel(sub.phase);
+    const row = rows.find((r) => r.formula === formula && r.phase === phase);
+    if (row) row.moles += moles;
+    else rows.push({ formula, moles, phase });
+  }
+  return rows;
 }
 
 interface ReactionMatch {

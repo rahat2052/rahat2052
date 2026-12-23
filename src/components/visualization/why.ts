@@ -16,7 +16,7 @@ export interface WhyText {
 const WHY: Record<ReactionType, { en: string; bn: string }> = {
   "acid-base-neutralization": {
     en: "An acid donates H⁺ and a base donates OH⁻; the two combine into water, leaving a dissolved salt in solution.",
-    bn: "অ্যাসিড H⁺ দেয়, ভিত্তি OH⁻ দেয়; দুটি মিলে পানি হয়, আর দ্রবীভূত লবণ দ্রবণে থাকে।",
+    bn: "অ্যাসিড H⁺ দেয়, ক্ষার OH⁻ দেয়; দুটি মিলে পানি হয়, আর দ্রবীভূত লবণ দ্রবণে থাকে।",
   },
   "acid-displacement": {
     en: "The strong acid hands its H⁺ to the anion of the weaker acid, so the weaker acid forms and stays dissolved.",
@@ -24,7 +24,7 @@ const WHY: Record<ReactionType, { en: string; bn: string }> = {
   },
   precipitation: {
     en: "The paired ions exceed the solubility product (Ksp), so an insoluble solid settles out of the solution.",
-    bn: "আয়ন দুটির গুণফল দ্রাবণীয়তার গুণফল (Ksp) ছাড়িয়ে যায়, তাই অদ্রবণীয় ঘন পদার্থ দ্রবণ থেকে বেরিয়ে পড়ে।",
+    bn: "আয়ন দুটির গুণফল দ্রাবণীয়তার গুণফল (Ksp) ছাড়িয়ে যায়, তাই অদ্রবণীয় কঠিন পদার্থ দ্রবণ থেকে বেরিয়ে পড়ে।",
   },
   "metal-acid": {
     en: "The metal sits above hydrogen in the activity series, so it displaces H⁺ from the acid and releases H₂ gas.",
@@ -57,7 +57,7 @@ function sourceOf(result: SimulationResult): { en: string; bn: string } {
   if (result.reactionId?.startsWith("rule-")) {
     return {
       en: "Matched by: the rule engine (solubility, activity series, acid–base rules).",
-      bn: "মিল পাওয়া গেছে: রুল ইঞ্জিন থেকে (দ্রাবণীয়তা, অ্যাক্টিভিটি সিরিজ, অ্যাসিড–ভিত্তি নিয়ম)।",
+      bn: "মিল পাওয়া গেছে: রুল ইঞ্জিন থেকে (দ্রাবণীয়তা, অ্যাক্টিভিটি সিরিজ, অ্যাসিড–ক্ষার নিয়ম)।",
     };
   }
   return {

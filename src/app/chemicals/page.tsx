@@ -9,27 +9,8 @@ import Link from "next/link";
 import { COMPOUNDS, categoryOf, searchCompounds } from "@/data/compounds";
 import { molarMassValue } from "@/engines/chemistry/molar-mass";
 import { useI18n } from "@/i18n/I18nProvider";
+import { CATEGORY_BN, PHASE_BN } from "@/i18n/chemistry-terms";
 import type { CompoundRecord } from "@/domain/types";
-
-const CATEGORY_BN: Record<string, string> = {
-  acid: "অ্যাসিড",
-  base: "ভিত্তি",
-  salt: "লবণ",
-  metal: "ধাতু",
-  indicator: "ইঙ্গিতকারী",
-  solvent: "দ্রাবক",
-  reagent: "বিকারক",
-  oxide: "অক্সাইড",
-  organic: "অর্গানিক",
-  other: "অন্যান্য",
-};
-
-const PHASE_BN: Record<string, string> = {
-  solid: "ঘন",
-  liquid: "তরল",
-  gas: "গ্যাস",
-  unknown: "অজানা",
-};
 
 const HAZARD_BADGE: Record<string, string> = {
   corrosive: "badge-danger",
@@ -195,7 +176,7 @@ export default function ChemicalsPage() {
                         <span className="label">{t("chemicals.solubility")}</span>
                         <p className="mt-0.5">
                           {c.solubilityG100g !== null && c.solubilityG100g !== undefined
-                            ? `${c.solubilityG100g} g / 100 g water (≈25 °C)`
+                            ? `${c.solubilityG100g} g / 100 g water (20–25 °C)`
                             : t("periodic.unavailable")}
                         </p>
                       </div>

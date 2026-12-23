@@ -192,11 +192,11 @@ export function resolveSpecies(id: string): CompoundRecord | undefined {
 /* ------------------------------------------------------------------ */
 
 /**
- * Grams that dissolve per 100 g of water: 0 for metals, oxides and insoluble
- * salts, the recorded value where there is one, and null when none is on record.
+ * Grams that dissolve per 100 g of water: 0 for metals and practically insoluble
+ * substances, the recorded value where there is one, null when none is on record.
  */
 export function solubilityLimit(rec: CompoundRecord): number | null {
-  if (rec.metal || rec.inventoryCategory === "oxide") return 0;
+  if (rec.metal || rec.insoluble) return 0;
   const ksp = KSP_BY_SOLID[rec.formula]?.ksp;
   if (ksp !== undefined && ksp < INSOLUBLE_KSP) return 0;
   const g = rec.solubilityG100g ?? null;

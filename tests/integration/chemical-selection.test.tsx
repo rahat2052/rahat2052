@@ -134,9 +134,8 @@ describe("Phase 3: quantity entry with unit choices", () => {
     const rows = contentsOf(beaker.instanceId).filter((c) => c.compoundId === "nacl");
     expect(rows).toHaveLength(1);
     expect(contentMoles(rows[0], COMPOUND_BY_ID["nacl"])).toBeCloseTo(8 / 58.443, 9);
-    expect(screen.getByTestId("props-contents")).toHaveTextContent("mol");
-    expect(screen.getByTestId("props-totals")).toHaveTextContent("NaCl");
-    expect(screen.getByTestId("props-totals")).toHaveTextContent("8 g");
+    expect(screen.getByTestId("props-contents")).toHaveTextContent("8 g"); // weighed twice, so still a mass
+    expect(screen.getByTestId("props-totals")).toHaveTextContent("NaCl 0.1369 mol (8 g)");
   });
 
   it("concentration mM and volume L convert to the same exact stock", () => {

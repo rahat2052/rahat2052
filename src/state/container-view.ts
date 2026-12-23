@@ -5,7 +5,8 @@
  */
 import type { LabItem, SimulationResult } from "@/domain/types";
 import { runSimulationCached } from "@/engines/chemistry/memo";
-import { engineInputFor, executeExperimentCached } from "@/engines/chemistry/execute";
+import { buildWorkspaceInput } from "@/engines/bench/engine-input";
+import { executeExperimentCached } from "@/engines/chemistry/execute";
 import { MOLE_EPS } from "@/engines/chemistry/simulate";
 
 export interface ContainerView {
@@ -24,7 +25,7 @@ export interface ContainerView {
 
 /** View of a container, or null when it holds nothing the engine can read. */
 export function containerView(item: LabItem): ContainerView | null {
-  const input = engineInputFor(item.contents, item.temperatureC);
+  const input = buildWorkspaceInput(item);
   if (input.substances.length === 0) return null;
   const live = runSimulationCached(input);
 

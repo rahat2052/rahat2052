@@ -7,17 +7,17 @@
  */
 import { useMemo, useState } from "react";
 import { useI18n, useL } from "@/i18n/I18nProvider";
+import { CATEGORY_BN, PHASE_BN } from "@/i18n/chemistry-terms";
 import { EQUIPMENT } from "@/data/equipment";
 import { COMPOUNDS, categoryOf, searchCompounds } from "@/data/compounds";
 import type { CompoundRecord, EquipmentId } from "@/domain/types";
-import { CATEGORY_BN, PHASE_BN } from "./names";
 
 export interface PalettePanelProps {
   onAddEquipment: (id: EquipmentId) => void;
   /** Chemical pick opens the add-to-container flow. */
   onPickChemical: (rec: CompoundRecord) => void;
-  /** Container the chemical goes into; null while there is none on the bench. */
-  target: string | null;
+  /** true when a container is selected (chemical add enabled). */
+  containerSelected: boolean;
   /** Optional close action when rendered as a mobile bottom sheet. */
   onClose?: () => void;
 }
@@ -37,7 +37,7 @@ const CATEGORY_STYLE: Record<string, string> = {
   other: "bg-gray-500/15 text-gray-300",
 };
 
-export function PalettePanel({ onAddEquipment, onPickChemical, target, onClose }: PalettePanelProps) {
+export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected, onClose }: PalettePanelProps) {
   const L = useL();
   const { locale } = useI18n();
   const eqName = (e: (typeof EQUIPMENT)[number]) =>
@@ -58,7 +58,7 @@ export function PalettePanel({ onAddEquipment, onPickChemical, target, onClose }
   }, []);
 
   return (
-    <div className="lab-side-panel flex flex-1 flex-col min-h-0 overflow-hidden">
+    <div className="lab-side-panel flex flex-col h-full min-h-0 overflow-hidden">
       <div className="flex items-center border-b border-border bg-bg/30 p-1.5">
         <div className="flex flex-1" role="tablist" aria-label="Palette">
           {(["equipment", "chemicals"] as Tab[]).map((t) => (
@@ -143,15 +143,11 @@ export function PalettePanel({ onAddEquipment, onPickChemical, target, onClose }
                 </button>
               ))}
             </div>
-            {target ? (
-              <p className="text-[11px] text-text-muted" data-testid="palette-target">
-                {L(`Pick a chemical for: ${target}`, `যে পাত্রের জন্য রসায়ন বাছবেন: ${target}`)}
-              </p>
-            ) : (
+            {!containerSelected && (
               <p className="text-[11px] text-amber-300/90 bg-amber-500/10 rounded-md px-2 py-1.5">
                 {L(
-                  "Place a container on the bench first (Equipment tab). Chemicals go into the selected one.",
-                  "প্রথমে বেঞ্চে একটি পাত্র রাখুন (যন্ত্রপাতি ট্যাব)। রসায়ন নির্বাচিত পাত্রে যায়।",
+                  "Select a container on the bench first — chemicals are added to the selected vessel.",
+                  "প্রথমে বেঞ্চ থেকে একটি পাত্র নির্বাচন করুন — নির্বাচিত পাত্রেই রসায়ন যোগ হয়।",
                 )}
               </p>
             )}
@@ -160,7 +156,7 @@ export function PalettePanel({ onAddEquipment, onPickChemical, target, onClose }
                 <li key={c.id}>
                   <button
                     onClick={() => onPickChemical(c)}
-                    disabled={target === null}
+                    disabled={!containerSelected}
                     className="lab-palette-item w-full px-2.5 py-2.5 text-left disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                     data-testid={`chem-${c.id}`}
                   >

@@ -20,6 +20,8 @@
 │                         stoichiometry → ph → gas-laws →          │
 │                         simulate (one reaction) →                │
 │                         execute (a container, to the end)        │
+│    bench/               contents → limits → operations → react   │
+│                         (pouring, mixing, heating; reactions)    │
 ├─────────────────────────────────────────────────────────────────┤
 │  Data: elements (118) · compounds (68) · equipment (15) ·       │
 │        experiments/tutorials (7) · reactions (15 curated)       │
@@ -28,7 +30,9 @@
 
 ## Principles
 
-1. **Engine owns all science.** UI components never compute chemistry. Every number in the
+1. **Engines own all science.** UI components never compute chemistry or decide whether an
+   operation is possible. The bench engine moves matter and heat; the chemistry engine reads
+   the resulting contents. Every number in the
    workbench (pH, temperature, observations, colors, precipitate/gas visuals) comes from a
    `SimulationResult` computed from the container's actual contents (see *Carrying out an
    experiment*). The 2D scene only *renders* engine
@@ -48,47 +52,57 @@
 `src/state/workspace-store.ts` (zustand) is the single source of truth for the lab:
 
 - `items: LabItem[]` — each with `instanceId`, `equipmentId`, free `x/y` position,
-  `contents: LabContent[]` (species, amount, concentration, phase, liquid `volumeMl`),
-  `temperatureC`, optional `label`, filtration `residue`, and `run` (the starting point of the
-  latest reaction)
-- `past` / `future` — snapshot stacks powering **undo/redo** (capped at 50)
-- `selectedId` — drives the properties + analysis panels
+  `contents: LabContent[]` (compound, amount, concentration, phase, liquid `volumeMl`;
+  one entry per compound and phase), `temperatureC`, `mixed` (stirred since the last
+  addition), optional `label`, and `run` (the starting point of the latest reaction)
+- `past` / `future` — snapshot stacks powering **undo/redo** (capped at 50). One drag, or one
+  session with the burner left on, is one step
+- `log: OperationRecord[]` — the lab notebook: every operation that led to the present bench
+  (capped at 200). It is part of the snapshot, so undo, redo and saving include it
+- `selectedId` — drives the properties + analysis panels; survives undo/redo
 
-Actions: `addEquipment`, `removeItem`, `moveItem` (drag; one undo step), `addSubstance`
-(solid/solution/liquid with capacity checks), `transfer` (all or a measured part; temperature
-from the heat balance), `mix`, `filter`, `deliverTitrant`, `setTemperature` /
-`adjustTemperature`, `clearContents`, `clearWorkspace`, `undo`, `redo`, `loadWorkspace`,
-`tutorialSeed`, `getSnapshot`. A refused action returns `error` and `errorBn` and changes
-nothing.
+**Operations are data.** Everything done to matter is a `LabOperation` value passed to
+`operate(op)`:
+
+```
+operate(op) ─► performAndReact({ items, titration }, op)     (pure, engines/bench)
+                 ├─ performOperation: moves matter and heat, or refuses
+                 │    refused → { ok: false, error, errorBn }  nothing changes
+                 ├─ ChemistryEngine.execute: what has come together reacts
+                 └─ applied → commit() for undo → new items + one notebook line
+repeatOperation(n?) ─► operate(log[n].op)                    same value, same rules
+```
+
+`addSubstance`, `transfer`, `adjustTemperature`, `filter` and `deliverTitrant` are shorthands
+for `operate`. Bench management: `addEquipment`, `removeItem`, `moveItem` (drag), `setLabel`,
+`clearWorkspace`, `undo`, `redo`, `loadWorkspace`, `tutorialSeed`, `getSnapshot`. The operations,
+their limits and the model behind them are described in [LAB_OPERATIONS.md](LAB_OPERATIONS.md).
 
 ## Carrying out an experiment
 
 `executeExperiment(contents, temperatureC)` in `src/engines/chemistry/execute.ts` is the only
-place where the contents of a container react. The store calls it whenever substances meet
-(`addSubstance` with `react`, `transfer`, `mix`, `filter`, `deliverTitrant`) and stores what it
-returns:
+place where the contents of a container react. `performAndReact` (`engines/bench/react.ts`) calls it
+after every operation that brings substances together (add, pour, combine, stir, filter, deliver)
+and puts what it returns into the container:
 
 ```
-contents ─► engineInputFor ─► runSimulation ── nothing reacts ──► dissolve soluble solids
+contents ─► engineInputFor ─► runSimulation ── nothing reacts ──► soluble leftovers dissolve
    ▲                              │ one reaction                        │
    └── reactants out, products ◄──┘                                     ▼
        in, gas released                       { status, result, steps[], final, contents,
-                                                temperatureC, gases, dissolved }
+                                                temperatureC, gases }
 ```
 
 - `species.ts` describes products that are not on the shelf (`formed:AgCl`, `formed:K2SO4` …)
   from their ions, so they can be stored, weighed, poured and react again.
-- `container.ts` holds the arithmetic: merging, splitting, heat balance, dissolving. After a
-  reaction one water entry carries the volume and dissolved species are listed by amount.
+- The arithmetic (merging, splitting, heat balance, dissolving) is `engines/bench/contents.ts`.
+  After a reaction one water entry carries the volume and dissolved species are listed by amount.
 - `run` keeps only the starting point of the latest reaction; `containerView(item)`
   (`src/state/container-view.ts`) recomputes the report from it. The report keeps growing while
   the same reaction continues (a titration) and starts afresh when the sequence matters, for
   example after gas has escaped.
-- `addSubstance` without `react`, tutorial starts and older saved sessions leave reagents
-  unmixed. The panel then says so and shows what mixing will do.
-- `src/domain/chemical-management.ts` holds units, the forms a chemical can be added in, the
-  checks on entries and the merging of equal substances; the store, the form and the engine
-  share it.
+- Tutorial starts and benches saved before reactions were carried out hold reagents that have not
+  reacted yet. The panel then says so and shows what stirring will do.
 
 `src/state/lab-store.ts` (legacy template session) now only carries **tutorial quiz**
 state (`quizAnswers`, `startFromTemplate` for mode/quiz wiring); Experiment Library

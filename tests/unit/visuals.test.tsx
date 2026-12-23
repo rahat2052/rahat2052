@@ -225,6 +225,14 @@ describe("visuals of a reaction that was carried out", () => {
     expect(v.reactionGlow).toBe(0); // that reaction is over
   });
 
+  it("a filtered precipitate stays visible in the dry vessel", () => {
+    const agcl: LabContent = { ...content("formed:AgCl", 0.001, "solid"), precipitate: true };
+    const vessel = itemWith([agcl]);
+    const v = deriveVisuals([vessel], {})[vessel.instanceId];
+    expect(v.solidG).toBeCloseTo(0.1433, 4);
+    expect(v.precipitateG).toBe(0);
+  });
+
   it("the precipitate layer weighs what is in the vessel, in its own colour", () => {
     const v = drawn([content("agno3", 0.002, "aqueous", 20), content("nabr", 0.002, "aqueous", 20)]);
     expect(v.precipitateG).toBeCloseTo(0.002 * 187.77, 3);
@@ -410,6 +418,42 @@ describe("VesselGlyph renders engine numbers", () => {
       />,
     );
     expect(container.textContent).toContain("36.3°C");
+  });
+});
+
+describe("scale marks", () => {
+  it.each([
+    ["beaker", 250],
+    ["conical-flask", 250],
+    ["measuring-cylinder", 100],
+    ["burette", 50],
+    ["pipette", 10],
+  ] as const)("%s: every mark is exactly where the liquid stands at that volume", (equipmentId, capacityMl) => {
+    const glyph = (volumeMl: number) =>
+      render(<VesselGlyph equipmentId={equipmentId} capacityMl={capacityMl} volumeMl={volumeMl} label="v" />);
+    const empty = glyph(0);
+    const marks = empty.getAllByTestId("scale-mark").map((m) => ({
+      ml: Number(m.getAttribute("data-ml")),
+      y: Number(m.getAttribute("data-y")),
+    }));
+    empty.unmount();
+    expect(marks.length).toBeGreaterThanOrEqual(4);
+    for (const { ml, y } of marks) {
+      // A burette's scale counts what has been delivered, from 0 at the top.
+      const { getByTestId, unmount } = glyph(equipmentId === "burette" ? capacityMl - ml : ml);
+      expect(Number(getByTestId("liquid-surface").getAttribute("y1")), `${equipmentId} ${ml} mL`).toBeCloseTo(y, 1);
+      unmount();
+    }
+  });
+
+  it("vessels without a scale show none", () => {
+    for (const equipmentId of ["test-tube", "watch-glass", "evaporating-dish", "dropper"]) {
+      const { queryAllByTestId, unmount } = render(
+        <VesselGlyph equipmentId={equipmentId} capacityMl={50} volumeMl={10} label="v" />,
+      );
+      expect(queryAllByTestId("scale-mark"), equipmentId).toHaveLength(0);
+      unmount();
+    }
   });
 });
 

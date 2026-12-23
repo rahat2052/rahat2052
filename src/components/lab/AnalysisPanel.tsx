@@ -8,28 +8,28 @@
  *
  * All data comes from the engine's SimulationResult — no invented chemistry.
  */
+import { useState } from "react";
 import type { LabItem, TitrationLog } from "@/domain/types";
+import { useI18n, useL } from "@/i18n/I18nProvider";
 import type { ContainerView } from "@/state/container-view";
-import { useL } from "@/i18n/I18nProvider";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
-import { liquidVolumeMl } from "@/state/workspace-store";
+import { liquidVolumeMl } from "@/engines/bench/contents";
+import { formatC, formatMl } from "@/engines/bench/format";
+import { itemName } from "@/engines/bench/names";
 import { PhStrip } from "./PhStrip";
 import { TitrationCurve } from "./TitrationCurve";
 import { ExperimentResultPanel } from "./ExperimentResultPanel";
 import { ExperimentHistory } from "./ExperimentHistory";
 import type { HistoryEntry } from "./ExperimentHistory";
 
-export type ResultTab = "overview" | "analysis" | "history";
+type Tab = "overview" | "analysis" | "history";
 
 export interface AnalysisPanelProps {
   item: LabItem | null;
-  /** Name shown in the heading, e.g. "Beaker A". */
-  name?: string;
+  /** What the engine says about this container. */
   view: ContainerView | null;
   /** Titration log for this flask (Phase 4 curve graph). */
   titration?: TitrationLog | null;
-  tab: ResultTab;
-  onTab: (tab: ResultTab) => void;
   /** Optional close action when rendered as a mobile bottom sheet. */
   onClose?: () => void;
   /** Session experiment history (Phase-6). */
@@ -47,23 +47,22 @@ const STATUS_STYLE: Record<string, string> = {
 
 export function AnalysisPanel({
   item,
-  name,
   view,
   titration,
-  tab,
-  onTab,
   onClose,
   history,
   onSelectContainer,
 }: AnalysisPanelProps) {
   const L = useL();
+  const { locale } = useI18n();
+  const [tab, setTab] = useState<Tab>("overview");
   const mobileHeader = onClose ? (
     <div className="lab-sheet-header lg:hidden">
       <span className="lab-sheet-handle" aria-hidden="true" />
       <div className="min-w-0">
         <p className="lab-sheet-eyebrow">{L("LIVE READOUT", "সরাসরি রিডিং")}</p>
         <h2 className="truncate text-base font-bold text-text">{L("Analysis", "বিশ্লেষণ")}</h2>
-        {name && <p className="truncate text-xs text-text-muted">{name}</p>}
+        {item && <p className="truncate text-xs text-text-muted">{itemName(item, locale)}</p>}
       </div>
       <button
         type="button"
@@ -99,7 +98,7 @@ export function AnalysisPanel({
   // the reaction that led here.
   const live = view?.unmixed ? view.result : view?.live;
 
-  const tabs: Array<{ key: ResultTab; label: string }> = [
+  const tabs: Array<{ key: Tab; label: string }> = [
     { key: "overview", label: L("Overview", "সংক্ষিপ্তসার") },
     { key: "analysis", label: L("Analysis", "বিশ্লেষণ") },
     { key: "history", label: L("History", "ইতিহাস") },
@@ -110,7 +109,7 @@ export function AnalysisPanel({
       {mobileHeader}
       <h2 className={`label !mb-0 ${onClose ? "hidden lg:block" : ""}`}>
         {L("Results", "ফলাফল")}
-        {name && <span className="text-text"> · {name}</span>}
+        <span className="text-text"> · {itemName(item, locale)}</span>
       </h2>
       {/* Live readings strip */}
       <div
@@ -118,10 +117,10 @@ export function AnalysisPanel({
         aria-label={L("Live readings", "সরাসরি রিডিং")}
       >
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-text-muted">
-          V = {Math.round(vol * 10) / 10} mL
+          V = {formatMl(vol)} mL
         </span>
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-amber-300">
-          T = {item.temperatureC} °C
+          T = {formatC(item.temperatureC)} °C
         </span>
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-sky-300" data-testid="analysis-ph">
           pH = {live?.ph ? live.ph.value.toFixed(2) : "—"}
@@ -171,7 +170,7 @@ export function AnalysisPanel({
             key={key}
             role="tab"
             aria-selected={tab === key}
-            onClick={() => onTab(key)}
+            onClick={() => setTab(key)}
             className={`px-3 py-1.5 text-xs font-medium rounded-t transition-colors ${
               tab === key
                 ? "bg-surface text-accent border-b-2 border-accent"

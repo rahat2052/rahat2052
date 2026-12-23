@@ -266,7 +266,7 @@ export function notModeledReason(input: ExperimentInput): {
     if (oxideWithWater || oxideWithAcidOrBase || oxideWithOxide) {
       return {
         en: "Oxide chemistry is not modeled: reactions of acidic/basic oxides with water, acids, or bases (e.g. CaO + H2O, CO2 + NaOH) are outside this release — the engine reports that explicitly instead of guessing products.",
-        bn: "অক্সাইডরসায়ন মডেল করা হয় না: অম্লীয়/ক্ষারীয় অক্সাইডের পানি, অ্যাসিড বা ভিত্তির সঙ্গে বিক্রিয়া (যেমন CaO + H2O, CO2 + NaOH) এই রিলিজের বাইরে — ইঞ্জিন অনুমান না করে সেটা স্পষ্ট জানিয়ে দেয়।",
+        bn: "অক্সাইডরসায়ন মডেল করা হয় না: অম্লীয়/ক্ষারীয় অক্সাইডের পানি, অ্যাসিড বা ক্ষারের সঙ্গে বিক্রিয়া (যেমন CaO + H2O, CO2 + NaOH) এই রিলিজের বাইরে — ইঞ্জিন অনুমান না করে সেটা স্পষ্ট জানিয়ে দেয়।",
         limitationEn:
           "Oxide pathways are not implemented in this release; the engine reports not-modeled rather than guessing whether (or how) this pair reacts.",
       };

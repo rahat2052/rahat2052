@@ -62,7 +62,7 @@ export function SiteHeader() {
               VL
             </span>
             <span className="hidden sm:inline text-text tracking-tight">{t("app.name")}</span>
-            <span className="sm:hidden max-[359px]:sr-only text-text">UVSL</span>
+            <span className="sm:hidden text-text">UVSL</span>
           </Link>
 
           <nav
@@ -167,7 +167,7 @@ export function SiteHeader() {
 
             <button
               type="button"
-              className="xl:hidden btn btn-secondary !min-h-9 !px-3 !py-1.5"
+              className="xl:hidden btn btn-secondary !min-h-9 !px-3 !py-1.5 max-[359px]:!px-1.5"
               aria-expanded={menuOpen}
               aria-controls="mobile-menu"
               onClick={() => setMenuOpen((open) => !open)}

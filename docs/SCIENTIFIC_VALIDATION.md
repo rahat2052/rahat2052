@@ -3,9 +3,9 @@
 This document records the equations, assumptions, and independently computed reference
 values that the test suite enforces. Nothing in the app is asserted without a derivation.
 
-**Engine version:** `chem-sim/1.1.0` · **Current branch verification:** 559 Vitest tests
-(494 unit + 65 integration, across 26 files) + a pinned 2,278-pair coverage matrix
-(`tests/unit/coverage-matrix.snapshot.tsv`), 33 real-browser journeys and 26 workflow
+**Engine version:** `chem-sim/1.1.0` · **Current branch verification:** NNT Vitest tests
+(NNU unit + NNI integration, across NNF files) + a pinned 2,278-pair coverage matrix
+(`tests/unit/coverage-matrix.snapshot.tsv`), 41 real-browser journeys and 26 workflow
 scenarios, all passing
 
 ## Global assumptions (surfaced in every result)
@@ -313,6 +313,29 @@ Coverage: `tests/unit/experiments.test.ts` pins all seven tutorial seeds and the
 rule ID; `tests/unit/particles.test.tsx` checks scale, phase order, fallback species, and copy;
 Journey 23 starts the carbonate detail-page seed, verifies CO₂(g) with 10 dots, then checks the
 Bangla note. The list-page Ca + water Start path is covered in the integration journey.
+
+## Laboratory operations (2026-12-22)
+
+How matter is handled on the bench: pouring, combining, stirring, measuring, heating, emptying.
+Reactions follow as a separate step (next section). Assumptions, limits and their error against real
+values are in [LAB_OPERATIONS.md](LAB_OPERATIONS.md); the numbers below are pinned by
+`tests/unit/operations.test.ts`.
+
+| Case | Derivation | Pinned value |
+| --- | --- | --- |
+| 50 mL 1 M NaCl (25 °C) + 100 mL water (70 °C) | (50×25 + 100×70) / 150 | **55 °C**, 150 mL |
+| Mass of that mixture | 150 g water + 0.05 mol × 58.443 | **152.922 g** |
+| 5 mL at 90 °C into 200 mL at 25 °C | (5×90 + 200×25) / 205 | **26.6 °C** |
+| 0.1 M + 0.2 M HCl, 50 mL each | 0.015 mol / 0.100 L | **0.15 M**, pH 0.82 |
+| 20 g NaCl stirred into 50 mL water | 36 g/100 g × 50 g | **18 g** dissolves, 2 g stays |
+| 6 M NaCl, 20 mL, dish heated 50 °C | 50 × 0.2 mL evaporates | **10 mL and 10 g** lost, 0.12 mol NaCl kept |
+| 18 mL 1 M H₂SO₄ evaporated as far as possible | 0.018 mol / 18 M | **1 mL** of 18 M acid stays |
+| Beaker holding 63.4 mL | nearest 25 mL mark | reads **75 ± 12.5 mL** |
+
+Conservation is checked after each of 16,000 random operations (8 seeds × 2,000): total mass
+within 1 µg, the amount of every substance within 1 nmol, no container above its capacity or
+outside 0–100 °C. To check the tests themselves, twelve errors were introduced on purpose, five of
+them the original defects listed in the changelog; each one made the suite fail.
 
 ## Model 1.1.0 — experiments carried out in the container (2026-12-22)
 

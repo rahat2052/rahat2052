@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { LabContent } from "@/domain/types";
-import { contentGrams, contentMoles, liquidMl } from "@/engines/chemistry/container";
+import { amountToG, amountToMol, liquidMl } from "@/engines/bench/contents";
 import { executeExperiment, type ExperimentOutcome } from "@/engines/chemistry/execute";
 import { resolveSpecies } from "@/engines/chemistry/species";
 import { reagent, solid } from "../helpers/mixtures";
@@ -13,7 +13,7 @@ import { reagent, solid } from "../helpers/mixtures";
 /** Formula → moles of everything in the container. */
 const inside = (o: ExperimentOutcome): Record<string, number> =>
   Object.fromEntries(
-    o.contents.map((c) => [resolveSpecies(c.compoundId)!.formula, contentMoles(c)]),
+    o.contents.map((c) => [resolveSpecies(c.compoundId)!.formula, amountToMol(c)]),
   );
 const find = (o: ExperimentOutcome, formula: string): LabContent | undefined =>
   o.contents.find((c) => resolveSpecies(c.compoundId)!.formula === formula);
@@ -84,7 +84,7 @@ describe("experiment C: AgNO3 + NaCl → AgCl + NaNO3", () => {
     const o = executeExperiment([reagent("agno3", 0.002, 20), reagent("nacl", 0.005, 50)], 25);
     const agcl = find(o, "AgCl")!;
     expect(agcl).toMatchObject({ phase: "solid", precipitate: true });
-    expect(contentGrams(agcl)).toBeCloseTo(0.2866, 3);
+    expect(amountToG(agcl)).toBeCloseTo(0.2866, 3);
     expect(calculated(o, /AgCl precipitate mass/)).toBeCloseTo(0.2866, 4);
     expect(inside(o).NaNO3).toBeCloseTo(0.002, 10);
     expect(inside(o).NaCl).toBeCloseTo(0.003, 10);
@@ -288,17 +288,18 @@ describe("temperature and dissolving", () => {
     expect(o.result?.warnings[0].message).toMatch(/above 100 °C/);
   });
 
-  it("a soluble solid dissolves up to its solubility", () => {
-    // 36 g NaCl per 100 g of water: 50 g in 100 mL leaves 14 g.
-    const o = executeExperiment([solid("nacl", 50), reagent("h2o", 0, 100)], 25);
-    const left = o.contents.find((c) => c.compoundId === "nacl" && c.phase === "solid")!;
-    const gone = o.contents.find((c) => c.compoundId === "nacl" && c.phase === "aqueous")!;
-    expect(contentGrams(left)).toBeCloseTo(14, 6);
-    expect(contentGrams(gone)).toBeCloseTo(36, 6);
+  it("a soluble reagent that is left over dissolves in the mixture", () => {
+    // 0.005 mol HCl on 1 g (0.0119 mol) NaHCO3: the 0.0069 mol that stay go into solution.
+    const o = executeExperiment([solid("nahco3", 1), reagent("hcl", 0.005)], 25);
+    const left = o.contents.filter((c) => c.compoundId === "nahco3");
+    expect(left).toHaveLength(1);
+    expect(left[0].phase).toBe("aqueous");
+    expect(amountToMol(left[0])).toBeCloseTo(1 / 84.007 - 0.005, 9);
   });
 
-  it("an insoluble solid stays a solid", () => {
-    const contents = [solid("caco3", 2), reagent("h2o", 0, 100)];
+  it("without a reaction the contents stay exactly as they are", () => {
+    const contents = [solid("nacl", 5), reagent("h2o", 0, 100)];
+    expect(executeExperiment(contents, 25)).toMatchObject({ status: "no-reaction", temperatureC: 25 });
     expect(executeExperiment(contents, 25).contents).toBe(contents);
   });
 });

@@ -1,6 +1,6 @@
 /** Helpers for tests that check the chemistry bookkeeping of whole mixtures. */
 import type { LabContent } from "@/domain/types";
-import { WATER_ID, WATER_MOLAR_MASS, contentMoles } from "@/engines/chemistry/container";
+import { amountToMol, waterEntry } from "@/engines/bench/contents";
 import { parseFormula } from "@/engines/chemistry/formula";
 import { isInsoluble, resolveSpecies } from "@/engines/chemistry/species";
 
@@ -8,14 +8,7 @@ type Amounts = Record<string, number>;
 
 /** A reagent as it stands in a beaker: insoluble ones and metals as solids. */
 export function reagent(id: string, moles: number, volumeMl = 50): LabContent {
-  if (id === WATER_ID) {
-    return {
-      compoundId: id,
-      amount: { value: volumeMl / WATER_MOLAR_MASS, unit: "mol" },
-      phase: "liquid",
-      volumeMl,
-    };
-  }
+  if (id === "h2o") return waterEntry(volumeMl);
   return isInsoluble(resolveSpecies(id)!)
     ? { compoundId: id, amount: { value: moles, unit: "mol" }, phase: "solid" }
     : { compoundId: id, amount: { value: moles, unit: "mol" }, phase: "aqueous", volumeMl };
@@ -40,8 +33,8 @@ export function elementTotals(
     }
   };
   for (const c of contents) {
-    add(resolveSpecies(c.compoundId)!.formula, contentMoles(c));
-    if (c.phase === "aqueous") add("H2O", (c.volumeMl ?? 0) / WATER_MOLAR_MASS);
+    add(resolveSpecies(c.compoundId)!.formula, amountToMol(c));
+    if (c.phase === "aqueous") add("H2O", amountToMol(waterEntry(c.volumeMl ?? 0)));
   }
   for (const g of gases) add(g.formula, g.moles);
   return total;
@@ -59,8 +52,8 @@ export function ionTotals(contents: LabContent[]): Amounts {
   for (const c of contents) {
     const rec = resolveSpecies(c.compoundId)!;
     const ions = [...(rec.ions?.cations ?? []), ...(rec.ions?.anions ?? [])];
-    if (c.phase === "solid" || ions.length === 0) add(`${rec.formula}(${c.phase})`, contentMoles(c));
-    else for (const i of ions) add(`${i.sym}${i.charge}`, contentMoles(c) * (i.count ?? 1));
+    if (c.phase === "solid" || ions.length === 0) add(`${rec.formula}(${c.phase})`, amountToMol(c));
+    else for (const i of ions) add(`${i.sym}${i.charge}`, amountToMol(c) * (i.count ?? 1));
   }
   return total;
 }

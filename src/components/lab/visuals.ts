@@ -11,11 +11,10 @@
  * - Engine-driven status label
  * - Solution opacity derived from concentration
  */
+import { amountToG, amountToMol, liquidVolumeMl } from "@/engines/bench/contents";
 import type { LabItem, SimulationResult } from "@/domain/types";
-import { contentGrams, contentMoles } from "@/engines/chemistry/container";
 import { KSP_BY_SOLID } from "@/engines/chemistry/rules/data";
 import { resolveSpecies } from "@/engines/chemistry/species";
-import { liquidVolumeMl } from "@/state/workspace-store";
 
 /** Observation key → precipitate colour on the bench. */
 export const PRECIPITATE_HEX: Record<string, string> = {
@@ -193,7 +192,9 @@ export function deriveVisuals(
       ? undefined
       : res?.observations.find((o) => o.key.startsWith("precipitate-"));
 
-    // Precipitates lie as a coloured layer, all other solids as pieces.
+    const vol = liquidVolumeMl(item);
+    // Under a liquid a precipitate lies as a coloured layer; all other solids,
+    // and a filtered precipitate in a dry vessel, are drawn as pieces.
     let precipitateG = precipObs ? num(precipObs.params?.massG) : 0;
     let precipitateColor = precipObs ? (PRECIPITATE_HEX[precipObs.key] ?? null) : null;
     let heaviest = 0;
@@ -201,8 +202,8 @@ export function deriveVisuals(
     for (const c of item.contents) {
       if (c.phase !== "solid") continue;
       const formula = resolveSpecies(c.compoundId)?.formula ?? "";
-      const grams = contentGrams(c);
-      const color = c.precipitate ? KSP_BY_SOLID[formula]?.color : undefined;
+      const grams = amountToG(c);
+      const color = c.precipitate && vol > 0 ? KSP_BY_SOLID[formula]?.color : undefined;
       if (color) {
         precipitateG += grams;
         if (grams > heaviest) {
@@ -210,11 +211,9 @@ export function deriveVisuals(
           precipitateColor = PRECIPITATE_HEX[`precipitate-${color}`] ?? null;
         }
       } else {
-        piecesG += grams * remainingShare(formula, contentMoles(c), carriedOut ? null : res);
+        piecesG += grams * remainingShare(formula, amountToMol(c), carriedOut ? null : res);
       }
     }
-
-    const vol = liquidVolumeMl(item);
 
     // pH-derived visuals (Phase-6): only when engine computed pH
     const phValue = now?.ph?.value ?? null;
