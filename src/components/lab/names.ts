@@ -26,7 +26,7 @@ export const PHASE_BN: Record<string, string> = {
 /**
  * Display name of a bench item. Labels the learner or a set-up chose
  * ("Beaker A") stay as they are; automatic ones follow the interface language,
- * including the number that keeps two equal vessels apart ("… #2").
+ * including the number that keeps two equal vessels apart ("… 2").
  */
 export function itemName(item: LabItem, locale: string): string {
   const rec = EQUIPMENT_BY_ID[item.equipmentId];
@@ -34,5 +34,5 @@ export function itemName(item: LabItem, locale: string): string {
   const label = item.label ?? rec.name;
   if (locale !== "bn" || !rec.nameBn || !label.startsWith(rec.name)) return label;
   const suffix = label.slice(rec.name.length);
-  return /^( #\d+)?$/.test(suffix) ? `${rec.nameBn}${suffix}` : label;
+  return /^( \d+)?$/.test(suffix) ? `${rec.nameBn}${suffix}` : label;
 }

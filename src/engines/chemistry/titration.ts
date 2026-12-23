@@ -126,7 +126,7 @@ export function buildTitrationCurve(config: TitrationConfig): TitrationCurveResu
       modelVersion: MODEL_VERSION,
     };
     const res = runSimulation(input);
-    // If pH becomes unmodeled mid-curve (e.g. buffer), keep the point as null but record limitation
+    // No pH for this mixture (e.g. two different weak acids): leave the point out
     const ph = res.ph?.value;
     if (ph === undefined || !Number.isFinite(ph)) continue;
     points.push({ volumeMl: delivered, ph, method: res.ph!.method });
@@ -177,7 +177,7 @@ export function buildTitrationCurve(config: TitrationConfig): TitrationCurveResu
       "No indicator or side reactions — curve is the analyte/titrant system's pH only",
     ],
     limitations: [
-      "Buffers beyond weak-acid/weak-base single equilibrium are reported as not modeled",
+      "Mixtures with more than one weak acid–base pair are reported as not modeled",
       "Temperature dependence of Ka/Kb and Kw is not modeled",
       "Real indicator endpoints differ from the steepest pH jump — this is the engine pH curve only",
       ...(bothStrong ? [] : ["Equivalence volume is not reported for weak/buffered systems (not validated)"]),

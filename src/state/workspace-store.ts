@@ -322,8 +322,7 @@ interface WorkspaceState {
 
   addEquipment: (equipmentId: EquipmentId, x?: number, y?: number) => string;
   removeItem: (instanceId: string) => void;
-  /** `continuing` marks the later moves of one drag: they share an undo step. */
-  moveItem: (instanceId: string, x: number, y: number, continuing?: boolean) => void;
+  moveItem: (instanceId: string, x: number, y: number) => void;
   select: (instanceId: string | null) => void;
   setLabel: (instanceId: string, label: string) => void;
   /** With `react` the reagent is stirred in and any reaction carried out. */
@@ -449,15 +448,6 @@ function clampTemperature(item: LabItem, c: number): number {
   return Math.min(max, Math.max(min, Math.round(c * 10) / 10));
 }
 
-/** "Beaker (250 mL)", then "Beaker (250 mL) #2": two vessels never share a name. */
-function freeLabel(name: string, items: LabItem[]): string {
-  const taken = new Set(items.map((i) => i.label));
-  if (!taken.has(name)) return name;
-  let n = 2;
-  while (taken.has(`${name} #${n}`)) n += 1;
-  return `${name} #${n}`;
-}
-
 /** A container after some of its contents left it; its last report is closed. */
 function poured(item: LabItem, left: LabContent[]): LabItem {
   return { ...item, contents: left, run: left.length > 0 ? closeRun(item.run) : undefined };
@@ -466,12 +456,23 @@ function poured(item: LabItem, left: LabContent[]): LabItem {
 export const useWorkspace = create<WorkspaceState>((set, get) => {
   /** Push current items onto the undo stack before a mutation. */
   const commit = () => {
+    lastMoveGesture = { id: "", at: 0 };
     const { items, past, titration } = get();
     const nextPast = [...past, snapshot(items, titration)];
     set({
       past: nextPast.slice(-HISTORY_LIMIT),
       future: [],
     });
+  };
+
+  /**
+   * Phase-7 audit fix: a single drag fires moveItem many times; without
+   * coalescing each step pushed its own undo entry (dozens per gesture).
+   * One gesture = one undo entry; any other mutation or undo/redo resets it.
+   */
+  let lastMoveGesture = { id: "", at: 0 };
+  const resetMoveGesture = () => {
+    lastMoveGesture = { id: "", at: 0 };
   };
 
   const findItem = (id: string) => get().items.find((i) => i.instanceId === id);
@@ -498,6 +499,18 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const px = x ?? 12 + (n % 4) * 22;
       const py = y ?? 30 + Math.floor(n / 4) * 32;
       const instanceId = `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      const rec = EQUIPMENT_BY_ID[equipmentId];
+      // Phase-7 audit fix: a second beaker must not be labelled exactly like
+      // the first — transfer/tool dropdowns would show duplicate names.
+      let label = rec?.name;
+      if (label) {
+        const taken = new Set(items.map((i) => i.label));
+        if (taken.has(label)) {
+          let n = 2;
+          while (taken.has(`${label} ${n}`)) n++;
+          label = `${label} ${n}`;
+        }
+      }
       const item: LabItem = {
         instanceId,
         equipmentId,
@@ -505,7 +518,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         y: Math.min(88, Math.max(6, py)),
         contents: [],
         temperatureC: ROOM_C,
-        label: freeLabel(EQUIPMENT_BY_ID[equipmentId]?.name ?? equipmentId, items),
+        label,
       };
       set({ items: [...items, item], selectedId: instanceId });
       return instanceId;
@@ -522,11 +535,21 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       });
     },
 
-    moveItem: (instanceId, x, y, continuing = false) => {
+    moveItem: (instanceId, x, y) => {
+      // Dragging is frequent: commit once per gesture (Phase-7 audit fix).
       const item = findItem(instanceId);
       if (!item) return;
       if (Math.abs(item.x - x) < 0.5 && Math.abs(item.y - y) < 0.5) return;
-      if (!continuing) commit(); // one undo step per drag, not one per pixel
+      const now = Date.now();
+      const continuation =
+        lastMoveGesture.id === instanceId && now - lastMoveGesture.at < 1500;
+      if (continuation) {
+        // Same drag continuing: keep the single undo entry, drop redo branch.
+        set({ future: [] });
+      } else {
+        commit();
+      }
+      lastMoveGesture = { id: instanceId, at: now };
       updateItems({
         [instanceId]: (i) => ({
           ...i,
@@ -879,6 +902,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     undo: () => {
       const { past, future, items, titration } = get();
       if (past.length === 0) return;
+      resetMoveGesture();
       const prev = past[past.length - 1];
       set({
         past: past.slice(0, -1),
@@ -892,6 +916,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     redo: () => {
       const { past, future, items, titration } = get();
       if (future.length === 0) return;
+      resetMoveGesture();
       const next = future[future.length - 1];
       set({
         future: future.slice(0, -1),

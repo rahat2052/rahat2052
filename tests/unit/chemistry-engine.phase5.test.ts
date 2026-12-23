@@ -7,6 +7,10 @@
  *
  * Engine reads actual container contents via buildWorkspaceInput
  * (LabItem.contents), not hardcoded experiment scripts.
+ *
+ * The engine helpers return discriminated unions (supported: true/false);
+ * these tests deliberately assert on the success shape, so the union is
+ * widened locally instead of narrowing every branch.
  */
 import { describe, it, expect } from "vitest";
 import { ChemistryEngine, buildInputFromContents, CHEMISTRY_ENGINE_VERSION } from "@/engines/chemistry/chemistry-engine";
@@ -57,6 +61,10 @@ describe("Phase 5 — chemical reaction detection (reads actual contents)", () =
   it("detects curated HCl+NaOH vs no-reaction SiO2+NaCl", () => {
     expect(isSupportedPair("hcl","naoh").supported).toBe(true);
     expect(isSupportedPair("sio2","nacl").supported).toBe(false);
+    // Same answer as the engine: acetate takes up H⁺; lead metal holds no Pb²⁺ for KCl.
+    expect(isSupportedPair("hcl","ch3coona").supported).toBe(true);
+    expect(isSupportedPair("kcl","pb").supported).toBe(false);
+    expect(isSupportedPair("hcl","no-such-id").supported).toBe(false);
     // Engine reads container: beaker with HCl + NaOH → validated
     const item = labItem([
       { compoundId:"hcl", amount:{value:0.005, unit:"mol"}, phase:"aqueous", volumeMl:50 },

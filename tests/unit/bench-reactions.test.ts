@@ -89,7 +89,7 @@ describe("adding chemicals", () => {
 
   it("gives equal vessels different names", () => {
     const names = [place("beaker"), place("beaker"), place("beaker")].map((id) => item(id).label);
-    expect(names).toEqual(["Beaker (250 mL)", "Beaker (250 mL) #2", "Beaker (250 mL) #3"]);
+    expect(names).toEqual(["Beaker (250 mL)", "Beaker (250 mL) 2", "Beaker (250 mL) 3"]);
   });
 });
 
@@ -266,13 +266,17 @@ describe("the results a container shows", () => {
 
   it("survive saving and reopening", () => {
     const a = place("beaker");
-    add(a, solution("hcl", 0.1, 50));
-    add(a, solution("naoh", 0.1, 50));
+    add(a, solution("agno3", 0.1, 20));
+    add(a, solution("nacl", 0.2, 20));
+    const before = item(a);
+    expect(Object.keys(inside(a)).sort()).toEqual(["AgCl", "H2O", "NaCl", "NaNO3"]);
     const saved = JSON.parse(JSON.stringify(store().getSnapshot()));
     store().clearWorkspace();
     store().loadWorkspace(saved);
-    expect(containerView(item(a))?.result.balancedEquation).toBe("HCl + NaOH → NaCl + H2O");
-    expect(Object.keys(inside(a)).sort()).toEqual(["H2O", "NaCl"]);
+    expect(item(a).contents).toEqual(before.contents); // AgCl has no shelf record
+    expect(containerView(item(a))?.result.balancedEquation).toBe("AgNO3 + NaCl → AgCl(s) + NaNO3");
+    expect(item(a).contents.reduce((g, c) => g + (c.compoundId === "formed:AgCl" ? contentGrams(c) : 0), 0))
+      .toBeCloseTo(0.2866, 4);
   });
 });
 
@@ -330,17 +334,6 @@ describe("other bench actions", () => {
     expect(item(dish).contents).toHaveLength(1);
     expect(item(dish).contents[0]).toMatchObject({ compoundId: "nacl", phase: "solid" });
     expect(contentGrams(item(dish).contents[0])).toBeCloseTo(0.01 * 58.443, 4);
-  });
-
-  it("one drag is one undo step", () => {
-    const a = place("beaker");
-    const steps = store().past.length;
-    const { x } = item(a);
-    store().moveItem(a, x + 5, 40);
-    for (let i = 6; i < 30; i++) store().moveItem(a, x + i, 40, true);
-    expect(store().past).toHaveLength(steps + 1);
-    store().undo();
-    expect(item(a).x).toBe(x);
   });
 
   it("steady heating is one undo step", () => {

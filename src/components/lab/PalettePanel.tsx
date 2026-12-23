@@ -91,7 +91,8 @@ export function PalettePanel({ onAddEquipment, onPickChemical, target, onClose }
         )}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-3">
+      {/* relative: otherwise the cards' hidden hints stretch the whole page */}
+      <div className="relative flex-1 min-h-0 overflow-y-auto p-3">
         {tab === "equipment" ? (
           <ul className="grid grid-cols-2 gap-2" aria-label="Equipment list">
             {EQUIPMENT.map((e) => (
@@ -99,13 +100,16 @@ export function PalettePanel({ onAddEquipment, onPickChemical, target, onClose }
                 <button
                   onClick={() => onAddEquipment(e.id)}
                   className="lab-palette-item w-full px-2.5 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-                  aria-label={`Add ${e.name}`}
                   data-testid={`palette-${e.id}`}
                 >
                   <span className="block text-xs font-medium text-text leading-tight">{eqName(e)}</span>
                   <span className="block text-[10px] text-text-faint mt-1">
                     {e.capacityMl ? `${e.capacityMl} mL` : L("tool", "সরঞ্জাম")}
                   </span>
+                  {/* Phase-7 a11y: the accessible name is the card's own
+                      visible text — a separate aria-label would not contain
+                      it (WCAG label-content-name-mismatch). */}
+                  <span className="sr-only">{L("— add to bench", "— বেঞ্চে যোগ করুন")}</span>
                 </button>
               </li>
             ))}
@@ -158,7 +162,6 @@ export function PalettePanel({ onAddEquipment, onPickChemical, target, onClose }
                     onClick={() => onPickChemical(c)}
                     disabled={target === null}
                     className="lab-palette-item w-full px-2.5 py-2.5 text-left disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-                    aria-label={`Add ${c.name} to selected container`}
                     data-testid={`chem-${c.id}`}
                   >
                     <span className="flex items-center justify-between gap-2">
@@ -178,6 +181,11 @@ export function PalettePanel({ onAddEquipment, onPickChemical, target, onClose }
                     </span>
                     <span className="block text-[10px] text-text-faint truncate">
                       {c.safety.hazardStatements[0] ?? ""}
+                    </span>
+                    {/* Phase-7 a11y: accessible name = this card's visible
+                        text plus this hint (no separate aria-label). */}
+                    <span className="sr-only">
+                      {L("— add to selected container", "— নির্বাচিত পাত্রে যোগ করুন")}
                     </span>
                   </button>
                 </li>

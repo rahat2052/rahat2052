@@ -239,11 +239,15 @@ class Learner {
   }
   async selectVessel(n) {
     await this.closePanel();
-    await this.press(`${byId("bench-item-beaker")} svg`, n);
+    await this.press(`${byId("bench-item-beaker")} button`, n);
   }
   async pick(chemical) {
     await this.openPanel("palette");
     await this.press('[role="tab"]', 1);
+    const screens = await this.page.evaluate(
+      () => document.documentElement.scrollHeight / document.documentElement.clientHeight,
+    );
+    check(screens < 3, `the chemical list stretches the page to ${screens.toFixed(1)} screens`);
     await this.press(byId(`chem-${chemical}`));
     await sleep(250);
   }
@@ -285,7 +289,7 @@ class Learner {
   }
 }
 
-const SECOND = "Beaker (250 mL) #2";
+const SECOND = "Beaker (250 mL) 2";
 const FIRST = "Beaker (250 mL)";
 
 /** Beaker 1 and beaker 2 each get one reagent, then 1 is poured into 2. */
@@ -412,7 +416,7 @@ const SCENARIOS = {
     await lab.type("pour-volume", "20");
     await lab.press(byId("begin-bench-pour"));
     await lab.waitToSee("Tap the receiving vessel to pour");
-    await lab.press(`${byId("bench-item-beaker")} svg`, 1);
+    await lab.press(`${byId("bench-item-beaker")} button`, 1);
     await sleep(600);
     // 0.002 mol HCl meets 0.005 mol NaOH in 70 mL: 0.003 mol left → pH 12.63.
     await lab.waitToSee("pH = 12.63", byId("analysis-panel"));
@@ -485,7 +489,7 @@ const SCENARIOS = {
     );
     await lab.closePanel();
     await lab.place("funnel");
-    await lab.press(`${byId("bench-item-funnel")} svg`);
+    await lab.press(`${byId("bench-item-funnel")} button`);
     await lab.openPanel("properties");
     await lab.choose("filter-source", SECOND);
     await lab.choose("filter-target", FIRST);

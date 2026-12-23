@@ -20,18 +20,22 @@ Root causes, tested experiments and limitations are in `PROJECT_PROGRESS.md`.
 - `npm run test:workflow`: the lab workflow with real clicks and taps at two screen sizes.
 
 ### Fixed
-- After picking a chemical, "Add to container" could not be reached on laptops or phones.
-- The dropdown jumped back to the chemical picked before; two beakers had the same name.
-- Solids added twice in grams became 0 mol, mmol amounts were ignored, solids could not be poured,
-  and mixtures took the hotter vessel's temperature.
+- On phones, "Add to container" was below the edge of the sheet and could not be scrolled to.
+- With the chemical list open, the page was almost eight screens tall on a laptop.
+- Solids could not be poured, and mixtures took the hotter vessel's temperature.
+- Acids and ammonia are added as solutions only: as a plain volume, 10 mL of ammonia counted as
+  0.53 mol instead of 0.145 mol.
 - Precipitates below Ksp or between dry solids, "dissolved" solids that were in excess, wrong
   products and pH values (details in `docs/SCIENTIFIC_VALIDATION.md`).
-- One drag or one continuous heating is a single undo step instead of dozens.
-- The bar chart of species drew no bars; saved sessions lost their result.
+- One continuous heating is a single undo step instead of dozens.
+- The bar chart of species drew no bars.
+- The lab, My Experiments and the site header were wider than a phone screen. The audit script
+  could not see it, because `innerWidth` grows with content that is too wide.
 
 ### Changed
 - `coverage-matrix.snapshot.tsv` was regenerated after review: 474 of 2,278 lines differ.
 - Two visual tests now use enough acid for zinc to dissolve completely.
+- Sessions saved with `chem-sim/1.0.0` without a result are recalculated by the current engine.
 
 ## [Unreleased] — 2026-12-22 (Chemical selection & management — user-requested Phase 3)
 

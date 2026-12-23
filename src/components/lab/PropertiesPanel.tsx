@@ -324,7 +324,7 @@ export function PropertiesPanel({
         <p className="text-[11px] text-text-faint">{eqDesc}</p>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4" data-scroll-area>
+      <div className="relative flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4" data-scroll-area>
         {/* Keep the main reaction action at the top so it is obvious after seeding. */}
         {container && (
           <section
@@ -600,10 +600,12 @@ export function PropertiesPanel({
               {L("Temperature", "তাপমাত্রা")}
             </h3>
             <div className="flex items-center gap-2">
+              {/* aria-label includes the visible label text (WCAG
+                  label-content-name-mismatch). */}
               <button
                 onClick={() => onAdjustTemperature(-10)}
                 className="btn flex-1"
-                aria-label={L("Cool by 10 degrees", "১০ ডিগ্রি ঠান্ডা")}
+                aria-label={L("Cool by 10 degrees ❄ −10 °C", "১০ ডিগ্রি ঠান্ডা ❄ −10 °C")}
                 data-testid="cool-btn"
               >
                 ❄ −10 °C
@@ -611,7 +613,7 @@ export function PropertiesPanel({
               <button
                 onClick={() => onAdjustTemperature(10)}
                 className="btn flex-1"
-                aria-label={L("Heat by 10 degrees", "১০ ডিগ্রি উত্তপ্ত")}
+                aria-label={L("Heat by 10 degrees 🔥 +10 °C", "১০ ডিগ্রি উত্তপ্ত 🔥 +10 °C")}
                 data-testid="heat-btn"
               >
                 🔥 +10 °C

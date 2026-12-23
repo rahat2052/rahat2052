@@ -105,7 +105,7 @@ describe("two beakers, two chemicals, one reaction", () => {
     expect(inBeaker(0)).toEqual({});
     expect(inBeaker(1).NaCl).toBeCloseTo(0.005, 10);
     expect(listed().sort()).toEqual(["H2O", "NaCl"]); // the receiver is now selected
-    expect(screen.getByTestId("props-title")).toHaveTextContent("Beaker (250 mL) #2");
+    expect(screen.getByTestId("props-title")).toHaveTextContent("Beaker (250 mL) 2");
     const results = within(screen.getByTestId("analysis-panel"));
     expect(results.getByText("HCl + NaOH → NaCl + H2O")).toBeInTheDocument();
     expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
@@ -364,9 +364,9 @@ describe("result tabs and session history", () => {
     press("tab-history");
     const reacted = entries().filter((e) => e.textContent!.includes("HCl + NaOH → NaCl + H2O"));
     expect(reacted).toHaveLength(1);
-    expect(reacted[0]).toHaveTextContent("Beaker (250 mL) #2");
+    expect(reacted[0]).toHaveTextContent("Beaker (250 mL) 2");
     fireEvent.click(reacted[0]);
-    expect(screen.getByTestId("props-title")).toHaveTextContent("Beaker (250 mL) #2");
+    expect(screen.getByTestId("props-title")).toHaveTextContent("Beaker (250 mL) 2");
 
     // The entry outlives its container; pressing it then changes nothing.
     selectBeaker(1);

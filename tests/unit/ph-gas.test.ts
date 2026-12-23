@@ -179,7 +179,9 @@ describe("pH near neutrality and of buffers", () => {
     // 1e-8 M HCl: [H⁺] = (1e-8 + √(1e-16 + 4e-14)) / 2 = 1.05e-7 → pH 6.98
     expect(phStrongAcid(1e-8).ph).toBeCloseTo(6.98, 2);
     expect(phStrongBase(1e-8).ph).toBeCloseTo(7.02, 2);
-    expect(phNeutralization(1e-9, 0, 0.1).ph).toBeLessThan(7);
+    const trace = phNeutralization(1e-9, 0, 0.1);
+    expect(trace.ph).toBeCloseTo(6.98, 2);
+    expect(trace.method).toContain("[H⁺] = 1.051e-7 M"); // the value the pH comes from
   });
 
   it("a half-neutralised weak acid has pH = pKa", () => {

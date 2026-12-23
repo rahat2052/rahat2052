@@ -21,8 +21,7 @@ export interface LabBenchProps {
   /** When set, other containers are highlighted as pour targets. */
   pourSourceId: string | null;
   onSelect: (id: string) => void;
-  /** `continuing` is false for the first move of a drag, true afterwards. */
-  onMove: (id: string, x: number, y: number, continuing: boolean) => void;
+  onMove: (id: string, x: number, y: number) => void;
   onPourTarget: (id: string) => void;
   onTryReaction: () => void;
 }
@@ -74,7 +73,7 @@ export function LabBench({
       if (!item) return;
       if (Math.abs(x - item.x) < 1 && Math.abs(y - item.y) < 1) return;
     }
-    onMove(d.id, Math.max(1, Math.min(94, x)), Math.max(4, Math.min(90, y)), d.moved);
+    onMove(d.id, Math.max(1, Math.min(94, x)), Math.max(4, Math.min(90, y)));
     d.moved = true;
   };
 
@@ -195,17 +194,7 @@ export function LabBench({
             <svg
               viewBox="0 0 120 160"
               className="block w-full h-auto"
-              role="button"
-              tabIndex={0}
-              aria-label={`${label}, ${Math.round(v.volumeMl)} mL${
-                selected ? ", selected" : ""
-              }`}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  activate(item);
-                }
-              }}
+              aria-hidden="true"
             >
               <VesselGlyph
                 equipmentId={item.equipmentId}
@@ -224,6 +213,16 @@ export function LabBench({
                 reactionGlow={v.reactionGlow}
               />
             </svg>
+            {/* Phase-7 a11y: transparent overlay button carries the accessible
+                name (glyph readings stay decorative) and gives native keyboard
+                activation; its clicks reach the handler of the item around it. */}
+            <button
+              type="button"
+              className="absolute inset-0 cursor-[inherit] rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+              aria-label={`${label}, ${Math.round(v.volumeMl)} mL, ${Math.round(
+                item.temperatureC,
+              )} °C${selected ? ", selected" : ""}`}
+            />
             <div
               className={`min-h-[2.5em] text-[10px] leading-tight text-center line-clamp-2 ${selected ? "text-sky-300" : "text-text-faint"}`}
               title={label}

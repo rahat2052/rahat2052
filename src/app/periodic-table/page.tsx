@@ -22,7 +22,8 @@ const CATEGORY_COLORS: Record<ElementCategory, string> = {
   "noble-gas": "#c084fc",
   lanthanide: "#f472b6",
   actinide: "#e879f9",
-  unknown: "#64748b",
+  // Phase-7 WCAG: #64748b failed 4.5:1 on its own 13% tint (3.46:1).
+  unknown: "#94a3b8",
 };
 
 const CATEGORY_LABELS: Record<ElementCategory, string> = {
@@ -136,41 +137,52 @@ export default function PeriodicTablePage() {
           className="grid gap-[3px] min-w-[980px]"
           style={{ gridTemplateColumns: "repeat(32, minmax(0, 1fr))" }}
         >
-          {cells.map((row, y) =>
-            row.map((el, x) => {
-              if (!el) return <div key={`${x}-${y}`} aria-hidden />;
-              const dim = !matches.has(el.z);
-              const isSel = selectedZ === el.z;
-              return (
-                <button
-                  key={el.z}
-                  type="button"
-                  role="gridcell"
-                  aria-label={`${el.nameEn}, atomic number ${el.z}`}
-                  aria-selected={isSel}
-                  onClick={() => setSelectedZ(isSel ? null : el.z)}
-                  className={`h-14 sm:h-16 rounded border text-left px-1 py-0.5 transition-all focus:outline-none focus:ring-2 focus:ring-focus ${
-                    dim ? "opacity-20" : "opacity-100"
-                  } ${isSel ? "ring-2 ring-accent scale-105 z-10" : "hover:scale-105 hover:z-10"}`}
-                  style={{
-                    backgroundColor: `${CATEGORY_COLORS[el.category]}22`,
-                    borderColor: CATEGORY_COLORS[el.category],
-                  }}
-                >
-                  <span className="block text-[9px] text-text-faint leading-none">{el.z}</span>
-                  <span
-                    className="block text-[13px] sm:text-sm font-bold leading-tight"
-                    style={{ color: CATEGORY_COLORS[el.category] }}
+          {/* Phase-7 a11y: real row wrappers (display:contents keeps the
+              32-column layout) satisfy grid → row → gridcell semantics. */}
+          {cells.map((row, y) => (
+            <div key={`row-${y}`} role="row" className="contents">
+              {row.map((el, x) => {
+                if (!el) return <div key={`${x}-${y}`} aria-hidden />;
+                const dim = !matches.has(el.z);
+                const isSel = selectedZ === el.z;
+                const name = locale === "bn" && el.nameBn ? el.nameBn : el.nameEn;
+                return (
+                  <button
+                    key={el.z}
+                    type="button"
+                    role="gridcell"
+                    /* Accessible name must contain the cell's visible text
+                       (z · symbol · name) as a contiguous sequence — WCAG
+                       label-content-name-mismatch. */
+                    aria-label={`${el.z} ${el.symbol} ${name}, atomic number ${el.z}`}
+                    aria-selected={isSel}
+                    onClick={() => setSelectedZ(isSel ? null : el.z)}
+                    className={`h-14 sm:h-16 rounded border text-left px-1 py-0.5 transition-all focus:outline-none focus:ring-2 focus:ring-focus ${
+                      dim ? "opacity-20" : "opacity-100"
+                    } ${isSel ? "ring-2 ring-accent scale-105 z-10" : "hover:scale-105 hover:z-10"}`}
+                    style={{
+                      backgroundColor: `${CATEGORY_COLORS[el.category]}22`,
+                      borderColor: CATEGORY_COLORS[el.category],
+                    }}
                   >
-                    {el.symbol}
-                  </span>
-                  <span className="block text-[8px] text-text-muted truncate leading-tight">
-                    {locale === "bn" && el.nameBn ? el.nameBn : el.nameEn}
-                  </span>
-                </button>
-              );
-            }),
-          )}
+                    {/* Explicit spaces keep the concatenated visible text
+                        tokenizable as "1 H Hydrogen" so the aria-label above
+                        contains it (axe label-content-name-mismatch). */}
+                    <span className="block text-[9px] text-text-faint leading-none">{el.z}</span>{" "}
+                    <span
+                      className="block text-[13px] sm:text-sm font-bold leading-tight"
+                      style={{ color: CATEGORY_COLORS[el.category] }}
+                    >
+                      {el.symbol}
+                    </span>{" "}
+                    <span className="block text-[8px] text-text-muted truncate leading-tight">
+                      {name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </div>
       </div>
 

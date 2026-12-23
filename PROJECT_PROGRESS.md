@@ -1,6 +1,7 @@
 # Project progress — making the virtual lab work
 
-**Date:** 2026-12-22 · **Engine:** `chem-sim/1.1.0` · **Status:** the full workflow works
+**Date:** 2026-12-22 · **Engine:** `chem-sim/1.1.0` · **Status:** the full workflow works, merged
+with `main` at `5783274` (#16 and #18–#21, see section 7)
 
 A learner can open the lab, place vessels, pick chemicals, set quantities, combine them, and
 read calculated results. This was checked with real mouse clicks at laptop size (1366×768) and
@@ -25,6 +26,10 @@ reach, so nobody noticed.
 | 9 | Quantities | Adding a solid twice in grams gave 0 mol; mmol amounts were ignored; a mixture took the hotter vessel's temperature | Shared, tested arithmetic |
 | 10 | Science | See section 5 | Rule engine corrected |
 
+The table describes the starting point (`5d538d4`). Rows 3 and 4, the laptop part of row 2, the
+receiver in row 7, the names in row 8 and adding twice in row 9 were also solved on `main` in the
+meantime. The merged version keeps one solution for each.
+
 ## 2. What was built
 
 **The execution function** is `executeExperiment(contents, temperature)` in
@@ -36,7 +41,8 @@ filtering all go through it.
 
 | Area | Files |
 | --- | --- |
-| Execution (new) | `src/engines/chemistry/execute.ts`, `container.ts`, `species.ts`, `reagents.ts` |
+| Execution (new) | `src/engines/chemistry/execute.ts`, `container.ts`, `species.ts` |
+| Entries, units, merging | `src/domain/chemical-management.ts` (from `main`, extended) |
 | Engine corrections | `simulate.ts`, `ph.ts`, `ions.ts`, `rules/{data,generate,salt}.ts`, `src/data/{compounds,reactions}.ts`, `src/domain/types.ts` |
 | Bench state | `src/state/workspace-store.ts`, new `src/state/container-view.ts` |
 | Lab page and panels | `src/app/lab/page.tsx`, `src/components/lab/{PropertiesPanel,AnalysisPanel,PalettePanel,LabBench}.tsx`, `visuals.ts`; new `AddSubstanceForm.tsx`, `ContentsList.tsx`, `names.ts`, `format.ts` |
@@ -84,9 +90,10 @@ Also covered: invalid entries, pouring by tap, filtering, undo, and a tutorial s
 
 | Suite | Result |
 | --- | --- |
-| Unit and integration (`npx vitest run`) | **431 / 431** in 20 files (316 before) |
+| Unit and integration (`npx vitest run`) | **559 / 559** in 26 files (316 at the start) |
 | Workflow with real clicks and taps (`npm run test:workflow`) | **26 / 26** (13 scenarios × 2 screen sizes) |
-| Existing browser journeys (`npm run test:browser`) | **23 / 23**, no console errors |
+| Browser journeys (`npm run test:browser`) | **33 / 33**, no console errors |
+| Audit from `main` (`node scripts/phase7-audit.mjs`) | **51 / 51**, no console errors |
 | `tsc`, ESLint, production build | clean |
 
 - The new tests cover adding, transferring, mixing, reaction detection, stoichiometry, container
@@ -123,3 +130,31 @@ Also covered: invalid entries, pouring by tap, filtering, undo, and a tutorial s
 - Heat is calculated only where an enthalpy is on record; boiling is not modeled (held at 100 °C).
 - Engine details such as "Limiting reagent" labels and derivations are still in English only.
 - Tested in Chromium only, not in Safari or Firefox or on a physical phone.
+
+## 7. Merged with `main`
+
+`main` moved from `5d538d4` to `5783274` while this work was going on. Where both sides had changed
+the same thing:
+
+| Overlap | Now |
+| --- | --- |
+| Units, forms, entry checks, merging (#21) | One place, `chemical-management.ts`. This branch's own file is gone |
+| Solutions above the solubility | Accepted with a warning, as on `main`; this branch had refused them |
+| Acids and ammonia as a plain volume | Not offered: `main` counted 10 mL of ammonia as 0.53 mol instead of 0.145 mol |
+| Solubility of KI, KBr, Pb(NO₃)₂ | The sourced 25 °C values (148, 67.8, 59.7 g per 100 g water) |
+| Layout, guide, result tabs (#18, #20) | `main`'s design, fed by the execution function |
+| Vessel numbers, undo of a drag, accessible bench button (#19) | `main`'s version |
+| `isSupportedPair()` (#16) | Asks the engine. Its own copy of the rules disagreed with the engine on 125 of the 2,278 pairs |
+| Audit script (#19) | Expects the reacted contents, and now detects pages wider than a phone screen |
+
+The same steps on `main` at `5783274` and on this branch:
+
+| Step | `main` | This branch |
+| --- | --- | --- |
+| 50 mL HCl into 50 mL NaOH, 0.1 M each | both still listed at 0.005 mol, 25 °C | 0.005 mol NaCl, 25.68 °C |
+| 20 mL AgNO₃ (0.1 M) into 20 mL NaCl (0.2 M) | 0.002 mol AgNO₃ + 0.004 mol NaCl | 0.002 mol each of AgCl, NaNO₃ and NaCl |
+| Pour 1 g of solid NaHCO₃ | "no liquid to pour" | pours and reacts |
+| 50 mL at 80 °C into 50 mL at 25 °C | 80 °C | 52.5 °C |
+| 0.005 mol HCl + 0.010 mol sodium acetate in 100 mL | no reaction, pH 8.87 | acetic acid forms, pH 4.75 |
+| Laptop: page height with the chemical list open | 5,974 px (7.8 screens) | 1,160 px |
+| Phone: "Add to container" after picking a card | below the edge, cannot be scrolled to | reachable |

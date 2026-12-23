@@ -129,23 +129,25 @@ export function phNeutralization(
 
   if (excess > 0) {
     const c = excess / totalVolumeL;
-    const ph = -Math.log10(withWater(c));
+    const h = withWater(c);
+    const ph = -Math.log10(h);
     return {
       ph: clampPh(ph),
       poh: 14 - ph,
-      method: `Excess strong acid: [H⁺] = ${c.toExponential(3)} M → pH = −log₁₀[H⁺]`,
+      method: `Excess strong acid: [H⁺] = ${h.toExponential(3)} M → pH = −log₁₀[H⁺]`,
       assumptions: [...assumptions, "Excess reagent determines pH"],
       outOfRange: c > 1,
     };
   }
 
   const c = -excess / totalVolumeL;
-  const poh = -Math.log10(withWater(c));
+  const oh = withWater(c);
+  const poh = -Math.log10(oh);
   const ph = 14 - poh;
   return {
     ph: clampPh(ph),
     poh,
-    method: `Excess strong base: [OH⁻] = ${c.toExponential(3)} M → pOH = −log₁₀[OH⁻]`,
+    method: `Excess strong base: [OH⁻] = ${oh.toExponential(3)} M → pOH = −log₁₀[OH⁻]`,
     assumptions: [...assumptions, "Excess reagent determines pH"],
     outOfRange: c > 1,
   };

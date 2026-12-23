@@ -86,7 +86,9 @@ contents ─► engineInputFor ─► runSimulation ── nothing reacts ──
   example after gas has escaped.
 - `addSubstance` without `react`, tutorial starts and older saved sessions leave reagents
   unmixed. The panel then says so and shows what mixing will do.
-- `reagents.ts` lists the forms a chemical can be added in and checks entries for the form.
+- `src/domain/chemical-management.ts` holds units, the forms a chemical can be added in, the
+  checks on entries and the merging of equal substances; the store, the form and the engine
+  share it.
 
 `src/state/lab-store.ts` (legacy template session) now only carries **tutorial quiz**
 state (`quizAnswers`, `startFromTemplate` for mode/quiz wiring); Experiment Library

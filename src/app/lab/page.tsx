@@ -253,8 +253,13 @@ export default function LabPage() {
   const views = useMemo(() => {
     const out: Record<string, ContainerView> = {};
     for (const item of items) {
-      const view = isContainer(item.equipmentId) ? containerView(item) : null;
-      if (view) out[item.instanceId] = view;
+      if (!isContainer(item.equipmentId)) continue;
+      try {
+        const view = containerView(item);
+        if (view) out[item.instanceId] = view;
+      } catch {
+        /* Phase-7: one corrupt container must never crash the bench */
+      }
     }
     return out;
   }, [items]);
@@ -399,6 +404,7 @@ export default function LabPage() {
     });
     setSaveMsg(L("Saved locally.", "স্থানীয়ভাবে সংরক্ষিত হয়েছে।"));
     setSaveName("");
+    setSaveOpen(false); // close the dialog; the status line stays in the toolbar
   }, [saveName, shown, shownView, items, views, getSnapshot, L]);
 
   const refreshSaved = useCallback(async () => {
@@ -561,6 +567,15 @@ export default function LabPage() {
               {t("common.open")}
             </button>
           </div>
+          {saveMsg && (
+            <p
+              className="w-full text-right sm:text-left text-xs text-emerald-300"
+              role="status"
+              data-testid="save-status"
+            >
+              {saveMsg}
+            </p>
+          )}
         </div>
       </header>
 
