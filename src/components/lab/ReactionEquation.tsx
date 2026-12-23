@@ -120,7 +120,7 @@ export function ReactionEquation({ result }: ReactionEquationProps) {
   };
 
   const typeLabel: Record<string, string> = {
-    "acid-base-neutralization": L("Acid–Base Neutralization", "অ্যাসিড–ভিত্তি প্রশমন"),
+    "acid-base-neutralization": L("Acid–Base Neutralization", "অ্যাসিড–ক্ষার প্রশমন"),
     precipitation: L("Precipitation", "অবক্ষেপণ"),
     "metal-acid": L("Metal + Acid", "ধাতু + অ্যাসিড"),
     "single-displacement": L("Single Displacement", "একক প্রতিস্থাপন"),

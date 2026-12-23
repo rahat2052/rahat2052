@@ -7,6 +7,7 @@
  */
 import { useMemo, useState } from "react";
 import { useI18n, useL } from "@/i18n/I18nProvider";
+import { CATEGORY_BN, PHASE_BN } from "@/i18n/chemistry-terms";
 import { EQUIPMENT } from "@/data/equipment";
 import { COMPOUNDS, categoryOf, searchCompounds } from "@/data/compounds";
 import type { CompoundRecord, EquipmentId } from "@/domain/types";
@@ -23,20 +24,6 @@ export interface PalettePanelProps {
 
 type Tab = "equipment" | "chemicals";
 
-const CATEGORY_BN: Record<string, string> = {
-  all: "সব",
-  acid: "অ্যাসিড",
-  base: "ভিত্তি",
-  salt: "লবণ",
-  metal: "ধাতু",
-  indicator: "ইঙ্গিতকারী",
-  solvent: "দ্রাবক",
-  reagent: "বিকারক",
-  oxide: "অক্সাইড",
-  organic: "অর্গানিক",
-  other: "অন্যান্য",
-};
-
 const CATEGORY_STYLE: Record<string, string> = {
   acid: "bg-rose-500/15 text-rose-300",
   base: "bg-blue-500/15 text-blue-300",
@@ -48,13 +35,6 @@ const CATEGORY_STYLE: Record<string, string> = {
   oxide: "bg-orange-500/15 text-orange-300",
   organic: "bg-teal-500/15 text-teal-300",
   other: "bg-gray-500/15 text-gray-300",
-};
-
-/** Physical state shown on each card — Bangla via the same L() pattern. */
-const PHASE_BN: Record<string, string> = {
-  solid: "ঘন",
-  liquid: "তরল",
-  gas: "গ্যাস",
 };
 
 export function PalettePanel({ onAddEquipment, onPickChemical, containerSelected, onClose }: PalettePanelProps) {

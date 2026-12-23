@@ -757,7 +757,8 @@ html[lang="bn"] .home-preview-steps span {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -2rem -1.5rem auto;
+  /* No wider than the page's own padding, or phones scroll sideways. */
+  inset: -2rem -0.75rem auto;
   height: 28rem;
   background: radial-gradient(ellipse at 52% 5%, rgba(54, 216, 220, 0.085), transparent 66%);
   pointer-events: none;

@@ -84,7 +84,8 @@ import {
   evaluateEquilibrium,
   EQUILIBRIUM_MODEL_VERSION,
 } from "./equilibrium";
-import { buildWorkspaceInput } from "@/state/workspace-store";
+import { amountToMol, liquidVolumeMl } from "@/engines/bench/contents";
+import { buildWorkspaceInput } from "@/engines/bench/engine-input";
 import { molarMassValue } from "./molar-mass";
 
 export const CHEMISTRY_ENGINE_VERSION = MODEL_VERSION;
@@ -194,11 +195,7 @@ export const ChemistryEngine = {
       for (const c of item.contents) {
         const rec = COMPOUND_BY_ID[c.compoundId];
         if (!rec) continue;
-        let mol = 0;
-        if (c.amount.unit === "mol") mol = c.amount.value;
-        else if (c.amount.unit === "g" && rec.molarMassGmol) mol = c.amount.value / rec.molarMassGmol;
-        else if (c.amount.unit === "mmol") mol = c.amount.value / 1000;
-        molesByFormula[rec.formula] = (molesByFormula[rec.formula] ?? 0) + mol;
+        molesByFormula[rec.formula] = (molesByFormula[rec.formula] ?? 0) + amountToMol(c);
       }
     }
     const b = balanceEquation(equation);
@@ -214,17 +211,14 @@ export const ChemistryEngine = {
   calculateDilution,
   concentrationMolesFromConc: concMolesFromConc,
 
-  /** Concentration from a container's actual liquid volume & solute moles. */
+  /** Concentration of a solute: all of it over all the liquid in the container, whatever stocks it came from. */
   concentrationFromContainer(item: LabItem, compoundId: string) {
-    const content = item.contents.find((c) => c.compoundId === compoundId);
-    if (!content) return { supported: false as const, reason: `No ${compoundId} in container — concentration cannot be reliably predicted.`, reasonBn: `পাত্রে ${compoundId} নেই — ঘনমাত্রা অনুমান করা যায় না।` };
+    const dissolved = item.contents.filter((c) => c.compoundId === compoundId && c.phase !== "solid");
+    if (dissolved.length === 0) return { supported: false as const, reason: `No dissolved ${compoundId} in container — concentration cannot be reliably predicted.`, reasonBn: `পাত্রে দ্রবীভূত ${compoundId} নেই — ঘনমাত্রা অনুমান করা যায় না।` };
     const rec = COMPOUND_BY_ID[compoundId];
     if (!rec) return { supported: false as const, reason: `Unknown ${compoundId}`, reasonBn: `অজানা ${compoundId}` };
-    let moles = 0;
-    if (content.amount.unit === "mol") moles = content.amount.value;
-    else if (content.amount.unit === "g" && rec.molarMassGmol) moles = content.amount.value / rec.molarMassGmol;
-    const volL = (content.volumeMl ?? 0) / 1000 || (item.contents.reduce((a, c) => a + (c.volumeMl ?? 0), 0) / 1000);
-    return calculateConcentration({ moles, volumeL: volL || 0.1 });
+    const moles = dissolved.reduce((sum, c) => sum + amountToMol(c), 0);
+    return calculateConcentration({ moles, volumeL: liquidVolumeMl(item) / 1000 });
   },
 
   // ── Acid-base, pH, precipitation, gas, solubility, equilibrium ─

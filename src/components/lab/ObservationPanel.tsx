@@ -129,7 +129,7 @@ function describeObservation(
     case "color-change":
       return L(
         "The solution changes color (acid–base indicator or reaction data).",
-        "দ্রবণের রং পরিবর্তিত হয় (অ্যাসিড-ভিত্তি ইন্ডিকেটর বা বিক্রিয়ার তথ্য)।",
+        "দ্রবণের রং পরিবর্তিত হয় (অ্যাসিড-ক্ষার ইন্ডিকেটর বা বিক্রিয়ার তথ্য)।",
       );
     case "solid-dissolved":
       return L(

@@ -384,7 +384,7 @@ function describeObservation(
     case "solid-dissolved":
       return L(
         `Solid ${p.limiting ?? "reactant"} dissolves completely (it is the limiting reagent).`,
-        `ঘন ${p.limiting ?? "বিকারক"} সম্পূর্ণ দ্রবীভূত হয় (এটিই সীমান্ত বিকারক)।`,
+        `কঠিন ${p.limiting ?? "বিকারক"} সম্পূর্ণ দ্রবীভূত হয় (এটিই সীমান্ত বিকারক)।`,
       );
     case "solution-warm":
       return L(
@@ -394,7 +394,7 @@ function describeObservation(
     case "color-change":
       return L(
         "The solution changes color (acid–base indicator or reaction data).",
-        "দ্রবণের রং বদলায় (অ্যাসিড-ভিত্তি ইঙ্গিতকারী বা বিক্রিয়ার তথ্য)।",
+        "দ্রবণের রং বদলায় (অ্যাসিড-ক্ষার ইঙ্গিতকারী বা বিক্রিয়ার তথ্য)।",
       );
     default:
       return o.key;

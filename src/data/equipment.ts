@@ -3,6 +3,11 @@ import type { EquipmentId, EquipmentRecord } from "@/domain/types";
 /**
  * Open-ended workbench equipment library — 15 draggable items
  * (9 liquid-capable containers + 6 bench tools).
+ *
+ * `graduationStepMl` is the division printed on common glassware of that size
+ * (sources: docs/LAB_OPERATIONS.md). Test tubes, dishes, watch glasses and
+ * droppers have no scale. Volumetric glassware is never heated, and nothing
+ * solid goes into a burette, pipette or dropper.
  */
 export const EQUIPMENT: EquipmentRecord[] = [
   /* ---------------- containers ---------------- */
@@ -11,7 +16,8 @@ export const EQUIPMENT: EquipmentRecord[] = [
     name: "Beaker (250 mL)",
     nameBn: "বিকার (২৫০ মিলি)",
     capacityMl: 250,
-    graduationStepMl: 100,
+    graduationStepMl: 25,
+    supportedActions: ["heat", "stir", "solids"],
     category: "container",
     description: "General-purpose low-form beaker. Heats well, reads volume roughly.",
     instructions: "Use for mixing, heating and rough volume measurement. Use a measuring cylinder for accurate volumes.",
@@ -21,7 +27,7 @@ export const EQUIPMENT: EquipmentRecord[] = [
     name: "Test tube (30 mL)",
     nameBn: "টেস্ট টিউব (৩০ মিলি)",
     capacityMl: 30,
-    graduationStepMl: 10,
+    supportedActions: ["heat", "stir", "solids"],
     category: "container",
     description: "Small reaction vessel for qualitative tests.",
     instructions: "Keep fill below about two-thirds of the tube. Warm gently with the tube angled away from people.",
@@ -31,7 +37,8 @@ export const EQUIPMENT: EquipmentRecord[] = [
     name: "Conical flask (250 mL)",
     nameBn: "কনিক্যাল ফ্লাস্ক (২৫০ মিলি)",
     capacityMl: 250,
-    graduationStepMl: 100,
+    graduationStepMl: 25,
+    supportedActions: ["heat", "stir", "solids"],
     category: "container",
     description: "Erlenmeyer flask — narrow neck minimises splashing while swirling.",
     instructions: "Swirl without a stopper. Ideal for titrations and gas collection over a delivery tube.",
@@ -41,7 +48,8 @@ export const EQUIPMENT: EquipmentRecord[] = [
     name: "Measuring cylinder (100 mL)",
     nameBn: "মাপকাঠি সিলিন্ডার (১০০ মিলি)",
     capacityMl: 100,
-    graduationStepMl: 10,
+    graduationStepMl: 1,
+    supportedActions: ["stir", "solids"],
     category: "container",
     description: "Graduated cylinder for reasonably accurate volume measurement.",
     instructions: "Read the bottom of the meniscus at eye level. Not for heating or titration.",
@@ -51,7 +59,7 @@ export const EQUIPMENT: EquipmentRecord[] = [
     name: "Watch glass (60 mL)",
     nameBn: "ওয়াচ গ্লাস (৬০ মিলি)",
     capacityMl: 60,
-    graduationStepMl: 30,
+    supportedActions: ["heat", "stir", "solids"],
     category: "container",
     description: "Shallow dish for evaporation, drying and holding small samples.",
     instructions: "Place on a water bath to evaporate gently. Handle with tongs when hot.",
@@ -61,7 +69,7 @@ export const EQUIPMENT: EquipmentRecord[] = [
     name: "Evaporating dish (50 mL)",
     nameBn: "ইভাপোরেটিং ডিশ (৫০ মিলি)",
     capacityMl: 50,
-    graduationStepMl: 25,
+    supportedActions: ["heat", "stir", "solids"],
     category: "container",
     description: "Porcelain dish for evaporating solutions to obtain a residue.",
     instructions: "Heat gently over a burner (with clay triangle in real labs). Do not cool a hot dish suddenly.",
@@ -71,7 +79,8 @@ export const EQUIPMENT: EquipmentRecord[] = [
     name: "Burette (50 mL)",
     nameBn: "ব্যুরেট (৫০ মিলি)",
     capacityMl: 50,
-    graduationStepMl: 1,
+    graduationStepMl: 0.1,
+    supportedActions: [],
     category: "container",
     description: "Graduated delivery tube for titration — delivers variable precise volumes.",
     instructions: "Fill above zero, run out to remove air from the tip, then record the initial reading.",
@@ -81,7 +90,7 @@ export const EQUIPMENT: EquipmentRecord[] = [
     name: "Dropper (10 mL)",
     nameBn: "ড্রপার (১০ মিলি)",
     capacityMl: 10,
-    graduationStepMl: 5,
+    supportedActions: [],
     category: "container",
     description: "Drops small liquid volumes. Useful for indicators and slow additions.",
     instructions: "Squeeze the bulb, draw up liquid, then transfer dropwise into the receiving vessel.",
@@ -91,7 +100,8 @@ export const EQUIPMENT: EquipmentRecord[] = [
     name: "Pipette (10 mL)",
     nameBn: "পিপেট (১০ মিলি)",
     capacityMl: 10,
-    graduationStepMl: 1,
+    graduationStepMl: 0.1,
+    supportedActions: [],
     category: "container",
     description: "Transfer pipette for measured small liquid volumes.",
     instructions: "Draw liquid to the mark, then dispense into the receiving vessel. Never mouth-pipette.",
@@ -214,8 +224,8 @@ export const EQUIPMENT_BN: Record<
     instructions: "বাল্বটি সম্পূর্ণ তরলে ডুবান। স্থির হওয়ার পর চোখের সমান উচ্চতায় পড়ুন।",
   },
   balance: {
-    description: "ঘন পদার্থ ও পূর্ণ পাত্র ওজনের জন্য ডিজিটাল ব্যালেন্স (৫০০ গ্রাম)।",
-    instructions: "আগে খালি পাত্র টেয়ার করুন, তারপর প্রয়োজন অনুযায়ী ঘন পদার্থ যোগ করুন।",
+    description: "কঠিন পদার্থ ও পূর্ণ পাত্র ওজনের জন্য ডিজিটাল ব্যালেন্স (৫০০ গ্রাম)।",
+    instructions: "আগে খালি পাত্র টেয়ার করুন, তারপর প্রয়োজন অনুযায়ী কঠিন পদার্থ যোগ করুন।",
   },
   burner: {
     description: "গরম শিখা তৈরিকারী বেনসেন গ্যাস বার্নার।",

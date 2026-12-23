@@ -10,14 +10,16 @@ import type { LabItem } from "@/domain/types";
 import { EQUIPMENT_BY_ID, isContainer } from "@/data/equipment";
 import { VesselGlyph } from "./VesselGlyph";
 import type { VesselVisual } from "./visuals";
-import { useL } from "@/i18n/I18nProvider";
+import { useI18n, useL } from "@/i18n/I18nProvider";
+import { formatC, formatMl } from "@/engines/bench/format";
+import { itemName } from "@/engines/bench/names";
 
 export interface LabBenchProps {
   items: LabItem[];
   selectedId: string | null;
   /** Visual state per item derived from contents + engine analysis. */
   visuals: Record<string, VesselVisual>;
-  /** When set, other containers are highlighted as pour targets. */
+  /** When set, choosing another container pours into it. */
   pourSourceId: string | null;
   onSelect: (id: string) => void;
   onMove: (id: string, x: number, y: number) => void;
@@ -36,14 +38,19 @@ export function LabBench({
   onTryReaction,
 }: LabBenchProps) {
   const L = useL();
+  const { locale } = useI18n();
   const benchRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
 
+  const isPourTarget = (item: LabItem) =>
+    pourSourceId !== null && pourSourceId !== item.instanceId && isContainer(item.equipmentId);
+
+  /** Click, tap, Enter or Space. */
+  const choose = (item: LabItem) =>
+    isPourTarget(item) ? onPourTarget(item.instanceId) : onSelect(item.instanceId);
+
   const onPointerDown = (e: React.PointerEvent, item: LabItem) => {
-    if (pourSourceId && pourSourceId !== item.instanceId && isContainer(item.equipmentId)) {
-      onPourTarget(item.instanceId);
-      return;
-    }
+    if (isPourTarget(item)) return; // poured into on click, not dragged
     const rect = benchRef.current?.getBoundingClientRect();
     if (!rect) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -76,7 +83,7 @@ export function LabBench({
   return (
     <div
       ref={benchRef}
-      className="lab-bench-surface relative w-full h-full min-h-[420px] lg:min-h-[520px] rounded-xl border border-border overflow-hidden select-none touch-none"
+      className="lab-bench-surface @container relative w-full h-full min-h-[420px] lg:min-h-[520px] rounded-xl border border-border overflow-hidden select-none touch-none"
       role="application"
       aria-label="Laboratory workbench"
       data-testid="lab-bench"
@@ -154,6 +161,7 @@ export function LabBench({
         };
         const selected = item.instanceId === selectedId;
         const isPourSource = item.instanceId === pourSourceId;
+        const name = itemName(item, locale);
         return (
           <div
             key={item.instanceId}
@@ -168,10 +176,12 @@ export function LabBench({
               left: `${item.x}%`,
               top: `${item.y}%`,
               transform: "translate(-50%, -30%)",
-              width: 116,
+              // Four stand side by side, so on a narrow bench they are drawn smaller.
+              width: "min(116px, 21cqw)",
               zIndex: selected ? 20 : isPourSource ? 15 : 10,
             }}
             onPointerDown={(e) => onPointerDown(e, item)}
+            onClick={() => choose(item)}
             data-testid={`bench-item-${item.equipmentId}`}
           >
             {isPourSource && (
@@ -180,11 +190,9 @@ export function LabBench({
               </div>
             )}
             <svg
-              viewBox="0 0 120 160"
-              width={116}
-              height={155}
+              viewBox="0 -5 120 160"
+              className="block w-full h-auto"
               aria-hidden="true"
-              onClick={() => onSelect(item.instanceId)}
             >
               <VesselGlyph
                 equipmentId={item.equipmentId}
@@ -198,27 +206,27 @@ export function LabBench({
                 precipitateColor={v.precipitateColor}
                 precipitateG={v.precipitateG}
                 exothermic={v.exothermic}
-                label={item.label ?? eq?.name ?? item.equipmentId}
+                label={name}
                 phStripColor={v.phStripColor ?? null}
                 reactionGlow={v.reactionGlow}
               />
             </svg>
             {/* Phase-7 a11y: transparent overlay button carries the accessible
                 name (glyph readings stay decorative) and gives native keyboard
-                activation; svg clicks still select for tests and taps. */}
+                activation. Its clicks, like those on the drawing, reach the
+                wrapper above. */}
             <button
               type="button"
               className="absolute inset-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-              aria-label={`${item.label ?? eq?.name ?? item.equipmentId}, ${Math.round(
-                v.volumeMl,
-              )} mL, ${Math.round(item.temperatureC)} °C${selected ? ", selected" : ""}`}
-              onClick={() => onSelect(item.instanceId)}
+              aria-label={`${name}, ${formatMl(v.volumeMl)} mL, ${formatC(item.temperatureC)} °C${
+                selected ? L(", selected", ", নির্বাচিত") : ""
+              }`}
             />
             <div
-              className={`text-[10px] text-center truncate ${selected ? "text-sky-300" : "text-text-faint"}`}
-              title={item.label}
+              className={`text-[10px] leading-[1.15] text-center line-clamp-3 break-words ${selected ? "text-sky-300" : "text-text-faint"}`}
+              title={name}
             >
-              {item.label ?? eq?.name}
+              {name}
             </div>
           </div>
         );

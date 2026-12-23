@@ -22,6 +22,7 @@ import type {
   SubstancePhase,
   Warning,
 } from "@/domain/types";
+import { quantityToMoles } from "@/domain/chemical-management";
 import { findReactionsForReactants } from "@/data/reactions";
 import type { ReactionRecord } from "@/domain/types";
 import { COMPOUNDS, COMPOUND_BY_ID } from "@/data/compounds";
@@ -48,7 +49,7 @@ export function validateInput(input: ExperimentInput): EngineValidation {
   // Phase-7 audit hardening: runtime data (restored saves, tampered IndexedDB)
   // bypasses the type system — reject unsupported units/phases as honest
   // validation errors instead of letting substanceMoles()/phaseLabel() throw.
-  const SUPPORTED_UNITS = new Set(["mol", "mmol", "g", "mg", "M"]);
+  const SUPPORTED_UNITS = new Set(["mol", "mmol", "g", "mg", "kg", "M"]);
   const SUPPORTED_PHASES = new Set(["solid", "liquid", "gas", "aqueous"]);
   for (const s of input.substances) {
     if (!COMPOUND_BY_ID[s.compoundId]) {
@@ -83,37 +84,11 @@ export function validateInput(input: ExperimentInput): EngineValidation {
 
 /** Molar amount of a substance, resolved from the quantity unit. */
 function substanceMoles(sub: ExperimentInput["substances"][number]): number {
-  const { value, unit } = sub.amount;
-  switch (unit) {
-    case "mol":
-      return value;
-    case "mmol":
-      return value / 1000;
-    case "g": {
-      const c = COMPOUND_BY_ID[sub.compoundId];
-      if (!c || !c.molarMassGmol) {
-        throw new Error(`Cannot convert mass to moles: molar mass unknown for ${sub.compoundId}`);
-      }
-      return value / c.molarMassGmol;
-    }
-    case "mg": {
-      const c = COMPOUND_BY_ID[sub.compoundId];
-      if (!c || !c.molarMassGmol) {
-        throw new Error(`Cannot convert mass to moles: molar mass unknown for ${sub.compoundId}`);
-      }
-      return value / 1000 / c.molarMassGmol;
-    }
-    case "M": {
-      if (!sub.concentration || sub.concentration.unit !== "mL" && sub.concentration.unit !== "L") {
-        throw new Error(`Molarity amount for ${sub.compoundId} requires concentration in mL or L`);
-      }
-      const volL =
-        sub.concentration.unit === "mL" ? sub.concentration.value / 1000 : sub.concentration.value;
-      return value * volL;
-    }
-    default:
-      throw new Error(`Unsupported amount unit ${unit} for ${sub.compoundId}`);
+  const moles = quantityToMoles(sub.amount, COMPOUND_BY_ID[sub.compoundId], sub.concentration);
+  if (moles === null) {
+    throw new Error(`Cannot convert ${sub.amount.value} ${sub.amount.unit} of ${sub.compoundId} to moles`);
   }
+  return moles;
 }
 
 /** Convert the user-supplied phase to the engine's display phase label. */
@@ -136,12 +111,18 @@ function phaseLabel(phase: SubstancePhase): PhaseLabel {
  * from those inputs. No product set is invented.
  */
 function untouchedInputs(input: ExperimentInput): SimulationResult["unreacted"] {
-  return input.substances.flatMap((sub) => {
-    const compound = COMPOUND_BY_ID[sub.compoundId];
-    if (!compound) return [];
+  const rows: SimulationResult["unreacted"] = [];
+  for (const sub of input.substances) {
+    const formula = COMPOUND_BY_ID[sub.compoundId]?.formula;
+    if (!formula) continue;
     const moles = substanceMoles(sub);
-    return moles > 0 ? [{ formula: compound.formula, moles, phase: phaseLabel(sub.phase) }] : [];
-  });
+    if (!(moles > 0)) continue;
+    const phase = phaseLabel(sub.phase);
+    const row = rows.find((r) => r.formula === formula && r.phase === phase);
+    if (row) row.moles += moles;
+    else rows.push({ formula, moles, phase });
+  }
+  return rows;
 }
 
 interface ReactionMatch {
@@ -483,11 +464,12 @@ export function runSimulation(input: ExperimentInput): SimulationResult {
     let precipitated = false;
     if (totalVolumeL > 0) {
       for (const pm of models) {
-        const catSub = input.substances.find((s) => s.compoundId === pm.catReactantId);
-        const anSub = input.substances.find((s) => s.compoundId === pm.anionReactantId);
-        if (!catSub || !anSub) continue;
-        const cCat = (substanceMoles(catSub) / totalVolumeL) * pm.catIons;
-        const cAn = (substanceMoles(anSub) / totalVolumeL) * pm.anionIons;
+        // All of each salt: it can be listed more than once, from stocks of different strength.
+        const nCat = molesById[pm.catReactantId];
+        const nAn = molesById[pm.anionReactantId];
+        if (!nCat || !nAn) continue;
+        const cCat = (nCat / totalVolumeL) * pm.catIons;
+        const cAn = (nAn / totalVolumeL) * pm.anionIons;
         // Q = [cation]^catExp × [anion]^anExp (e.g. PbI2 → exponents 1 and 2).
         const catExp = pm.catExp ?? 1;
         const anExp = pm.anExp ?? 1;

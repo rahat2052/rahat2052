@@ -4,14 +4,9 @@
  * tracking. Pure helpers + real workspace store; engine numbers unchanged.
  */
 import { describe, it, expect, beforeEach } from "vitest";
-import {
-  allowedModes,
-  concentrationWarning,
-  contentMoles,
-  defaultMode,
-  mergeContent,
-  quantityToMoles,
-} from "@/domain/chemical-management";
+import { concentrationWarning, contentMoles, quantityToMoles } from "@/domain/chemical-management";
+import { mergeContents } from "@/engines/bench/contents";
+import { dispenseModes } from "@/engines/bench/limits";
 import { convert, convertQuantity } from "@/domain/units";
 import { COMPOUND_BY_ID, categoryOf, searchCompounds } from "@/data/compounds";
 import {
@@ -89,33 +84,34 @@ describe("derived categories (Phase 3)", () => {
 
 describe("allowed addition modes", () => {
   it("metals are weighable solids only", () => {
-    expect(allowedModes(COMPOUND_BY_ID["zn"])).toEqual(["solid"]);
-    expect(allowedModes(COMPOUND_BY_ID["na"])).toEqual(["solid"]);
+    expect(dispenseModes(COMPOUND_BY_ID["zn"])).toEqual(["solid"]);
+    expect(dispenseModes(COMPOUND_BY_ID["na"])).toEqual(["solid"]);
   });
 
   it("water is a neat liquid only; indicators are trace liquids", () => {
-    expect(allowedModes(COMPOUND_BY_ID["h2o"])).toEqual(["liquid"]);
-    expect(allowedModes(COMPOUND_BY_ID["phenolphthalein"])).toEqual(["liquid"]);
+    expect(dispenseModes(COMPOUND_BY_ID["h2o"])).toEqual(["liquid"]);
+    expect(dispenseModes(COMPOUND_BY_ID["phenolphthalein"])).toEqual(["liquid"]);
   });
 
   it("solids can be weighed or dissolved; gases are solutions only", () => {
-    expect(allowedModes(COMPOUND_BY_ID["nacl"])).toEqual(["solid", "solution"]);
-    expect(allowedModes(COMPOUND_BY_ID["hcl"])).toEqual(["solution"]);
-    expect(allowedModes(COMPOUND_BY_ID["co2"])).toEqual(["solution"]);
+    expect(dispenseModes(COMPOUND_BY_ID["nacl"])).toEqual(["solid", "solution"]);
+    expect(dispenseModes(COMPOUND_BY_ID["hcl"])).toEqual(["solution"]);
+    expect(dispenseModes(COMPOUND_BY_ID["co2"])).toEqual(["solution"]);
   });
 
   it("liquids with recorded density offer neat + solution; density-less liquids are solution-only", () => {
-    expect(allowedModes(COMPOUND_BY_ID["ethanol"])).toEqual(["liquid", "solution"]);
-    expect(allowedModes(COMPOUND_BY_ID["nacl-aq"])).toEqual(["solution"]);
-    expect(allowedModes(COMPOUND_BY_ID["hno2"])).toEqual(["solution"]);
+    expect(dispenseModes(COMPOUND_BY_ID["ethanol"])).toEqual(["liquid", "solution"]);
+    expect(dispenseModes(COMPOUND_BY_ID["nacl-aq"])).toEqual(["solution"]);
+    expect(dispenseModes(COMPOUND_BY_ID["hno2"])).toEqual(["solution"]);
   });
 
-  it("defaultMode preselects the sensible mode", () => {
-    expect(defaultMode(COMPOUND_BY_ID["nacl"])).toBe("solid");
-    expect(defaultMode(COMPOUND_BY_ID["hcl"])).toBe("solution");
-    expect(defaultMode(COMPOUND_BY_ID["h2o"])).toBe("liquid");
-    expect(defaultMode(COMPOUND_BY_ID["phenolphthalein"])).toBe("liquid");
-    expect(defaultMode(COMPOUND_BY_ID["zn"])).toBe("solid");
+  it("the first mode, which the form preselects, is the sensible one", () => {
+    const first = (id: string) => dispenseModes(COMPOUND_BY_ID[id])[0];
+    expect(first("nacl")).toBe("solid");
+    expect(first("hcl")).toBe("solution");
+    expect(first("h2o")).toBe("liquid");
+    expect(first("phenolphthalein")).toBe("liquid");
+    expect(first("zn")).toBe("solid");
   });
 });
 
@@ -268,10 +264,10 @@ describe("container content tracking (Phase 3)", () => {
     expect(input.substances[0].amount).toEqual({ value: 5, unit: "mmol" });
   });
 
-  it("mergeContent preserves exact totals when units cannot combine", () => {
+  it("mergeContents preserves exact totals when units cannot combine", () => {
     const a: LabContent = { compoundId: "nacl", amount: { value: 1, unit: "g" }, phase: "solid" };
     const b: LabContent = { compoundId: "nacl", amount: { value: 1, unit: "particles" }, phase: "solid" };
-    const out = mergeContent([a], b, (id) => COMPOUND_BY_ID[id] ?? null);
+    const out = mergeContents([a], [b]);
     expect(out).toHaveLength(2); // kept separate rather than guessed
   });
 
@@ -347,15 +343,15 @@ describe("evaporation & filtration quantities (Phase 3)", () => {
 /* clear + restore                                                     */
 /* ------------------------------------------------------------------ */
 
-describe("clearContents and loadWorkspace hygiene (Phase 3)", () => {
-  it("clearContents removes contents, residue and the titration log", () => {
+describe("emptying and loadWorkspace hygiene (Phase 3)", () => {
+  it("emptying removes contents, residue and the titration log", () => {
     const flask = add("conical-flask");
     const burette = add("burette");
     st().addSubstance(flask, { compoundId: "hcl", mode: "solution", concentrationM: 0.1, volumeMl: 25 });
     st().addSubstance(burette, { compoundId: "naoh", mode: "solution", concentrationM: 0.1, volumeMl: 50 });
     expect(st().deliverTitrant(burette, flask, 5).ok).toBe(true);
     expect(st().titration[flask]).toBeTruthy();
-    st().clearContents(flask);
+    expect(st().operate({ kind: "empty", itemId: flask }).ok).toBe(true);
     expect(item(flask).contents).toHaveLength(0);
     expect(item(flask).residue).toBeUndefined();
     expect(st().titration[flask]).toBeUndefined();

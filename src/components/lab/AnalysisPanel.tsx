@@ -10,9 +10,11 @@
  */
 import { useState } from "react";
 import type { LabItem, SimulationResult, TitrationLog } from "@/domain/types";
-import { useL } from "@/i18n/I18nProvider";
+import { useI18n, useL } from "@/i18n/I18nProvider";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
-import { liquidVolumeMl } from "@/state/workspace-store";
+import { liquidVolumeMl } from "@/engines/bench/contents";
+import { formatC, formatMl } from "@/engines/bench/format";
+import { itemName } from "@/engines/bench/names";
 import { PhStrip } from "./PhStrip";
 import { TitrationCurve } from "./TitrationCurve";
 import { ExperimentResultPanel } from "./ExperimentResultPanel";
@@ -52,6 +54,7 @@ export function AnalysisPanel({
   onSelectContainer,
 }: AnalysisPanelProps) {
   const L = useL();
+  const { locale } = useI18n();
   const [tab, setTab] = useState<Tab>("overview");
   const mobileHeader = onClose ? (
     <div className="lab-sheet-header lg:hidden">
@@ -59,7 +62,7 @@ export function AnalysisPanel({
       <div className="min-w-0">
         <p className="lab-sheet-eyebrow">{L("LIVE READOUT", "সরাসরি রিডিং")}</p>
         <h2 className="truncate text-base font-bold text-text">{L("Analysis", "বিশ্লেষণ")}</h2>
-        {item?.label && <p className="truncate text-xs text-text-muted">{item.label}</p>}
+        {item && <p className="truncate text-xs text-text-muted">{itemName(item, locale)}</p>}
       </div>
       <button
         type="button"
@@ -106,10 +109,10 @@ export function AnalysisPanel({
         aria-label={L("Live readings", "সরাসরি রিডিং")}
       >
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-text-muted">
-          V = {Math.round(vol * 10) / 10} mL
+          V = {formatMl(vol)} mL
         </span>
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-amber-300">
-          T = {item.temperatureC} °C
+          T = {formatC(item.temperatureC)} °C
         </span>
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-sky-300" data-testid="analysis-ph">
           pH = {analysis?.ph ? analysis.ph.value.toFixed(2) : "—"}
@@ -129,7 +132,7 @@ export function AnalysisPanel({
           data-testid="analysis-status"
         >
           {status === "no-reaction"
-            ? L("no reaction — properties only", "কোনো বিক্রিয়া নেশুধু বৈশিষ্ট্য")
+            ? L("no reaction — properties only", "কোনো বিক্রিয়া নেই — শুধু বৈশিষ্ট্য")
             : status === "not-modeled"
               ? L("not modeled", "মডেল করা হয়নি")
               : status === "educational-approximation"

@@ -16,7 +16,7 @@
   - `no-reaction` / not-modeled paths — reported as such; the UI never
     pretends an unsupported process happened.
 - **Unit- and phase-aware input.** `validateInput` accepts only supported
-  units (`mol`, `mmol`, `g`, `mg`, `M`) and known phases, and rejects anything
+  units (`mol`, `mmol`, `g`, `mg`, `kg`, `M`) and known phases, and rejects anything
   else with an explicit validation error (Phase-7 hardening: previously
   unsupported input could throw).
 
@@ -62,9 +62,9 @@ water outside the curated set).
 
 ## 5. Physical bounds & guards
 
-- **Temperature:** inputs clamp to the model's aqueous bounds (0–100 °C when
-  aqueous contents present); 9999 °C → 100 °C (audit S6). Emptying the field
-  keeps the current value (no snap to 0 °C).
+- **Temperature:** a value outside the model's range (0–100 °C, narrower for
+  some pure liquids) is refused with the reason, and so is an empty field; the
+  current value stays (audit S6).
 - **Capacity:** additions beyond container capacity are rejected with
   "Not enough space" and leave volume unchanged (audit S6: 200/250 mL
   preserved after a rejected +200 mL attempt).

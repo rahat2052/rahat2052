@@ -3,20 +3,28 @@
 /**
  * Universal Virtual Science Lab — ONE persistent open-ended 2D workbench.
  *
- * Place equipment, add chemicals with real quantities, transfer/combine,
- * heat/cool; the centralized chemistry engine computes outcomes from the
- * actual contents of each container (never from predefined scripts).
+ * Place equipment, add chemicals with real quantities, then pour, combine,
+ * stir, measure, heat and cool. Every operation goes through the bench model
+ * (`operate`) and is written in the notebook; the chemistry engine computes
+ * outcomes from the actual contents of each container (never from scripts).
  * Predefined experiments live in the Experiment Library as tutorials.
  *
  * Phase-6: experiment history tracking — every engine result is recorded
  * in a session history and displayed in the Analysis panel's History tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CompoundRecord, EquipmentId, ExperimentTemplate, SimulationResult } from "@/domain/types";
+import type {
+  CompoundRecord,
+  EquipmentId,
+  ExperimentTemplate,
+  LabOperation,
+  SimulationResult,
+} from "@/domain/types";
+import { itemNames } from "@/engines/bench/names";
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { isContainer } from "@/data/equipment";
 import { useI18n, type Locale } from "@/i18n/I18nProvider";
-import { useWorkspace, buildWorkspaceInput, liquidVolumeMl } from "@/state/workspace-store";
+import { useWorkspace, buildWorkspaceInput, type ActionResult } from "@/state/workspace-store";
 import { EXPERIMENTS } from "@/data/experiments";
 import {
   consumeRequestedLabGuide,
@@ -32,10 +40,10 @@ import { LabBench } from "@/components/lab/LabBench";
 import { PalettePanel } from "@/components/lab/PalettePanel";
 import { PropertiesPanel } from "@/components/lab/PropertiesPanel";
 import { AnalysisPanel } from "@/components/lab/AnalysisPanel";
+import { OperationLog } from "@/components/lab/OperationLog";
 import { deriveVisuals } from "@/components/lab/visuals";
-import { createHistoryEntry } from "@/components/lab/ExperimentHistory";
+import { createHistoryEntry, historyKey } from "@/components/lab/ExperimentHistory";
 import type { HistoryEntry } from "@/components/lab/ExperimentHistory";
-import type { AddSubstancePayload } from "@/state/workspace-store";
 
 type Sheet = "palette" | "properties" | "analysis" | null;
 
@@ -164,15 +172,11 @@ export default function LabPage() {
   const addEquipment = useWorkspace((s) => s.addEquipment);
   const select = useWorkspace((s) => s.select);
   const moveItem = useWorkspace((s) => s.moveItem);
-  const addSubstanceStore = useWorkspace((s) => s.addSubstance);
-  const transfer = useWorkspace((s) => s.transfer);
-  const setTemperature = useWorkspace((s) => s.setTemperature);
-  const adjustTemperature = useWorkspace((s) => s.adjustTemperature);
-  const filterStore = useWorkspace((s) => s.filter);
-  const deliverStore = useWorkspace((s) => s.deliverTitrant);
-  const resetTitrationStore = useWorkspace((s) => s.resetTitration);
+  const operate = useWorkspace((s) => s.operate);
+  const repeatOperation = useWorkspace((s) => s.repeatOperation);
+  const operationLog = useWorkspace((s) => s.log);
+  const resetTitration = useWorkspace((s) => s.resetTitration);
   const titrationLogs = useWorkspace((s) => s.titration);
-  const clearContents = useWorkspace((s) => s.clearContents);
   const removeItem = useWorkspace((s) => s.removeItem);
   const clearWorkspace = useWorkspace((s) => s.clearWorkspace);
   const undo = useWorkspace((s) => s.undo);
@@ -181,15 +185,13 @@ export default function LabPage() {
   const tutorialSeed = useWorkspace((s) => s.tutorialSeed);
   const getSnapshot = useWorkspace((s) => s.getSnapshot);
 
-  // Phase-7 bug fix: a palette pick is adopted by the properties panel
-  // exactly once, keyed by a nonce. The previous id-equality guard was
-  // re-armed by every dropdown change, so a stale palette pick clobbered
-  // the user's manual chemical choice.
-  const pickNonce = useRef(0);
-  const [pendingPick, setPendingPick] = useState<{ c: CompoundRecord; n: number } | null>(null);
+  /** Latest chemical picked in the palette, and how many were picked so far. */
+  const [pick, setPick] = useState<{ chemical: CompoundRecord; n: number } | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [pourSourceId, setPourSourceId] = useState<string | null>(null);
-  const [pourNotice, setPourNotice] = useState<string | null>(null);
+  /** A pour waiting for its receiving container to be tapped on the bench. */
+  const [pour, setPour] = useState<{ fromId: string; volumeMl?: number } | null>(null);
+  /** Result of the latest action, and the item whose panel shows it. */
+  const [message, setMessage] = useState<{ itemId: string; result: ActionResult } | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
@@ -254,9 +256,7 @@ export default function LabPage() {
   const tryReaction = useCallback(() => {
     const template = EXPERIMENTS.find((experiment) => experiment.id === "exp-hcl-naoh");
     if (!template || !seedWorkspaceForMixing(template)) return;
-    setPendingPick(null);
-    setPourSourceId(null);
-    setPourNotice(null);
+    setPour(null);
     // Keep the next step visible: the user must pour the seeded reactants to
     // trigger a real engine analysis, especially on mobile where panels are sheets.
     setSheet("properties");
@@ -270,15 +270,11 @@ export default function LabPage() {
       if (result.validationStatus === "not-modeled" && !result.balancedEquation) continue;
       const item = items.find((i) => i.instanceId === containerId);
       if (!item) continue;
-      // De-duplication key: containerId + balancedEquation + pH (to detect changes)
-      const key = `${containerId}|${result.balancedEquation ?? "none"}|${result.ph?.value ?? "none"}|${result.validationStatus}`;
+      const key = historyKey(containerId, result);
       if (recordedRef.current.has(key)) continue;
       recordedRef.current.add(key);
-      const entry = createHistoryEntry(
-        containerId,
-        item.label ?? item.equipmentId,
-        result,
-      );
+      const name = itemNames(item);
+      const entry = createHistoryEntry(containerId, name.en, result, name.bn);
       setHistory((prev) => [...prev, entry]);
     }
   }, [analyses, items]);
@@ -293,32 +289,36 @@ export default function LabPage() {
 
   const containerSelected = !!selected && isContainer(selected.equipmentId);
 
-  const beginBenchPour = useCallback(() => {
-    if (!selected || !containerSelected || liquidVolumeMl(selected) <= 1e-6) return;
-    setPourNotice(null);
-    setPourSourceId(selected.instanceId);
-    setSheet(null);
-  }, [selected, containerSelected]);
+  /* ---------------- operations ---------------- */
+  const perform = (op: LabOperation, session?: string): ActionResult => {
+    const result = operate(op, session);
+    if (result.ok && (op.kind === "transfer" || op.kind === "combine")) {
+      // Follow the mixture, not the emptied source, so its analysis is in view.
+      select(op.toId);
+      setSheet("analysis");
+      setMessage({ itemId: op.toId, result });
+    } else if (selectedId && !(result.ok && session)) {
+      setMessage({ itemId: selectedId, result });
+    }
+    return result;
+  };
 
-  const completeBenchPour = useCallback(
-    (targetId: string) => {
-      if (!pourSourceId) return;
-      const sourceId = pourSourceId;
-      const result = transfer(sourceId, targetId);
-      setPourSourceId(null);
-      if (result.ok) {
-        select(targetId);
-        setPendingPick(null);
-        setPourNotice(null);
-        setSheet("analysis");
-      } else {
-        select(sourceId);
-        setPourNotice(result.error ?? L("Could not pour into that vessel.", "ওই পাত্রে ঢালা যায়নি।"));
-        setSheet("properties");
-      }
-    },
-    [pourSourceId, transfer, select, L],
-  );
+  const pourSource = pour ? (items.find((i) => i.instanceId === pour.fromId) ?? null) : null;
+  const pourInto = (toId: string) => {
+    if (!pour) return;
+    setPour(null);
+    const result = perform({ kind: "transfer", ...pour, toId });
+    if (result.ok) return;
+    // Refused: back to the source, where the reason is shown.
+    select(pour.fromId);
+    setMessage({ itemId: pour.fromId, result });
+    setSheet("properties");
+  };
+
+  // Gone once the bench moves on, so an undone pour is not reported as done.
+  const lastOperation = operationLog.at(-1)?.n ?? 0;
+  const shownResult =
+    message && message.itemId === selectedId && message.result.line === lastOperation ? message.result : null;
 
   /* ---------------- save / open ---------------- */
   const doSave = useCallback(async () => {
@@ -404,11 +404,15 @@ export default function LabPage() {
     [savedList, loadWorkspace],
   );
 
-  /* ---------------- panel wrappers (mobile sheets) ---------------- */
+  /* ---------------- side panels: columns on desktop, sheets on phones ----------------
+     Both are bounded and flex, so the panel inside scrolls and its result line and
+     buttons stay on screen. `lg:` rules win over the sheet, whatever `sheet` says. */
   const sheetClasses = (which: Sheet) =>
-    sheet === which
-      ? "fixed inset-x-0 bottom-0 z-40 max-h-[72vh] overflow-hidden p-2 pb-16 animate-[slideUp_.2s_ease-out] lg:static lg:z-auto lg:max-h-none lg:p-0 lg:pb-0 lg:animate-none lg:flex lg:flex-col lg:min-h-0"
-      : "hidden lg:flex lg:flex-col lg:min-h-0";
+    `${
+      sheet === which
+        ? "fixed inset-x-0 bottom-0 z-40 flex max-h-[72vh] p-2 pb-16 animate-[slideUp_.2s_ease-out] lg:animate-none"
+        : "hidden"
+    } flex-col lg:flex lg:sticky lg:inset-auto lg:top-[4.5rem] lg:z-auto lg:self-start lg:max-h-[calc(100vh-10rem)] lg:p-0`;
 
   return (
     <div className="lab-page-shell mx-auto max-w-[1500px] px-3 sm:px-4 py-5 flex flex-col gap-4 min-h-[calc(100vh-8rem)]">
@@ -566,9 +570,8 @@ export default function LabPage() {
         <div className={sheetClasses("palette")}>
           <PalettePanel
             onAddEquipment={(id: EquipmentId) => addEquipment(id)}
-            onPickChemical={(rec) => {
-              pickNonce.current += 1;
-              setPendingPick({ c: rec, n: pickNonce.current });
+            onPickChemical={(chemical) => {
+              setPick({ chemical, n: (pick?.n ?? 0) + 1 });
               if (!containerSelected) {
                 // Auto-select first container for smoother flow.
                 const first = items.find((i) => isContainer(i.equipmentId));
@@ -588,13 +591,13 @@ export default function LabPage() {
               items={items}
               selectedId={selectedId}
               visuals={visuals}
-              pourSourceId={pourSourceId}
+              pourSourceId={pourSource?.instanceId ?? null}
               onSelect={select}
               onMove={moveItem}
-              onPourTarget={completeBenchPour}
+              onPourTarget={pourInto}
               onTryReaction={tryReaction}
             />
-            {pourSourceId && (
+            {pourSource && (
               <div className="absolute left-1/2 top-3 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-accent/40 bg-bg-panel/95 px-3 py-2 shadow-lg">
                 <span className="text-xs text-text">
                   {L("Tap the receiving vessel to pour and analyze the mixture.", "ঢেলে মিশ্রণ বিশ্লেষণ করতে গ্রহণকারী পাত্রে ট্যাপ করুন।")}
@@ -602,7 +605,7 @@ export default function LabPage() {
                 <button
                   className="btn btn-ghost px-2 py-1 text-xs"
                   onClick={() => {
-                    setPourSourceId(null);
+                    setPour(null);
                     setSheet("properties");
                   }}
                   data-testid="cancel-bench-pour"
@@ -611,22 +614,9 @@ export default function LabPage() {
                 </button>
               </div>
             )}
-            {pourNotice && (
-              <div
-                role="alert"
-                className="absolute bottom-3 left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-rose-500/40 bg-bg-panel/95 px-3 py-2 text-xs text-rose-200 shadow-lg"
-              >
-                {pourNotice}
-                <button
-                  className="btn btn-ghost px-2 py-1 text-xs"
-                  onClick={() => setPourNotice(null)}
-                  aria-label={L("Dismiss", "বন্ধ করুন")}
-                >
-                  ×
-                </button>
-              </div>
-            )}
           </div>
+
+          <OperationLog log={operationLog} onRepeat={repeatOperation} />
 
           {/* analysis — bottom panel (desktop) / sheet (mobile) */}
           <div
@@ -668,33 +658,19 @@ export default function LabPage() {
             item={selected}
             analysis={selectedAnalysis}
             otherContainers={otherContainers}
-            pendingPick={pendingPick}
-            onAddSubstance={(payload: AddSubstancePayload) => {
-              if (!selected) return { ok: false, error: "Select a container first." };
-              return addSubstanceStore(selected.instanceId, payload);
+            pick={pick}
+            result={shownResult}
+            onPerform={perform}
+            onRepeat={() => {
+              const result = repeatOperation();
+              if (selectedId) setMessage({ itemId: selectedId, result });
             }}
-            onTransfer={(toId) => {
-              if (!selected) return { ok: false, error: "Nothing selected." };
-              const result = transfer(selected.instanceId, toId);
-              setPourSourceId(null);
-              setPourNotice(null);
-              if (result.ok) {
-                // Follow the mixture, not the emptied source vessel. This makes
-                // the reaction analysis visible immediately after the pour.
-                select(toId);
-                setPendingPick(null);
-                setSheet("analysis");
-              }
-              return result;
+            onBeginPour={(volumeMl) => {
+              if (!selected) return;
+              setPour({ fromId: selected.instanceId, volumeMl });
+              setSheet(null);
             }}
-            onBeginPour={beginBenchPour}
-            onSetTemperature={(c) => selected && setTemperature(selected.instanceId, c)}
-            onAdjustTemperature={(d) => selected && adjustTemperature(selected.instanceId, d)}
-            onAdjustTemperatureFor={(instanceId, d) => adjustTemperature(instanceId, d)}
-            onFilter={(sourceId, targetId) => filterStore(sourceId, targetId)}
-            onDeliver={(fromId, toId, mL) => deliverStore(fromId, toId, mL)}
-            onResetTitration={(flaskId) => resetTitrationStore(flaskId)}
-            onClearContents={() => selected && clearContents(selected.instanceId)}
+            onResetTitration={resetTitration}
             onRemove={() => selected && removeItem(selected.instanceId)}
             onClose={() => setSheet(null)}
             onShowGuide={guidedExperiment && !guideDismissed ? () => setSheet("analysis") : undefined}

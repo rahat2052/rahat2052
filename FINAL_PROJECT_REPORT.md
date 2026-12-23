@@ -224,3 +224,22 @@ files); build 14/14 routes; **browser journeys 33/33, 0 issues**
 (including PR #20's guided/mobile/calculator journeys); **phase7-audit
 51/51, 0 console/page errors** (axe serious/critical clean on all 9
 routes + lab-with-analysis).
+
+### Fourth integration (laboratory operations)
+
+The operations branch (`arena/f485e2d6-rahat2052`: pour a chosen volume, combine,
+stir, measure, heat, cool, empty, repeat, lab notebook) was merged on top of this
+audit. The sections above describe the audit as it was run; these points changed:
+
+- **Temperature** outside 0–100 °C is refused with the reason instead of being
+  moved to the limit, and a typed value counts once it is applied (audit S6 checks this).
+- **Solids in kg** reach the engine. Before, they stopped the lab page, and after
+  the unit check of BUG-4 they were rejected.
+- **Ksp and concentration** count every stock of a salt, not only the first.
+- **Bench state** is decided by `src/engines/bench/`; #19's fixes to merging, mmol,
+  unique names and undo are kept there and its regression tests pass on it.
+- **Bench items** keep the overlay button of BUG-21. Choosing a receiving container
+  works with it from the keyboard too.
+
+Final gates: typecheck/lint clean; **vitest 612/612** (26 files); build 14/14
+routes; **browser journeys 41/41**; **phase7-audit 51/51**, 0 console/page errors.

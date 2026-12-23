@@ -19,6 +19,8 @@
 │    chemistry/           formula → molar-mass → equation →        │
 │                         stoichiometry → ph → gas-laws →          │
 │                         simulate (validate + run + provenance)  │
+│    bench/               contents → limits → operations           │
+│                         (pouring, mixing, heating; no reactions) │
 ├─────────────────────────────────────────────────────────────────┤
 │  Data: elements (118) · compounds (68) · equipment (15) ·       │
 │        experiments/tutorials (7) · reactions (15 curated)       │
@@ -27,7 +29,9 @@
 
 ## Principles
 
-1. **Engine owns all science.** UI components never compute chemistry. Every number in the
+1. **Engines own all science.** UI components never compute chemistry or decide whether an
+   operation is possible. The bench engine moves matter and heat; the chemistry engine reads
+   the resulting contents. Every number in the
    workbench (pH, temperature, observations, colors, precipitate/gas visuals) comes from a
    `SimulationResult` computed from the selected container's actual contents via
    `buildWorkspaceInput(item) → runSimulation(input)`. The 2D scene only *renders* engine
@@ -47,16 +51,29 @@
 `src/state/workspace-store.ts` (zustand) is the single source of truth for the lab:
 
 - `items: LabItem[]` — each with `instanceId`, `equipmentId`, free `x/y` position,
-  `contents: LabContent[]` (compound, amount, concentration, phase, liquid `volumeMl`),
-  `temperatureC`, optional `label`
-- `past` / `future` — snapshot stacks powering **undo/redo** (capped at 50)
-- `selectedId` — drives the properties + analysis panels
+  `contents: LabContent[]` (compound, amount, concentration, phase, liquid `volumeMl`;
+  one entry per compound and phase), `temperatureC`, `mixed` (stirred since the last
+  addition), optional `label`
+- `past` / `future` — snapshot stacks powering **undo/redo** (capped at 50). One drag, or one
+  session with the burner left on, is one step
+- `log: OperationRecord[]` — the lab notebook: every operation that led to the present bench
+  (capped at 200). It is part of the snapshot, so undo, redo and saving include it
+- `selectedId` — drives the properties + analysis panels; survives undo/redo
 
-Actions: `addEquipment`, `removeItem`, `moveItem` (drag), `addSubstance`
-(solid/solution/liquid with capacity checks), `transfer` (fractional pour that updates
-**both** containers and equalizes temperature), `setTemperature` / `adjustTemperature`,
-`clearContents`, `clearWorkspace`, `undo`, `redo`, `loadWorkspace`, `tutorialSeed`,
-`getSnapshot`.
+**Operations are data.** Everything done to matter is a `LabOperation` value passed to
+`operate(op)`:
+
+```
+operate(op) ─► performOperation({ items, titration }, op)   (pure, engines/bench)
+                 ├─ refused → { ok: false, error, errorBn }  nothing changes
+                 └─ applied → commit() for undo → new items + one notebook line
+repeatOperation(n?) ─► operate(log[n].op)                    same value, same rules
+```
+
+`addSubstance`, `transfer`, `adjustTemperature`, `filter` and `deliverTitrant` are shorthands
+for `operate`. Bench management: `addEquipment`, `removeItem`, `moveItem` (drag), `setLabel`,
+`clearWorkspace`, `undo`, `redo`, `loadWorkspace`, `tutorialSeed`, `getSnapshot`. The operations,
+their limits and the model behind them are described in [LAB_OPERATIONS.md](LAB_OPERATIONS.md).
 
 `buildWorkspaceInput(item)` converts one container's contents → `ExperimentInput`
 (`modelVersion: chem-sim/1.0.0`). Components derive analysis with

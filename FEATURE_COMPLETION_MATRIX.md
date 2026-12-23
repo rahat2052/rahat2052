@@ -2,7 +2,7 @@
 
 **Legend:** ✅ implemented & verified (Phase 7 evidence) · ⚠️ implemented with documented limitations · ❌ not implemented (honest, by design)
 
-Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser-shots/phase7-audit.json`) · **J** = `scripts/browser-journeys.mjs` (23 journeys) · **U** = `npx vitest run` (325 tests) · **T** = type-check/lint/build gates.
+Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser-shots/phase7-audit.json`) · **J** = `scripts/browser-journeys.mjs` (41 journeys) · **U** = `npx vitest run` (612 tests) · **T** = type-check/lint/build gates.
 
 ## 1. Core lab workflow (the required end-to-end flow)
 
@@ -11,9 +11,9 @@ Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser
 | 1 | Open laboratory (`/lab`, quick start + tutorial seed with labelled Beaker A/B) | ✅ | A-S1.1–2, J-02/03 |
 | 2 | Place equipment from palette (15 equipment types; click or touch; labelled bench items; drag to reposition) | ✅ | A-S1.2, A-S3, J-16, U |
 | 3 | Select chemicals via searchable inventory (68 compounds, free-text search, category filters, disabled until a container is selected) | ✅ | A-S1.3, J-22 |
-| 4 | Enter quantities and concentrations (modes: solid / solution / liquid / gas; units mol, mmol, g, mg, M; concentration M + volume mL) | ✅ | A-S1.4–5, U (`phase7-audit.test.ts`) |
+| 4 | Enter quantities and concentrations (modes: solid / solution / liquid / gas; units mol, mmol, g, mg, kg; concentration M or mM; volume mL or L) | ✅ | A-S1.4–5, U (`phase7-audit.test.ts`) |
 | 5 | Add substances (capacity guard, negative/empty rejection, unit-aware merge into existing contents) | ✅ | A-S1.4–5, A-S6, U |
-| 6 | Transfer between containers with conservation (volume and moles) | ✅ | A-S1.6, A-S1.6b (`0.005 mol` rows conserved) |
+| 6 | Transfer between containers with conservation (volume, mass and moles): a chosen volume, all that fits, or everything combined | ✅ | A-S1.6, A-S1.6b (`0.005 mol` rows conserved) |
 | 7 | Mix substances (stirrer homogenises contents) | ✅ | A-S1.7 |
 | 8 | Execute supported reactions (15 curated reactions; rule-engine precipitation; honest "no reaction modeled" otherwise) | ✅ | A-S1.8, J-04/05/14/15 |
 | 9 | Calculate scientific outcomes (balanced equation, pH, species moles, temperature bounds, `validationStatus`, engine provenance `chem-sim/1.0.0`) | ✅ | A-S1.8–9, A-S9, U |
@@ -25,8 +25,8 @@ Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser
 
 | Feature | Status | Evidence |
 |---|---|---|
-| Undo / redo (drag coalescing: one undo entry per 1.5 s drag gesture) | ✅ | A-S7, J-06, U |
-| Temperature control (set, ±10 °C, clamped to model bounds; empty field keeps value) | ✅ | A-S6, J-12/17 |
+| Undo / redo (one undo entry per drag and per burner session) | ✅ | A-S7, J-06, U |
+| Temperature control (set, ±10 °C; a value outside 0–100 °C or an empty field is refused with the reason) | ✅ | A-S6, J-12/17 |
 | Burner gradual heating + evaporation/crystallisation | ✅ | J-17/18 |
 | Filtration (funnel → residue + filtrate) | ✅ | J-19 |
 | Titration (burette deliver → engine pH points → curve) | ✅ | J-20, U |
@@ -60,7 +60,7 @@ Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser
 | Performance (load ≤ 8 s, ≤ 2 MB; measured 103–475 ms, 310–346 KB) | ✅ | A-S4 |
 | Accessibility — WCAG 2.0/2.1 A+AA axe-core: **0 serious/critical, 0 minor** on 9 routes + active-lab state | ✅ | A-S5 |
 | Keyboard: skip link first tab stop + jump, Enter activates bench item | ✅ | A-S5 |
-| Error handling (404s, capacity/negative/empty-input rejection, temperature clamp) | ✅ | A-S6 |
+| Error handling (404s, capacity/negative/empty-input/temperature rejection) | ✅ | A-S6 |
 | Data consistency (undo/redo equality, save/reload byte equality, conservation) | ✅ | A-S1.6/6b, A-S7, U |
 | Security headers (CSP, nosniff, XFO DENY, referrer, permissions, COOP/CORP) | ✅ | A-S8 |
 | XSS resistance (save name, search field render inert) | ✅ | A-S8 |
@@ -68,7 +68,7 @@ Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser
 | Console/page errors across full audit | ✅ | 0 / 0 |
 | Build & deployment (`next build` 14 routes, `next start`, proxy registered) | ✅ | T |
 | Dependency vulnerabilities | ✅ | `npm audit` → 0 |
-| Unit/integration regression suite | ✅ | U → 325/325 |
+| Unit/integration regression suite | ✅ | U → 612/612 |
 
 ## 5. Not implemented (honest)
 

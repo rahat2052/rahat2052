@@ -48,7 +48,7 @@ affects them; the app states these boundaries in-product (honest status cards,
 
 ## 3. Verification boundaries
 
-10. **Chromium-only testing.** All browser verification (23 journeys + 51
+10. **Chromium-only testing.** All browser verification (41 journeys + 51
     audit checks) runs headless Chromium (`@sparticuz/chromium`). Safari,
     Firefox, and physical Android/iOS devices were not exercised; CSS uses
     standard features but cross-browser QA remains outstanding. Touch checks

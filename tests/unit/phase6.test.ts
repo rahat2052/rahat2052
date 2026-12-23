@@ -16,7 +16,7 @@ import {
   PRECIPITATE_HEX,
 } from "@/components/lab/visuals";
 import { hasMolecularViz, supportedMolecules } from "@/components/lab/MolecularViz";
-import { createHistoryEntry } from "@/components/lab/ExperimentHistory";
+import { createHistoryEntry, historyKey } from "@/components/lab/ExperimentHistory";
 import type { LabItem } from "@/domain/types";
 import { runSimulation } from "@/engines/chemistry/simulate";
 import { MODEL_VERSION } from "@/engines/chemistry/simulate";
@@ -352,6 +352,57 @@ describe("Phase-6 experiment history", () => {
     const entry = createHistoryEntry("c2", "Flask", result);
     expect(entry.summary).toContain("AgNO3");
     expect(entry.summary).toContain("precipitate");
+  });
+
+  it("a bigger portion is a new result even when the equation and pH are the same", () => {
+    const pour = (agno3: number) =>
+      runSimulation({
+        substances: [
+          { compoundId: "agno3", amount: { value: agno3, unit: "mol" }, phase: "aqueous" },
+          { compoundId: "nacl", amount: { value: 0.005, unit: "mol" }, phase: "aqueous" },
+        ],
+        temperatureC: 25,
+        totalVolumeMl: 100,
+        modelVersion: MODEL_VERSION,
+      });
+    const [first, second] = [pour(0.001), pour(0.002)];
+    expect(second.balancedEquation).toBe(first.balancedEquation);
+    expect(second.ph?.value).toBe(first.ph?.value);
+
+    expect(historyKey("c", second)).not.toBe(historyKey("c", first));
+    expect(historyKey("c", pour(0.001))).toBe(historyKey("c", first));
+    expect(createHistoryEntry("c", "Beaker", first).summary).toContain("precipitate 0.143 g");
+    expect(createHistoryEntry("c", "Beaker", second).summary).toContain("precipitate 0.287 g");
+  });
+
+  it("every line has a Bangla version without English words left in it", () => {
+    const run = (...substances: Array<[string, number, "aqueous" | "solid"]>) =>
+      createHistoryEntry(
+        "c",
+        "Beaker",
+        runSimulation({
+          substances: substances.map(([compoundId, value, phase]) => ({
+            compoundId,
+            amount: { value, unit: "mol" as const },
+            phase,
+          })),
+          temperatureC: 25,
+          totalVolumeMl: 100,
+          modelVersion: MODEL_VERSION,
+        }),
+        "বিকার",
+      );
+    expect(run(["nacl", 0.01, "aqueous"]).summaryBn).toBe("কোনো বিক্রিয়া নেই");
+    const precipitate = run(["agno3", 0.001, "aqueous"], ["nacl", 0.005, "aqueous"]);
+    expect(precipitate.containerLabelBn).toBe("বিকার");
+    expect(precipitate.summaryBn).toContain("অবক্ষেপ 0.143 g");
+    for (const entry of [
+      precipitate,
+      run(["zn", 0.01, "solid"], ["hcl", 0.05, "aqueous"]),
+      run(["hcl", 0.05, "aqueous"], ["naoh", 0.05, "aqueous"]),
+    ]) {
+      expect(entry.summaryBn.split(" · ").slice(1).join(" ")).not.toMatch(/[a-z]{4,}/i);
+    }
   });
 });
 

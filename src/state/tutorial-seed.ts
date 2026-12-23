@@ -80,7 +80,7 @@ export function seedWorkspaceFromTemplate(template: ExperimentTemplate): boolean
     instanceId: `tut-${template.id}-${i}`,
     equipmentId: equipmentId as EquipmentId,
     x: 14 + (i % 4) * 22,
-    y: 34 + Math.floor(i / 4) * 34,
+    y: 34 + Math.floor(i / 4) * 35,
     contents: i === 0 ? contents : [],
     temperatureC: 25,
     label: EQUIPMENT_BY_ID[equipmentId]?.name ?? equipmentId,

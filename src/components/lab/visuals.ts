@@ -12,8 +12,7 @@
  * - Solution opacity derived from concentration
  */
 import { COMPOUND_BY_ID } from "@/data/compounds";
-import { contentMoles } from "@/domain/chemical-management";
-import { liquidVolumeMl } from "@/state/workspace-store";
+import { amountToG, liquidVolumeMl } from "@/engines/bench/contents";
 import type { LabItem, SimulationResult } from "@/domain/types";
 
 /** Observation key → precipitate colour on the bench. */
@@ -175,12 +174,7 @@ export function deriveVisuals(
     const precipitateG = precipObs ? num(precipObs.params?.massG) : 0;
     const contentsSolidG = item.contents
       .filter((c) => c.phase === "solid")
-      .reduce((a, c) => {
-        const rec = COMPOUND_BY_ID[c.compoundId];
-        if (!rec?.molarMassGmol) return a;
-        const mol = contentMoles(c, rec);
-        return a + (mol !== null && Number.isFinite(mol) ? mol * rec.molarMassGmol : 0);
-      }, 0);
+      .reduce((a, c) => a + amountToG(c), 0);
 
     const residueG = (item.residue ?? []).reduce((a, r) => a + r.massG, 0);
     const vol = liquidVolumeMl(item);

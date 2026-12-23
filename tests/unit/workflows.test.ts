@@ -114,8 +114,12 @@ describe("evaporateContents (Phase 4 open-vessel boiling)", () => {
   });
 
   it("unknown solubility stays honest: no fabricated crystals while wet", () => {
+    // A salt that dissolves, but with no figure on record (NaBr today).
     const unknown = COMPOUNDS.find(
-      (c) => (c.solubilityG100g ?? null) === null && c.phase !== "solid" && c.molarMassGmol,
+      (c) =>
+        (c.solubilityG100g ?? null) === null &&
+        c.phase === "solid" &&
+        c.inventoryCategory === "salt",
     )!;
     const contents: LabContent[] = [
       { compoundId: unknown.id, amount: { value: 0.05, unit: "mol" }, phase: "aqueous", volumeMl: 10 },
@@ -129,6 +133,18 @@ describe("evaporateContents (Phase 4 open-vessel boiling)", () => {
     const drySolid = dried.find((c) => c.phase === "solid")!;
     expect(drySolid.amount.unit).toBe("g");
     expect(drySolid.amount.value).toBeCloseTo(0.05 * unknown.molarMassGmol!, 6);
+  });
+
+  it("a dissolved gas leaves with the water instead of turning into a solid", () => {
+    const acid: LabContent[] = [
+      { compoundId: "hcl", amount: { value: 0.05, unit: "mol" }, phase: "aqueous", volumeMl: 10 },
+    ];
+    const wet = evaporateContents(acid, 4); // 8.3 M: still below concentrated acid
+    expect(wet).toHaveLength(1);
+    expect(wet[0].amount.value).toBeCloseTo(0.05, 9);
+    const strong = evaporateContents(acid, 8); // 2 mL cannot hold more than 12.1 M
+    expect(strong[0].amount.value).toBeCloseTo(12.1 * 0.002, 9);
+    expect(evaporateContents(acid, 40)).toEqual([]);
   });
 
   function liquidVolumeOf(contents: LabContent[]): number {
@@ -174,7 +190,7 @@ describe("workspace store: heating & evaporation", () => {
 
   it("watch glass evaporates like the dish", () => {
     const wg = add("watch-glass");
-    addSol(wg, "kno3", 4, 20);
+    addSol(wg, "kno3", 3, 20); // 31.6 g/100 g water → 3.12 M is the most that dissolves
     useWorkspace.getState().adjustTemperature(wg, 25);
     expect(liquidVolumeMl(item(wg))).toBe(15);
   });

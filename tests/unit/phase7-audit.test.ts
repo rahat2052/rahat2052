@@ -2,7 +2,7 @@
  * PHASE 7 audit — regression tests for defects found during the integration
  * & quality audit. Each `it` reproduces a real bug discovered in Phase 7.
  */
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import {
   useWorkspace,
   buildWorkspaceInput,
@@ -107,12 +107,11 @@ describe("Phase 7 audit: solid additions merge", () => {
   it("BUG-5: a later, separate drag still gets its own undo entry", () => {
     reset();
     const id = useWorkspace.getState().addEquipment("beaker");
+    // Every drag starts with a press on the item, which selects it.
+    useWorkspace.getState().select(id);
     useWorkspace.getState().moveItem(id, 30, 40);
-    // Jump past the 1.5 s coalescing window (new gesture).
-    vi.useFakeTimers();
-    vi.setSystemTime(Date.now() + 5000);
+    useWorkspace.getState().select(id);
     useWorkspace.getState().moveItem(id, 50, 60);
-    vi.useRealTimers();
     expect(useWorkspace.getState().past).toHaveLength(3); // place + drag1 + drag2
   });
 

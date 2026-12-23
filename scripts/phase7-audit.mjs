@@ -621,22 +621,24 @@ await step("S6-errors", async () => {
   await waitText("must be greater than zero");
   check("S6", "empty concentration rejected", true);
 
-  // Temperature clamp: 9999 °C with aqueous contents → 100 °C.
+  // A temperature beyond the model's range is refused with the reason.
   await setInput("temp-input", "9999");
-  await new Promise((r) => setTimeout(r, 200));
+  await clickTestId("temp-apply");
+  await waitText("Choose a temperature from 0 to 100 °C");
   const t = await page.evaluate(
     () => document.querySelector('[data-testid="props-temp"]')?.textContent ?? "",
   );
-  check("S6", "temperature input clamps to model bounds (≤100 °C aqueous)",
-    t.includes("100"), t.trim());
+  check("S6", "temperature beyond the model's range (0–100 °C) refused, value unchanged",
+    t.trim() === "25 °C", t.trim());
 
   // Emptying the temperature field must not snap to 0 °C.
   await setInput("temp-input", "");
-  await new Promise((r) => setTimeout(r, 200));
+  await clickTestId("temp-apply");
+  await waitText("Enter the temperature as a number");
   const t2 = await page.evaluate(
     () => document.querySelector('[data-testid="props-temp"]')?.textContent ?? "",
   );
-  check("S6", "cleared temperature field keeps current value", t2.includes("100"), t2.trim());
+  check("S6", "cleared temperature field keeps current value", t2.trim() === "25 °C", t2.trim());
 });
 
 /* ================================================================ S7 */

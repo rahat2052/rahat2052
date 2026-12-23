@@ -8,7 +8,7 @@
  * results passed in — nothing is invented.
  */
 import type { SimulationResult } from "@/domain/types";
-import { useL } from "@/i18n/I18nProvider";
+import { useL, type Locale } from "@/i18n/I18nProvider";
 
 export interface HistoryEntry {
   /** Unique id for this entry. */
@@ -17,12 +17,14 @@ export interface HistoryEntry {
   containerId: string;
   /** Container label (for display). */
   containerLabel: string;
+  containerLabelBn: string;
   /** ISO timestamp. */
   timestamp: string;
   /** The engine result at that moment. */
   result: SimulationResult;
   /** Brief summary (generated from the result). */
   summary: string;
+  summaryBn: string;
 }
 
 /** Subscript digits. */
@@ -33,9 +35,10 @@ function subscript(formula: string): string {
 /**
  * Generate a brief summary from a simulation result.
  */
-function summarizeResult(result: SimulationResult): string {
-  if (result.validationStatus === "no-reaction") return "No reaction";
-  if (result.validationStatus === "not-modeled") return "Not modeled";
+function summarizeResult(result: SimulationResult, locale: Locale): string {
+  const L = (en: string, bn: string) => (locale === "bn" ? bn : en);
+  if (result.validationStatus === "no-reaction") return L("No reaction", "কোনো বিক্রিয়া নেই");
+  if (result.validationStatus === "not-modeled") return L("Not modeled", "মডেল করা হয়নি");
 
   const parts: string[] = [];
 
@@ -47,11 +50,15 @@ function summarizeResult(result: SimulationResult): string {
   // Key observations
   const obsNames: string[] = [];
   for (const o of result.observations) {
-    if (o.key.startsWith("precipitate-")) obsNames.push("precipitate");
-    else if (o.key === "gas-evolved") obsNames.push(`gas: ${subscript(String(o.params?.formula ?? "gas"))}`);
-    else if (o.key === "temperature-rise" || o.key === "solution-warm") obsNames.push("exothermic");
-    else if (o.key === "color-change") obsNames.push("color change");
-    else if (o.key === "solid-dissolved") obsNames.push("dissolved");
+    if (o.key.startsWith("precipitate-")) {
+      const mass = o.params?.massG === undefined ? "" : ` ${o.params.massG} g`;
+      obsNames.push(L("precipitate", "অবক্ষেপ") + mass);
+    } else if (o.key === "gas-evolved") {
+      const moles = o.params?.moles === undefined ? "" : ` ${o.params.moles} mol`;
+      obsNames.push(`${L("gas", "গ্যাস")}: ${subscript(String(o.params?.formula ?? "?"))}${moles}`);
+    } else if (o.key === "temperature-rise" || o.key === "solution-warm") obsNames.push(L("exothermic", "তাপ উৎপন্ন"));
+    else if (o.key === "color-change") obsNames.push(L("color change", "রং পরিবর্তন"));
+    else if (o.key === "solid-dissolved") obsNames.push(L("dissolved", "দ্রবীভূত"));
   }
   if (obsNames.length > 0) {
     parts.push(obsNames.join(", "));
@@ -115,7 +122,7 @@ export function ExperimentHistory({ entries, onSelectContainer }: ExperimentHist
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-text truncate">
-                    {entry.containerLabel}
+                    {L(entry.containerLabel, entry.containerLabelBn)}
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     <span
@@ -140,8 +147,8 @@ export function ExperimentHistory({ entries, onSelectContainer }: ExperimentHist
                     <span className="text-[10px] text-text-faint font-mono">{timeStr}</span>
                   </div>
                 </div>
-                <p className="text-[11px] text-text-faint mt-0.5 truncate font-mono">
-                  {entry.summary}
+                <p className="text-[11px] text-text-faint mt-0.5 break-words font-mono">
+                  {L(entry.summary, entry.summaryBn)}
                 </p>
               </button>
             </li>
@@ -152,18 +159,35 @@ export function ExperimentHistory({ entries, onSelectContainer }: ExperimentHist
   );
 }
 
+/**
+ * Identity of a result in the history. Product amounts are part of it: pouring
+ * another portion gives more precipitate at the same equation and pH.
+ */
+export function historyKey(containerId: string, result: SimulationResult): string {
+  return [
+    containerId,
+    result.balancedEquation ?? "none",
+    result.ph?.value ?? "none",
+    result.validationStatus,
+    ...result.products.map((p) => p.moles),
+  ].join("|");
+}
+
 /** Create a history entry from a simulation result. */
 export function createHistoryEntry(
   containerId: string,
   containerLabel: string,
   result: SimulationResult,
+  containerLabelBn = containerLabel,
 ): HistoryEntry {
   return {
     id: `hist-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     containerId,
     containerLabel,
+    containerLabelBn,
     timestamp: new Date().toISOString(),
     result,
-    summary: summarizeResult(result),
+    summary: summarizeResult(result, "en"),
+    summaryBn: summarizeResult(result, "bn"),
   };
 }
