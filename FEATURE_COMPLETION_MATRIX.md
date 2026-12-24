@@ -2,7 +2,7 @@
 
 **Legend:** ✅ implemented & verified (Phase 7 evidence) · ⚠️ implemented with documented limitations · ❌ not implemented (honest, by design)
 
-Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser-shots/phase7-audit.json`) · **J** = `scripts/browser-journeys.mjs` (41 journeys) · **U** = `npx vitest run` (612 tests) · **T** = type-check/lint/build gates.
+Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser-shots/phase7-audit.json`) · **J** = `scripts/browser-journeys.mjs` (42 journeys) · **U** = `npx vitest run` (716 tests) · **T** = type-check/lint/build gates.
 
 ## 1. Core lab workflow (the required end-to-end flow)
 
@@ -45,7 +45,7 @@ Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser
 | Calculators (7 scientific calculators with formula display) | ✅ | A-S2/S5, J-09 |
 | Learning hub | ✅ | A-S2/S5 |
 | My Experiments (list, validation badges, open/export/delete) | ✅ | A-S9, J-07 |
-| Report page (`/report/[id]`: equation, pH, provenance, print styles) | ✅ | A-S9 |
+| Report page (`/report/[id]`: equation, pH, provenance, print styles) — malformed ids → **real HTTP 404**, well-formed unknown → honest in-page state | ✅ | A-S6, A-S9 |
 | 404 page (friendly, noindex, real status for app routes) | ✅ | A-S6 |
 | About page | ✅ | A-S2/S5 |
 | i18n English/Bangla (178/178 keys parity; locale persists) | ✅ | J-11, U |
@@ -59,7 +59,7 @@ Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser
 | Touch controls (tap select, drag move, sheet backdrop dismissal) | ✅ | A-S3 (CDP touch emulation) |
 | Performance (load ≤ 8 s, ≤ 2 MB; measured 103–475 ms, 310–346 KB) | ✅ | A-S4 |
 | Accessibility — WCAG 2.0/2.1 A+AA axe-core: **0 serious/critical, 0 minor** on 9 routes + active-lab state | ✅ | A-S5 |
-| Keyboard: skip link first tab stop + jump, Enter activates bench item | ✅ | A-S5 |
+| Keyboard: skip link first tab stop + jump, Enter activates bench item, arrow-key grid navigation on the periodic table (roving tabindex) | ✅ | A-S5, J-08, U-periodic |
 | Error handling (404s, capacity/negative/empty-input/temperature rejection) | ✅ | A-S6 |
 | Data consistency (undo/redo equality, save/reload byte equality, conservation) | ✅ | A-S1.6/6b, A-S7, U |
 | Security headers (CSP, nosniff, XFO DENY, referrer, permissions, COOP/CORP) | ✅ | A-S8 |
@@ -78,7 +78,7 @@ Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser
 | Biology engine (cells, genetics, ecology) | ❌ | Same honest treatment. |
 | Backend / multi-user sync / accounts | ❌ | Local-first by design (IndexedDB only). |
 | Real PDF export engine | ⚠️ | Print stylesheet verified; "Export (PDF)" relies on the browser's print-to-PDF. |
-| Arrow-key grid navigation on the periodic table | ⚠️ | Cells are reachable/focusable by Tab with full accessible names; no roving-tabindex arrow keys yet. |
+| Arrow-key grid navigation on the periodic table | ✅ | Roving tabindex (one tab stop), arrows/Home/End/Ctrl+Home/End per APG grid pattern — unit tests + J-08 e2e. |
 
 **Overall:** every feature required by the Phase-7 acceptance workflow (open →
 place → select → quantify → add → transfer → mix → react → calculate →

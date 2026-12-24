@@ -257,7 +257,7 @@ nacl+pb|no-reaction||7.00||||
 nacl+na|not-modeled||7.00||||alkali
 nacl+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 nacl+co2|not-modeled||7.00||||oxide
-nacl+cao|not-modeled||7.00||||oxide
+nacl+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 nacl+sio2|no-reaction||7.00||||
 nacl+glucose|no-reaction||7.00||||
 nacl+sucrose|no-reaction||7.00||||
@@ -320,7 +320,7 @@ agno3+pb|educational-approximation|Pb + 2AgNO3 → Pb(NO3)2 + 2Ag|7.00|25.00|||
 agno3+na|not-modeled||7.00||||alkali
 agno3+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 agno3+co2|not-modeled||7.00||||oxide
-agno3+cao|not-modeled||7.00||||oxide
+agno3+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 agno3+sio2|no-reaction||7.00||||
 agno3+glucose|no-reaction||7.00||||
 agno3+sucrose|no-reaction||7.00||||
@@ -382,7 +382,7 @@ zn+pb|no-reaction||7.00||||
 zn+na|no-reaction||7.00||||
 zn+ca|no-reaction||7.00||||
 zn+co2|not-modeled||7.00||||oxide
-zn+cao|not-modeled||7.00||||oxide
+zn+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 zn+sio2|no-reaction||7.00||||
 zn+glucose|no-reaction||7.00||||
 zn+sucrose|no-reaction||7.00||||
@@ -443,7 +443,7 @@ h2o+pb|no-reaction||7.00||||
 h2o+na|validated|2Na + 2H2O → 2NaOH + H2|13.00|29.39||0.005000|
 h2o+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.00|||0.005000|
 h2o+co2|not-modeled||7.00||||oxide
-h2o+cao|not-modeled||7.00||||oxide
+h2o+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 h2o+sio2|no-reaction||7.00||||
 h2o+glucose|no-reaction||7.00||||
 h2o+sucrose|no-reaction||7.00||||
@@ -503,7 +503,7 @@ nacl-aq+pb|no-reaction||7.00||||
 nacl-aq+na|not-modeled||7.00||||alkali
 nacl-aq+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 nacl-aq+co2|not-modeled||7.00||||oxide
-nacl-aq+cao|not-modeled||7.00||||oxide
+nacl-aq+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 nacl-aq+sio2|no-reaction||7.00||||
 nacl-aq+glucose|no-reaction||7.00||||
 nacl-aq+sucrose|no-reaction||7.00||||
@@ -842,7 +842,7 @@ kcl+pb|no-reaction||7.00||||
 kcl+na|not-modeled||7.00||||alkali
 kcl+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 kcl+co2|not-modeled||7.00||||oxide
-kcl+cao|not-modeled||7.00||||oxide
+kcl+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 kcl+sio2|no-reaction||7.00||||
 kcl+glucose|no-reaction||7.00||||
 kcl+sucrose|no-reaction||7.00||||
@@ -895,7 +895,7 @@ na2so4+pb|no-reaction||7.00||||
 na2so4+na|not-modeled||7.00||||alkali
 na2so4+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 na2so4+co2|not-modeled||7.00||||oxide
-na2so4+cao|not-modeled||7.00||||oxide
+na2so4+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 na2so4+sio2|no-reaction||7.00||||
 na2so4+glucose|no-reaction||7.00||||
 na2so4+sucrose|no-reaction||7.00||||
@@ -998,7 +998,7 @@ nahco3+pb|no-reaction||8.34||||
 nahco3+na|not-modeled||8.34||||alkali
 nahco3+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 nahco3+co2|not-modeled||8.34||||oxide
-nahco3+cao|not-modeled||8.34||||oxide
+nahco3+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 nahco3+sio2|no-reaction||8.34||||
 nahco3+glucose|no-reaction||8.34||||
 nahco3+sucrose|no-reaction||8.34||||
@@ -1048,7 +1048,7 @@ caco3+pb|no-reaction||7.00||||
 caco3+na|not-modeled||7.00||||alkali
 caco3+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 caco3+co2|not-modeled||7.00||||oxide
-caco3+cao|not-modeled||7.00||||oxide
+caco3+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 caco3+sio2|no-reaction||7.00||||
 caco3+glucose|no-reaction||7.00||||
 caco3+sucrose|no-reaction||7.00||||
@@ -1097,7 +1097,7 @@ bacl2+pb|no-reaction||7.00||||
 bacl2+na|not-modeled||7.00||||alkali
 bacl2+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 bacl2+co2|not-modeled||7.00||||oxide
-bacl2+cao|not-modeled||7.00||||oxide
+bacl2+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 bacl2+sio2|no-reaction||7.00||||
 bacl2+glucose|no-reaction||7.00||||
 bacl2+sucrose|no-reaction||7.00||||
@@ -1145,7 +1145,7 @@ cuso4+pb|educational-approximation|Pb + CuSO4 → PbSO4 + Cu|7.00|25.00|||
 cuso4+na|not-modeled||4.50||||alkali
 cuso4+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.00|||0.010000|
 cuso4+co2|not-modeled||4.50||||oxide
-cuso4+cao|not-modeled||4.50||||oxide
+cuso4+cao|validated|CaO + H2O → Ca(OH)2|13.00|26.56|||
 cuso4+sio2|no-reaction||4.50||||
 cuso4+glucose|no-reaction||4.50||||
 cuso4+sucrose|no-reaction||4.50||||
@@ -1192,7 +1192,7 @@ fecl3+pb|not-modeled||1.65||||other
 fecl3+na|not-modeled||1.65||||alkali
 fecl3+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.00|||0.010000|
 fecl3+co2|not-modeled||1.65||||oxide
-fecl3+cao|not-modeled||1.65||||oxide
+fecl3+cao|validated|CaO + H2O → Ca(OH)2|13.00|26.56|||
 fecl3+sio2|no-reaction||1.65||||
 fecl3+glucose|no-reaction||1.65||||
 fecl3+sucrose|no-reaction||1.65||||
@@ -1283,7 +1283,7 @@ mg+pb|no-reaction||7.00||||
 mg+na|no-reaction||7.00||||
 mg+ca|no-reaction||7.00||||
 mg+co2|not-modeled||7.00||||oxide
-mg+cao|not-modeled||7.00||||oxide
+mg+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 mg+sio2|no-reaction||7.00||||
 mg+glucose|no-reaction||7.00||||
 mg+sucrose|no-reaction||7.00||||
@@ -1327,7 +1327,7 @@ fe+pb|no-reaction||7.00||||
 fe+na|no-reaction||7.00||||
 fe+ca|no-reaction||7.00||||
 fe+co2|not-modeled||7.00||||oxide
-fe+cao|not-modeled||7.00||||oxide
+fe+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 fe+sio2|no-reaction||7.00||||
 fe+glucose|no-reaction||7.00||||
 fe+sucrose|no-reaction||7.00||||
@@ -1370,7 +1370,7 @@ cu+pb|no-reaction||7.00||||
 cu+na|no-reaction||7.00||||
 cu+ca|no-reaction||7.00||||
 cu+co2|not-modeled||7.00||||oxide
-cu+cao|not-modeled||7.00||||oxide
+cu+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 cu+sio2|no-reaction||7.00||||
 cu+glucose|no-reaction||7.00||||
 cu+sucrose|no-reaction||7.00||||
@@ -1412,7 +1412,7 @@ zncl2+pb|no-reaction||5.40||||
 zncl2+na|not-modeled||5.40||||alkali
 zncl2+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.00|||0.010000|
 zncl2+co2|not-modeled||5.40||||oxide
-zncl2+cao|not-modeled||5.40||||oxide
+zncl2+cao|validated|CaO + H2O → Ca(OH)2|13.00|26.56|||
 zncl2+sio2|no-reaction||5.40||||
 zncl2+glucose|no-reaction||5.40||||
 zncl2+sucrose|no-reaction||5.40||||
@@ -1453,7 +1453,7 @@ kno3+pb|no-reaction||7.00||||
 kno3+na|not-modeled||7.00||||alkali
 kno3+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 kno3+co2|not-modeled||7.00||||oxide
-kno3+cao|not-modeled||7.00||||oxide
+kno3+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 kno3+sio2|no-reaction||7.00||||
 kno3+glucose|no-reaction||7.00||||
 kno3+sucrose|no-reaction||7.00||||
@@ -1493,7 +1493,7 @@ cacl2+pb|no-reaction||7.00||||
 cacl2+na|not-modeled||7.00||||alkali
 cacl2+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 cacl2+co2|not-modeled||7.00||||oxide
-cacl2+cao|not-modeled||7.00||||oxide
+cacl2+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 cacl2+sio2|no-reaction||7.00||||
 cacl2+glucose|no-reaction||7.00||||
 cacl2+sucrose|no-reaction||7.00||||
@@ -1532,7 +1532,7 @@ mgcl2+pb|no-reaction||7.00||||
 mgcl2+na|not-modeled||7.00||||alkali
 mgcl2+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 mgcl2+co2|not-modeled||7.00||||oxide
-mgcl2+cao|not-modeled||7.00||||oxide
+mgcl2+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 mgcl2+sio2|no-reaction||7.00||||
 mgcl2+glucose|no-reaction||7.00||||
 mgcl2+sucrose|no-reaction||7.00||||
@@ -1570,7 +1570,7 @@ feso4+pb|no-reaction||5.25||||
 feso4+na|not-modeled||5.25||||alkali
 feso4+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.00|||0.010000|
 feso4+co2|not-modeled||5.25||||oxide
-feso4+cao|not-modeled||5.25||||oxide
+feso4+cao|validated|CaO + H2O → Ca(OH)2|13.00|26.56|||
 feso4+sio2|no-reaction||5.25||||
 feso4+glucose|no-reaction||5.25||||
 feso4+sucrose|no-reaction||5.25||||
@@ -1607,7 +1607,7 @@ nano3+pb|no-reaction||7.00||||
 nano3+na|not-modeled||7.00||||alkali
 nano3+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 nano3+co2|not-modeled||7.00||||oxide
-nano3+cao|not-modeled||7.00||||oxide
+nano3+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 nano3+sio2|no-reaction||7.00||||
 nano3+glucose|no-reaction||7.00||||
 nano3+sucrose|no-reaction||7.00||||
@@ -1678,7 +1678,7 @@ phenolphthalein+pb|no-reaction||7.00||||
 phenolphthalein+na|not-modeled||7.00||||alkali
 phenolphthalein+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 phenolphthalein+co2|not-modeled||7.00||||oxide
-phenolphthalein+cao|not-modeled||7.00||||oxide
+phenolphthalein+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 phenolphthalein+sio2|no-reaction||7.00||||
 phenolphthalein+glucose|no-reaction||7.00||||
 phenolphthalein+sucrose|no-reaction||7.00||||
@@ -1712,7 +1712,7 @@ methyl-orange+pb|no-reaction||7.00||||
 methyl-orange+na|not-modeled||7.00||||alkali
 methyl-orange+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 methyl-orange+co2|not-modeled||7.00||||oxide
-methyl-orange+cao|not-modeled||7.00||||oxide
+methyl-orange+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 methyl-orange+sio2|no-reaction||7.00||||
 methyl-orange+glucose|no-reaction||7.00||||
 methyl-orange+sucrose|no-reaction||7.00||||
@@ -1745,7 +1745,7 @@ litmus+pb|no-reaction||7.00||||
 litmus+na|not-modeled||7.00||||alkali
 litmus+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 litmus+co2|not-modeled||7.00||||oxide
-litmus+cao|not-modeled||7.00||||oxide
+litmus+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 litmus+sio2|no-reaction||7.00||||
 litmus+glucose|no-reaction||7.00||||
 litmus+sucrose|no-reaction||7.00||||
@@ -1777,7 +1777,7 @@ ethanol+pb|no-reaction||7.00||||
 ethanol+na|not-modeled||7.00||||alkali
 ethanol+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 ethanol+co2|not-modeled||7.00||||oxide
-ethanol+cao|not-modeled||7.00||||oxide
+ethanol+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 ethanol+sio2|no-reaction||7.00||||
 ethanol+glucose|no-reaction||7.00||||
 ethanol+sucrose|no-reaction||7.00||||
@@ -1973,7 +1973,7 @@ aloh3+pb|no-reaction||7.00||||
 aloh3+na|not-modeled||7.00||||alkali
 aloh3+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 aloh3+co2|not-modeled||7.00||||oxide
-aloh3+cao|not-modeled||7.00||||oxide
+aloh3+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 aloh3+sio2|no-reaction||7.00||||
 aloh3+glucose|no-reaction||7.00||||
 aloh3+sucrose|no-reaction||7.00||||
@@ -1997,7 +1997,7 @@ mgoh2+pb|no-reaction||7.00||||
 mgoh2+na|not-modeled||7.00||||alkali
 mgoh2+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 mgoh2+co2|not-modeled||7.00||||oxide
-mgoh2+cao|not-modeled||7.00||||oxide
+mgoh2+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 mgoh2+sio2|no-reaction||7.00||||
 mgoh2+glucose|no-reaction||7.00||||
 mgoh2+sucrose|no-reaction||7.00||||
@@ -2020,7 +2020,7 @@ ki+pb|no-reaction||7.00||||
 ki+na|not-modeled||7.00||||alkali
 ki+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 ki+co2|not-modeled||7.00||||oxide
-ki+cao|not-modeled||7.00||||oxide
+ki+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 ki+sio2|no-reaction||7.00||||
 ki+glucose|no-reaction||7.00||||
 ki+sucrose|no-reaction||7.00||||
@@ -2042,7 +2042,7 @@ nabr+pb|no-reaction||7.00||||
 nabr+na|not-modeled||7.00||||alkali
 nabr+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 nabr+co2|not-modeled||7.00||||oxide
-nabr+cao|not-modeled||7.00||||oxide
+nabr+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 nabr+sio2|no-reaction||7.00||||
 nabr+glucose|no-reaction||7.00||||
 nabr+sucrose|no-reaction||7.00||||
@@ -2063,7 +2063,7 @@ kbr+pb|no-reaction||7.00||||
 kbr+na|not-modeled||7.00||||alkali
 kbr+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 kbr+co2|not-modeled||7.00||||oxide
-kbr+cao|not-modeled||7.00||||oxide
+kbr+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 kbr+sio2|no-reaction||7.00||||
 kbr+glucose|no-reaction||7.00||||
 kbr+sucrose|no-reaction||7.00||||
@@ -2083,7 +2083,7 @@ pbno32+pb|no-reaction||7.00||||
 pbno32+na|not-modeled||7.00||||alkali
 pbno32+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 pbno32+co2|not-modeled||7.00||||oxide
-pbno32+cao|not-modeled||7.00||||oxide
+pbno32+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 pbno32+sio2|no-reaction||7.00||||
 pbno32+glucose|no-reaction||7.00||||
 pbno32+sucrose|no-reaction||7.00||||
@@ -2102,7 +2102,7 @@ znso4+pb|no-reaction||5.40||||
 znso4+na|not-modeled||5.40||||alkali
 znso4+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.00|||0.010000|
 znso4+co2|not-modeled||5.40||||oxide
-znso4+cao|not-modeled||5.40||||oxide
+znso4+cao|validated|CaO + H2O → Ca(OH)2|13.00|26.56|||
 znso4+sio2|no-reaction||5.40||||
 znso4+glucose|no-reaction||5.40||||
 znso4+sucrose|no-reaction||5.40||||
@@ -2120,7 +2120,7 @@ al2so43+pb|no-reaction||2.78||||
 al2so43+na|not-modeled||2.78||||alkali
 al2so43+ca|validated|Ca + 2H2O → Ca(OH)2 + H2||||0.010000|
 al2so43+co2|not-modeled||2.78||||oxide
-al2so43+cao|not-modeled||2.78||||oxide
+al2so43+cao|validated|CaO + H2O → Ca(OH)2||26.56|||
 al2so43+sio2|no-reaction||2.78||||
 al2so43+glucose|no-reaction||2.78||||
 al2so43+sucrose|no-reaction||2.78||||
@@ -2137,7 +2137,7 @@ nicl2+pb|no-reaction||5.50||||
 nicl2+na|not-modeled||5.50||||alkali
 nicl2+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.00|||0.010000|
 nicl2+co2|not-modeled||5.50||||oxide
-nicl2+cao|not-modeled||5.50||||oxide
+nicl2+cao|validated|CaO + H2O → Ca(OH)2|13.00|26.56|||
 nicl2+sio2|no-reaction||5.50||||
 nicl2+glucose|no-reaction||5.50||||
 nicl2+sucrose|no-reaction||5.50||||
@@ -2153,7 +2153,7 @@ sncl2+pb|no-reaction||7.00||||
 sncl2+na|not-modeled||7.00||||alkali
 sncl2+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 sncl2+co2|not-modeled||7.00||||oxide
-sncl2+cao|not-modeled||7.00||||oxide
+sncl2+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 sncl2+sio2|no-reaction||7.00||||
 sncl2+glucose|no-reaction||7.00||||
 sncl2+sucrose|no-reaction||7.00||||
@@ -2168,7 +2168,7 @@ pbcl2+pb|no-reaction||7.00||||
 pbcl2+na|not-modeled||7.00||||alkali
 pbcl2+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 pbcl2+co2|not-modeled||7.00||||oxide
-pbcl2+cao|not-modeled||7.00||||oxide
+pbcl2+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 pbcl2+sio2|no-reaction||7.00||||
 pbcl2+glucose|no-reaction||7.00||||
 pbcl2+sucrose|no-reaction||7.00||||
@@ -2182,7 +2182,7 @@ alcl3+pb|no-reaction||2.93||||
 alcl3+na|not-modeled||2.93||||alkali
 alcl3+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.00|||0.010000|
 alcl3+co2|not-modeled||2.93||||oxide
-alcl3+cao|not-modeled||2.93||||oxide
+alcl3+cao|validated|CaO + H2O → Ca(OH)2|13.00|26.56|||
 alcl3+sio2|no-reaction||2.93||||
 alcl3+glucose|no-reaction||2.93||||
 alcl3+sucrose|no-reaction||2.93||||
@@ -2195,7 +2195,7 @@ fecl2+pb|no-reaction||5.25||||
 fecl2+na|not-modeled||5.25||||alkali
 fecl2+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.00|||0.010000|
 fecl2+co2|not-modeled||5.25||||oxide
-fecl2+cao|not-modeled||5.25||||oxide
+fecl2+cao|validated|CaO + H2O → Ca(OH)2|13.00|26.56|||
 fecl2+sio2|no-reaction||5.25||||
 fecl2+glucose|no-reaction||5.25||||
 fecl2+sucrose|no-reaction||5.25||||
@@ -2207,7 +2207,7 @@ btb+pb|no-reaction||7.00||||
 btb+na|not-modeled||7.00||||alkali
 btb+ca|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 btb+co2|not-modeled||7.00||||oxide
-btb+cao|not-modeled||7.00||||oxide
+btb+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 btb+sio2|no-reaction||7.00||||
 btb+glucose|no-reaction||7.00||||
 btb+sucrose|no-reaction||7.00||||
@@ -2218,7 +2218,7 @@ al+pb|no-reaction||7.00||||
 al+na|no-reaction||7.00||||
 al+ca|no-reaction||7.00||||
 al+co2|not-modeled||7.00||||oxide
-al+cao|not-modeled||7.00||||oxide
+al+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 al+sio2|no-reaction||7.00||||
 al+glucose|no-reaction||7.00||||
 al+sucrose|no-reaction||7.00||||
@@ -2228,7 +2228,7 @@ ni+pb|no-reaction||7.00||||
 ni+na|no-reaction||7.00||||
 ni+ca|no-reaction||7.00||||
 ni+co2|not-modeled||7.00||||oxide
-ni+cao|not-modeled||7.00||||oxide
+ni+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 ni+sio2|no-reaction||7.00||||
 ni+glucose|no-reaction||7.00||||
 ni+sucrose|no-reaction||7.00||||
@@ -2237,7 +2237,7 @@ sn+pb|no-reaction||7.00||||
 sn+na|no-reaction||7.00||||
 sn+ca|no-reaction||7.00||||
 sn+co2|not-modeled||7.00||||oxide
-sn+cao|not-modeled||7.00||||oxide
+sn+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 sn+sio2|no-reaction||7.00||||
 sn+glucose|no-reaction||7.00||||
 sn+sucrose|no-reaction||7.00||||
@@ -2245,7 +2245,7 @@ sn+urea|no-reaction||7.00||||
 pb+na|no-reaction||7.00||||
 pb+ca|no-reaction||7.00||||
 pb+co2|not-modeled||7.00||||oxide
-pb+cao|not-modeled||7.00||||oxide
+pb+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 pb+sio2|no-reaction||7.00||||
 pb+glucose|no-reaction||7.00||||
 pb+sucrose|no-reaction||7.00||||
@@ -2258,7 +2258,7 @@ na+glucose|not-modeled||7.00||||alkali
 na+sucrose|not-modeled||7.00||||alkali
 na+urea|not-modeled||7.00||||alkali
 ca+co2|not-modeled||7.00||||oxide
-ca+cao|not-modeled||7.00||||oxide
+ca+cao|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 ca+sio2|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 ca+glucose|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
 ca+sucrose|validated|Ca + 2H2O → Ca(OH)2 + H2|13.30|||0.010000|
@@ -2269,9 +2269,9 @@ co2+glucose|not-modeled||7.00||||oxide
 co2+sucrose|not-modeled||7.00||||oxide
 co2+urea|not-modeled||7.00||||oxide
 cao+sio2|not-modeled||7.00||||oxide
-cao+glucose|not-modeled||7.00||||oxide
-cao+sucrose|not-modeled||7.00||||oxide
-cao+urea|not-modeled||7.00||||oxide
+cao+glucose|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
+cao+sucrose|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
+cao+urea|validated|CaO + H2O → Ca(OH)2|13.30|26.56|||
 sio2+glucose|no-reaction||7.00||||
 sio2+sucrose|no-reaction||7.00||||
 sio2+urea|no-reaction||7.00||||

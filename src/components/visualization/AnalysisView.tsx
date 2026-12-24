@@ -7,6 +7,13 @@
  */
 import type { GraphSeries, SimulationResult } from "@/domain/types";
 import { useI18n, useL } from "@/i18n/I18nProvider";
+import {
+  engineLabelBn,
+  limitationBn,
+  methodBn,
+  reactionTypeBn,
+  validationStatusBn,
+} from "@/i18n/engine-text";
 import { reactionWhy } from "./why";
 import { particleRows } from "./particles";
 
@@ -59,7 +66,7 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
   const particles = particleRows(result);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" aria-live="polite">
       {/* Validation banner */}
       <div
         className={`panel p-4 border-l-4 ${
@@ -77,7 +84,9 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
               notModeled ? "badge-caution" : result.validationStatus === "validated" ? "badge-success" : "badge-accent"
             }`}
           >
-            {notModeled ? t("analysis.notModeled") : result.validationStatus}
+            {notModeled
+              ? t("analysis.notModeled")
+              : L(result.validationStatus, validationStatusBn(result.validationStatus))}
           </span>
           <span className="text-xs text-text-faint font-mono">
             {result.modelProvenance.engine} · {result.modelProvenance.modelVersion}
@@ -105,7 +114,9 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
           {result.reactionType && (
             <p className="mt-2 text-sm text-text-muted">
               <span className="label inline !mb-0">{t("analysis.reactionType")}:</span>{" "}
-              <span className="font-medium">{result.reactionType}</span>
+              <span className="font-medium">
+                {L(result.reactionType, reactionTypeBn(result.reactionType))}
+              </span>
             </p>
           )}
         </section>
@@ -134,7 +145,9 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
               {t("analysis.ph")}
             </h3>
             <p className="text-3xl font-black font-mono">{result.ph.value.toFixed(2)}</p>
-            <p className="mt-1 text-xs text-text-muted">{result.ph.method}</p>
+            <p className="mt-1 text-xs text-text-muted">
+              {L(result.ph.method, methodBn(result.ph.method))}
+            </p>
           </section>
         )}
         {result.temperatureC && (
@@ -143,7 +156,9 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
               {t("analysis.temperature")}
             </h3>
             <p className="text-3xl font-black font-mono">{result.temperatureC.value.toFixed(1)} °C</p>
-            <p className="mt-1 text-xs text-text-muted">{result.temperatureC.method}</p>
+            <p className="mt-1 text-xs text-text-muted">
+              {L(result.temperatureC.method, methodBn(result.temperatureC.method))}
+            </p>
           </section>
         )}
         {result.limitingReagent && (
@@ -176,7 +191,9 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
             <tbody>
               {result.calculated.map((c, i) => (
                 <tr key={i} className="border-b border-border/50 last:border-0">
-                  <td className="py-2 pr-3 text-text-muted">{c.label}</td>
+                  <td className="py-2 pr-3 text-text-muted">
+                    {L(c.label, engineLabelBn(c.label))}
+                  </td>
                   <td className="py-2 pr-3 font-mono font-semibold whitespace-nowrap">
                     {fmt(c.quantity.value)} {c.quantity.unit}
                   </td>
@@ -342,7 +359,7 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
           </h3>
           <ul className="space-y-1.5 text-sm text-text-muted list-disc pl-5">
             {result.limitations.map((l, i) => (
-              <li key={i}>{l}</li>
+              <li key={i}>{L(l, limitationBn(l))}</li>
             ))}
           </ul>
         </section>

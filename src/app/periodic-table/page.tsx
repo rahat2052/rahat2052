@@ -7,7 +7,7 @@
  * lanthanides/actinides inline). Missing values render as "—" — never
  * fabricated.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ELEMENTS, ELEMENT_BY_Z } from "@/data/elements";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { ElementCategory, ElementRecord } from "@/domain/types";
@@ -56,6 +56,10 @@ export default function PeriodicTablePage() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ElementCategory | "all">("all");
   const [selectedZ, setSelectedZ] = useState<number | null>(null);
+  /* Roving tabindex (APG grid pattern): exactly one cell is in the tab
+     order; arrow keys move focus instead of Tab-ing through 118 buttons. */
+  const [rovingZ, setRovingZ] = useState(1);
+  const pendingFocusRef = useRef(false);
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -90,6 +94,73 @@ export default function PeriodicTablePage() {
 
   const selected = selectedZ !== null ? ELEMENT_BY_Z[String(selectedZ)] : undefined;
   const visibleCount = matches.size;
+
+  // Row/column coordinates for keyboard navigation (row-major insertion
+  // order doubles as the Home/End and Ctrl+Home/Ctrl+End ordering).
+  const cellPos = useMemo(() => {
+    const m = new Map<number, { y: number; x: number }>();
+    cells.forEach((row, y) =>
+      row.forEach((el, x) => {
+        if (el) m.set(el.z, { y, x });
+      }),
+    );
+    return m;
+  }, [cells]);
+  const flatOrder = useMemo(() => [...cellPos.keys()], [cellPos]);
+
+  const focusCell = (z: number) => {
+    pendingFocusRef.current = true;
+    setRovingZ(z);
+  };
+
+  // Move focus with the arrow keys; Home/End stay inside the row, and
+  // Ctrl+Home/Ctrl+End jump to the first/last cell of the whole grid.
+  // Dimmed (filtered-out) cells stay navigable — nothing is removed.
+  const onGridKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const key = e.key;
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(key)) return;
+    const cur = cellPos.get(rovingZ);
+    if (!cur) return;
+    e.preventDefault(); // never scroll the page for a grid key
+    let targetZ: number | null = null;
+
+    if (key === "ArrowLeft" || key === "ArrowRight") {
+      const row = [...cellPos.entries()]
+        .filter(([, p]) => p.y === cur.y)
+        .map(([z, p]) => ({ z, x: p.x }))
+        .sort((a, b) => a.x - b.x);
+      const ahead = row.filter((c) => (key === "ArrowRight" ? c.x > cur.x : c.x < cur.x));
+      const pick = key === "ArrowRight" ? ahead[0] : ahead[ahead.length - 1];
+      targetZ = pick?.z ?? null;
+    } else if (key === "ArrowUp" || key === "ArrowDown") {
+      // Nearest cell on the target side: closest row first, then column.
+      const dir = key === "ArrowDown" ? 1 : -1;
+      let best: { z: number; dy: number; dx: number } | null = null;
+      for (const [z, p] of cellPos) {
+        const dy = (p.y - cur.y) * dir;
+        if (dy <= 0) continue;
+        const dx = Math.abs(p.x - cur.x);
+        if (!best || dy < best.dy || (dy === best.dy && dx < best.dx)) best = { z, dy, dx };
+      }
+      targetZ = best?.z ?? null;
+    } else {
+      const row = [...cellPos.entries()]
+        .filter(([, p]) => p.y === cur.y)
+        .map(([z, p]) => ({ z, x: p.x }))
+        .sort((a, b) => a.x - b.x);
+      if (key === "Home") targetZ = e.ctrlKey ? (flatOrder[0] ?? null) : (row[0]?.z ?? null);
+      else targetZ = e.ctrlKey ? (flatOrder[flatOrder.length - 1] ?? null) : (row[row.length - 1]?.z ?? null);
+    }
+    if (targetZ !== null && targetZ !== rovingZ) focusCell(targetZ);
+  };
+
+  useEffect(() => {
+    if (!pendingFocusRef.current) return;
+    pendingFocusRef.current = false;
+    document
+      .querySelector<HTMLButtonElement>(`[data-el-z="${rovingZ}"]`)
+      ?.focus();
+  }, [rovingZ]);
 
   return (
     <div className="space-y-4 pb-6">
@@ -127,12 +198,23 @@ export default function PeriodicTablePage() {
 
       <p className="text-xs text-text-muted" role="status">
         {query || category !== "all"
-          ? `${visibleCount} / ${ELEMENTS.length} match`
-          : "Click an element for details."}
+          ? t("periodic.matchCount")
+              .replace("{n}", String(visibleCount))
+              .replace("{total}", String(ELEMENTS.length))
+          : t("periodic.clickHint")}
       </p>
 
       {/* Grid */}
-      <div className="overflow-x-auto -mx-3 px-3 pb-2" role="grid" aria-label={t("periodic.title")}>
+      <p id="periodic-kbd-hint" className="sr-only">
+        {t("periodic.kbdHint")}
+      </p>
+      <div
+        className="overflow-x-auto -mx-3 px-3 pb-2"
+        role="grid"
+        aria-label={t("periodic.title")}
+        aria-describedby="periodic-kbd-hint"
+        onKeyDown={onGridKeyDown}
+      >
         <div
           className="grid gap-[3px] min-w-[980px]"
           style={{ gridTemplateColumns: "repeat(32, minmax(0, 1fr))" }}
@@ -151,12 +233,18 @@ export default function PeriodicTablePage() {
                     key={el.z}
                     type="button"
                     role="gridcell"
+                    tabIndex={el.z === rovingZ ? 0 : -1}
+                    data-el-z={el.z}
                     /* Accessible name must contain the cell's visible text
                        (z · symbol · name) as a contiguous sequence — WCAG
                        label-content-name-mismatch. */
                     aria-label={`${el.z} ${el.symbol} ${name}, atomic number ${el.z}`}
                     aria-selected={isSel}
-                    onClick={() => setSelectedZ(isSel ? null : el.z)}
+                    onClick={() => {
+                      // Pointer selection also moves the roving tab stop.
+                      setRovingZ(el.z);
+                      setSelectedZ(isSel ? null : el.z);
+                    }}
                     className={`h-14 sm:h-16 rounded border text-left px-1 py-0.5 transition-all focus:outline-none focus:ring-2 focus:ring-focus ${
                       dim ? "opacity-20" : "opacity-100"
                     } ${isSel ? "ring-2 ring-accent scale-105 z-10" : "hover:scale-105 hover:z-10"}`}
