@@ -1067,11 +1067,16 @@ await step("24-try-reaction-pour-result", async () => {
   await clickTestId("try-reaction");
   await waitText("Beaker A");
   await waitText("Mix reactants");
+  await waitText("Step 1/3");
+  await waitText("Two beakers are ready");
+  await clickTestId("guide-desktop-next");
+  await waitText("Step 2/3");
   const mixActionReady = await page.$eval('[data-testid="transfer-btn"]', (button) =>
     !button.disabled && button.getBoundingClientRect().height > 0,
   );
   if (!mixActionReady) throw new Error("seeded reaction did not expose an enabled pour action");
   await clickTestId("transfer-btn");
+  await waitText("Step 3/3");
   await waitText("pH = 7.00");
   await waitText("validated");
   await waitText("HCl + NaOH → NaCl + H2O");
@@ -1109,6 +1114,12 @@ await step("26-direct-bench-pour-mobile", async () => {
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
   await clickTestId("try-reaction");
+  await waitText("GUIDED EXPERIMENT");
+  await waitText("Step 1/3");
+  await waitText("Two beakers are ready");
+  await clickTestId("guide-next");
+  await waitText("Step 2/3");
+  await clickTestId("guide-open-controls");
   await waitText("Mix reactants");
   await clickTestId("begin-bench-pour");
   await waitText("Tap the receiving vessel");
@@ -1118,6 +1129,7 @@ await step("26-direct-bench-pour-mobile", async () => {
   });
   await page.touchscreen.tap(target.x, target.y);
   await waitText("pH = 7.00");
+  await waitText("Step 3/3");
   await waitText("validated");
   const title = await page.$eval('[data-testid="props-title"]', (el) => el.textContent);
   if (title !== "Beaker B") throw new Error(`bench pour did not select destination: ${title}`);

@@ -148,15 +148,31 @@ describe("journey: place two containers → combine → engine result", () => {
     expect(acidVessel.contents[0]?.compoundId).toBe("hcl");
     expect(baseVessel.contents[0]?.compoundId).toBe("naoh");
     expect(useWorkspace.getState().selectedId).toBe(acidVessel.instanceId);
+
+    const guide = screen.getByTestId("guided-experiment-guide-desktop");
+    expect(guide).toHaveTextContent("Step 1/3");
+    expect(guide).toHaveTextContent("Two beakers are ready");
+    fireEvent.click(screen.getByTestId("guide-desktop-next"));
+    expect(guide).toHaveTextContent("Step 2/3");
+
     expect(screen.getByTestId("mixing-controls")).toBeInTheDocument();
     expect(screen.getByTestId("transfer-target")).toHaveValue(baseVessel.instanceId);
     expect(screen.getByTestId("transfer-btn")).toBeEnabled();
 
     fireEvent.click(screen.getByTestId("transfer-btn"));
     await waitFor(() => expect(useWorkspace.getState().selectedId).toBe(baseVessel.instanceId));
+    await waitFor(() => expect(guide).toHaveTextContent("Step 3/3"));
+    expect(guide).toHaveTextContent("Read the live analysis");
     expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
     expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
-    expect(await screen.findByText(/HCl \+ NaOH/)).toBeInTheDocument();
+    expect(
+      await within(screen.getByTestId("analysis-panel")).findByText(/HCl \+ NaOH/),
+    ).toBeInTheDocument();
+
+    // Clearing the seeded vessels must also remove their setup-specific guide.
+    fireEvent.click(screen.getByTestId("clear-lab"));
+    expect(useWorkspace.getState().items).toHaveLength(0);
+    expect(screen.queryByTestId("guided-experiment-guide-desktop")).not.toBeInTheDocument();
   });
 
   it("Zn + HCl (tutorial starter contents) keeps the pinned engine numbers", async () => {

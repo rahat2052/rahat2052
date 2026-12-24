@@ -46,6 +46,30 @@ import { createHistoryEntry, historyKey } from "@/components/lab/ExperimentHisto
 import type { HistoryEntry } from "@/components/lab/ExperimentHistory";
 
 type Sheet = "palette" | "properties" | "analysis" | null;
+type GuideVariant = "template" | "quick-mix";
+
+/** The prefilled two-beaker quick start needs instructions for that setup,
+ * not the library tutorial's single-beaker procedure. */
+const QUICK_MIX_STEPS: ExperimentTemplate["steps"] = [
+  {
+    instruction:
+      "Two beakers are ready: Beaker A contains 50 mL of 0.1 M HCl; Beaker B contains 50 mL of 0.1 M NaOH. They have not been mixed yet.",
+    instructionBn:
+      "দুটি বিকার প্রস্তুত: বিকার A-তে ৫০ মি.লি. ০.১ M HCl এবং বিকার B-তে ৫০ মি.লি. ০.১ M NaOH আছে। এখনো এগুলো মেশানো হয়নি।",
+  },
+  {
+    instruction:
+      "Open Lab controls and choose Mix reactants to pour Beaker A into Beaker B. You can also choose Pour and tap Beaker B on the bench.",
+    instructionBn:
+      "ল্যাব নিয়ন্ত্রণ খুলে বিকার A-এর দ্রবণ বিকার B-তে ঢালতে বিকারক মেশান নির্বাচন করুন। চাইলে ঢালুন নির্বাচন করে বেঞ্চে বিকার B-তে ট্যাপ করুন।",
+  },
+  {
+    instruction:
+      "Read the live analysis: equal moles of strong acid and base neutralize, so the final mixture is near pH 7.00. Check the balanced equation and calculated result.",
+    instructionBn:
+      "সরাসরি বিশ্লেষণ দেখুন: শক্ত অম্ল ও ক্ষারের সমান মোল নিউট্রালাইজ হয়, তাই চূড়ান্ত মিশ্রণের pH প্রায় ৭.০০। সুষম সমীকরণ ও গণনাফল যাচাই করুন।",
+  },
+];
 
 type GuidedExperimentCardProps = {
   experiment: ExperimentTemplate;
@@ -199,6 +223,7 @@ export default function LabPage() {
   const [savedList, setSavedList] = useState<Awaited<ReturnType<typeof listSavedExperiments>>>([]);
   const [openMsg, setOpenMsg] = useState<string | null>(null);
   const [guidedExperimentId, setGuidedExperimentId] = useState<string | null>(null);
+  const [guideVariant, setGuideVariant] = useState<GuideVariant>("template");
   const [guideStepIndex, setGuideStepIndex] = useState(0);
   const [guideDismissed, setGuideDismissed] = useState(false);
 
@@ -210,6 +235,7 @@ export default function LabPage() {
       if (requestedPanel) setSheet(requestedPanel);
       if (requestedGuide) {
         setGuidedExperimentId(requestedGuide);
+        setGuideVariant("template");
         setGuideStepIndex(0);
         setGuideDismissed(false);
       }
@@ -217,10 +243,11 @@ export default function LabPage() {
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
-  const guidedExperiment = useMemo(
-    () => EXPERIMENTS.find((experiment) => experiment.id === guidedExperimentId) ?? null,
-    [guidedExperimentId],
-  );
+  const guidedExperiment = useMemo(() => {
+    const experiment = EXPERIMENTS.find((candidate) => candidate.id === guidedExperimentId) ?? null;
+    if (!experiment || guideVariant !== "quick-mix") return experiment;
+    return { ...experiment, steps: QUICK_MIX_STEPS };
+  }, [guidedExperimentId, guideVariant]);
 
   /** Phase-6 experiment history: recorded every engine result this session. */
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -257,10 +284,29 @@ export default function LabPage() {
     const template = EXPERIMENTS.find((experiment) => experiment.id === "exp-hcl-naoh");
     if (!template || !seedWorkspaceForMixing(template)) return;
     setPour(null);
-    // Keep the next step visible: the user must pour the seeded reactants to
-    // trigger a real engine analysis, especially on mobile where panels are sheets.
-    setSheet("properties");
+    setGuidedExperimentId(template.id);
+    setGuideVariant("quick-mix");
+    setGuideStepIndex(0);
+    setGuideDismissed(false);
+    // Show the matching quick-mix instructions and current readout immediately.
+    // The guide opens Lab controls for the actual pour, including on phones.
+    setSheet("analysis");
   }, []);
+
+  const clearBench = () => {
+    clearWorkspace();
+    setPour(null);
+    setMessage(null);
+    setSheet(null);
+    if (guideVariant === "quick-mix") {
+      // These instructions describe the seeded vessels; don't leave them stale
+      // after the user explicitly clears that setup.
+      setGuidedExperimentId(null);
+      setGuideVariant("template");
+      setGuideStepIndex(0);
+      setGuideDismissed(false);
+    }
+  };
 
   /** Phase-6: record history entries for new analysis results. */
   useEffect(() => {
@@ -292,6 +338,15 @@ export default function LabPage() {
   /* ---------------- operations ---------------- */
   const perform = (op: LabOperation, session?: string): ActionResult => {
     const result = operate(op, session);
+    if (
+      result.ok &&
+      guideVariant === "quick-mix" &&
+      guidedExperimentId === "exp-hcl-naoh" &&
+      op.kind === "transfer"
+    ) {
+      // The user completed the central action; surface the result-reading step.
+      setGuideStepIndex((index) => Math.max(index, 2));
+    }
     if (result.ok && (op.kind === "transfer" || op.kind === "combine")) {
       // Follow the mixture, not the emptied source, so its analysis is in view.
       select(op.toId);
@@ -489,7 +544,7 @@ export default function LabPage() {
               </>
             ) : (
               <button
-                onClick={clearWorkspace}
+                onClick={clearBench}
                 className="btn btn-secondary"
                 data-testid="clear-lab"
               >
