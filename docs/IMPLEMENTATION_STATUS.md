@@ -175,7 +175,7 @@ _Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory opera
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npx vitest run` → **716/716** across 36 files (631 unit + 85 integration)
+- `npx vitest run` → **732/732** across 37 files (647 unit + 85 integration)
 - `npm run test:workflow` → 26/26 scenarios with real clicks and taps
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)

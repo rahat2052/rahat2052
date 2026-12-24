@@ -17,8 +17,8 @@
 ## Running
 
 ```bash
-npm test           # unit suite: vitest run tests/unit/ → 631 unit tests
-npx vitest run      # full suite: 716 tests (631 unit + 85 integration; 36 files)
+npm test           # unit suite: vitest run tests/unit/ → 647 unit tests
+npx vitest run      # full suite: 732 tests (647 unit + 85 integration; 37 files)
 npm run test:watch # unit watch mode
 npm run test:browser  # real-browser journeys (needs a running prod server, see below)
 npm run test:workflow # lab workflow with real clicks and taps (same server)
@@ -57,6 +57,7 @@ Notes:
 | `tests/unit/bench-reactions.test.ts` | 21 | **Reactions on the bench**: adding, pouring, combining, stirring, filtering, titrating (weak acid) and boiling down; mass balance to the gas that leaves; undo, repeat, saving, the report a container shows, notebook texts in both languages |
 | `tests/unit/species.test.ts` | 9 | Records of formed species (AgCl, Cu(OH)₂ …) for every product in the pair matrix |
 | `tests/unit/experiments.test.ts` | 38 | Seven tutorial seeds; independently pinned outcomes for carbonate gas, generated Ni displacement, and Ca + water; original stoichiometry references; `no-reaction` / `not-modeled` fallback inventory |
+| `tests/unit/compound-data-fills.test.ts` | 16 | **Data-completeness fills**: recorded densities (KOH, BaCl₂, CuSO₄, FeCl₃, ZnCl₂, MgCl₂, FeSO₄, glucose, sucrose, urea) and solubilities (NaBr, SnCl₂, Mg(OH)₂) pinned to their sourced values; Ba(OH)₂ density stays null (monohydrate value does not match the anhydrous record); saturation limits from the new solubilities |
 | `tests/unit/molar-masses.test.ts` | 68 | Every compound record's molar mass vs the engine's `molarMassValue(formula)` (≤ 0.011 g/mol) |
 | `tests/unit/rules-engine.test.ts` | 31 | **Phase-1 rule engine**: salt builder (charge LCM, polyatomic parentheses), pinned results per rule (neutralisation, carbonate→CO₂, precipitation Q>Ksp with exponents, metal+acid/metal+water, single displacement), honest not-modeled/no-reaction fallbacks, curated-priority, and a **pairwise sweep of all 68×67/2 chemical pairs** classified without throwing |
 | `tests/unit/coverage-matrix.test.ts` | 2 | **Phase-2 pairwise coverage matrix**: all 2,278 chemical pairs classified under a canonical input (0.01 mol each, 25 °C, 100 mL) and pinned line-by-line to `coverage-matrix.snapshot.tsv` (status, equation, pH, T, precipitate mass, gas moles, not-modeled reason) + byte-level determinism (two builds identical). Regenerate: `UPDATE_MATRIX=1 npx vitest run tests/unit/coverage-matrix.test.ts` |
@@ -84,7 +85,7 @@ Notes:
 | `scripts/phase7-audit.mjs` | 52 checks | Real Chromium: the full workflow in one session, 54 screen and page combinations without sideways scrolling, touch, performance budgets, axe-core WCAG A/AA, 404s and refused input, undo and save round trips, security headers and XSS probes, printable report |
 | `scripts/workflow-e2e.mjs` | 13 scenarios × 2 | Real presses at 1366×768 and 390×844: experiments A–C, excess reagent, one beaker + undo, measured pour by tap, unsupported, no reaction, invalid entries, filtering, several reactions, weak-acid titration, stirring a tutorial set-up |
 
-**Current status: 716/716 vitest tests passing (631 unit + 85 integration; 36 files) · quality audit 52/52 · browser journeys 42/42 with zero
+**Current status: 732/732 vitest tests passing (647 unit + 85 integration; 37 files) · quality audit 52/52 · browser journeys 42/42 with zero
 console/page/request errors · workflow scenarios 26/26.**
 
 ## Incident log (why each layer exists)
