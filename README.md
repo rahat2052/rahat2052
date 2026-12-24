@@ -63,11 +63,11 @@ npm run dev        # http://localhost:3000
 Other commands:
 
 ```bash
-npm test           # 618 unit tests
-npx vitest run      # full suite: 700 tests (618 unit + 82 integration; 31 files)
-npm run test:browser  # 41 real-Chromium journeys (needs `npm run build` + start)
+npm test           # 631 unit tests
+npx vitest run      # full suite: 716 tests (631 unit + 85 integration; 36 files)
+npm run test:browser  # 42 real-Chromium journeys (needs `npm run build` + start)
 npm run test:workflow # the lab workflow with real clicks and taps (same server)
-node scripts/phase7-audit.mjs  # 51 checks: layout, touch, accessibility, security (same server)
+node scripts/phase7-audit.mjs  # 52 checks: layout, touch, accessibility, security (same server)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint
 npm run build      # production build (next build)

@@ -23,12 +23,12 @@ confirmed defect was fixed and re-verified.**
 |---|---|---|
 | Type-check | `npm run typecheck` | ✅ clean (0 errors) |
 | Lint | `npm run lint` | ✅ clean (0 errors, 0 warnings) |
-| Unit + integration tests | `npx vitest run` | ✅ **325/325 passed** (17 files) |
+| Unit + integration tests | `npx vitest run` | ✅ **716/716 passed** (36 files) |
 | Production build | `npm run build` | ✅ 14 routes, incl. proxy + PPR |
-| Browser journeys | `npm run test:browser` | ✅ **23/23 journeys, 0 issues** |
-| **Phase-7 audit (S1–S9)** | `node scripts/phase7-audit.mjs` | ✅ **51/51 checks passed, 0 console/page errors, exit 0** |
+| Browser journeys | `npm run test:browser` | ✅ **42/42 journeys, 0 issues** |
+| **Phase-7 audit (S1–S9)** | `node scripts/phase7-audit.mjs` | ✅ **52/52 checks passed, 0 console/page errors, exit 0** |
 | Dependency audit | `npm audit` | ✅ 0 vulnerabilities (prod + dev) |
-| HTTP smoke | curl | ✅ all routes 200; unknown route **404**; unknown experiment id **404** |
+| HTTP smoke | curl | ✅ all routes 200; unknown route **404**; unknown experiment id **404**; malformed report id **404** |
 
 ### Performance (production server, Chromium, cache disabled, CDP wire bytes)
 
@@ -150,9 +150,9 @@ found in Phase 7 is fixed. However, genuine limitations remain (see
 [`REMAINING_LIMITATIONS.md`](REMAINING_LIMITATIONS.md)), notably: physics and
 biology engines are intentionally not implemented (honest "planned" cards, no
 faked results); the app is single-user/local-only (IndexedDB, no backend);
-unknown report ids cannot produce a server-side 404 because report data lives
-only in the browser; keyboard support on the periodic table is tab-through
-rather than arrow-key grid navigation; testing ran on Chromium only (no
+well-formed-but-unknown report ids cannot produce a server-side 404 because
+report data lives only in the browser (malformed report ids now do return real
+404s via the proxy); testing ran on Chromium only (no
 physical Android/Safari/Firefox devices); and the WCAG audit targets A/AA
 (not AAA or every transient UI state).
 
@@ -163,11 +163,11 @@ physical Android/Safari/Firefox devices); and the WCAG audit targets A/AA
 ```bash
 npm ci
 npm run typecheck && npm run lint
-npx vitest run                 # 325 tests
+npx vitest run                 # 716 tests
 npm run build
 npx next start -p 3100 &       # production server
-npm run test:browser           # 23 journeys
-node scripts/phase7-audit.mjs  # 51 checks, exit 0; JSON → .browser-shots/
+npm run test:browser           # 42 journeys
+node scripts/phase7-audit.mjs  # 52 checks, exit 0; JSON → .browser-shots/
 ```
 
 ---
@@ -243,3 +243,46 @@ audit. The sections above describe the audit as it was run; these points changed
 
 Final gates: typecheck/lint clean; **vitest 612/612** (26 files); build 14/14
 routes; **browser journeys 41/41**; **phase7-audit 51/51**, 0 console/page errors.
+
+---
+
+## Post-merge hardening round (branch `arena/52791834-rahat2052`)
+
+With every phase merged, this round attacked the honest gaps that
+`REMAINING_LIMITATIONS.md` had recorded, plus a defect found while testing
+the share feature:
+
+1. **Periodic table arrow-key navigation (was limitation #7 → closed).**
+   APG grid pattern: roving tabindex (one tab stop instead of 118),
+   Arrow keys move focus across rows/columns skipping grid holes, Home/End
+   stay in the row, Ctrl+Home/Ctrl+End jump to the ends, pointer selection
+   moves the roving stop; sr-only keyboard hint (en+bn) wired via
+   `aria-describedby`. Covered by4 unit tests + the J-08 e2e flow
+   (H → He → Ne → F → Li → Enter → details).
+2. **Malformed report ids return real HTTP 404 (was limitation #5, half).**
+   `src/proxy.ts` now validates the `exp-`/`ws-` id shape before the shell
+   starts; well-formed-but-unknown ids keep the honest in-page state
+   (report data is browser-local). Audit S6 asserts **both** paths.
+3. **Share links restore in an already-open tab.** The old mount-only
+   restore missed fragment-only (same-document) navigations — pasting a
+   `#w=…` link into an open lab tab did nothing. A `hashchange` listener
+   now applies it (with a guard so the hash written by "Copy link" itself
+   cannot reload the workspace under the user). New J-42 proves the full
+   roundtrip: Quick start → Copy link → fresh visit → same vessels;
+  3 integration tests cover mount, hashchange, and the self-hash guard.
+4. **i18n:** the periodic table's status line ("Click an element for
+   details." / "N / 118 match") is now translated (was hardcoded English).
+5. **Corrected limitation #14:** the test browser gets a fresh
+   `--user-data-dir` per run (empirically verified — a marker written in
+   one run is absent in the next), so audit sessions never accumulate
+   across runs; the doc now says so instead of claiming residue.
+6. **CSP nonce evaluated and rejected (documented):** Next.js applies
+   nonces only during dynamic rendering, while every route here is
+   statically rendered for the performance budgets — nonce CSP would mean
+   giving up static generation. Recorded in limitation #6 with the doc
+   reference; `'unsafe-inline'` stays, behind the other mitigations
+   (no `dangerouslySetInnerHTML`, XSS probes regression-tested).
+
+**Gates after the round:** typecheck/lint clean · **vitest 716/716** (36
+files) · build 14/14 routes · **journeys 42/42, 0 issues** · **audit 52/52,
+0 console/page errors** · `npm audit` 0 vulnerabilities.

@@ -3,6 +3,37 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
+## [Unreleased] — post-merge hardening (arrow-key grid, honest 404s, share links)
+
+### Added
+- **Periodic table keyboard navigation** (APG grid pattern): roving tabindex
+  (one tab stop instead of 118), Arrow keys move focus skipping grid holes,
+  Home/End stay in the row, Ctrl+Home/Ctrl+End jump to the ends, pointer
+  selection moves the roving stop, sr-only hint (en+bn) via
+  `aria-describedby`. Covered by 4 unit tests + the J-08 e2e flow.
+- **Share-link roundtrip journey (42)** and 3 integration tests: restore on
+  mount, restore on `hashchange`, copy-link self-hash guard.
+
+### Fixed
+- Pasting a share link (`#w=…`) into an already-open lab tab now restores
+  the bench — fragment-only navigations never remount the page, so the
+  mount-only restore missed them (`hashchange` listener added).
+- Malformed `/report/<junk>` ids return a real HTTP 404 (proxy format
+  check); well-formed unknown ids keep the honest in-page state — audit S6
+  asserts both paths.
+- The "Copy link" button's own hash no longer reloads/resets the workspace.
+- Desktop nav `aria-label` no longer overrides the visible label (WCAG
+  2.5.3 `label-content-name-mismatch` on all audited routes).
+- The periodic table status line ("Click an element for details." /
+  "N / 118 match") is translated instead of hardcoded English.
+
+### Changed
+- `REMAINING_LIMITATIONS.md`: arrow-key navigation limitation closed;
+  report-404 limitation narrowed to well-formed ids; the CSP nonce decision
+  is documented (nonces require dynamic rendering, the app is statically
+  rendered); the audit-residue claim was corrected after verifying a fresh
+  `--user-data-dir` on every test run.
+
 ## [Unreleased] — 2026-12-23 (reactions change the container, engine `chem-sim/1.1.0`)
 
 Root causes, tested experiments and limitations are in `PROJECT_PROGRESS.md`.
