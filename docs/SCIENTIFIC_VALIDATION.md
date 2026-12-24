@@ -3,8 +3,8 @@
 This document records the equations, assumptions, and independently computed reference
 values that the test suite enforces. Nothing in the app is asserted without a derivation.
 
-**Engine version:** `chem-sim/1.1.0` · **Current branch verification:** 700 Vitest tests
-(618 unit + 82 integration, across 31 files) + a pinned 2,278-pair coverage matrix
+**Engine version:** `chem-sim/1.1.0` · **Current branch verification:** 716 Vitest tests
+(634 unit + 82 integration, across 32 files) + a pinned 2,278-pair coverage matrix
 (`tests/unit/coverage-matrix.snapshot.tsv`), 41 real-browser journeys and 26 workflow
 scenarios, all passing
 

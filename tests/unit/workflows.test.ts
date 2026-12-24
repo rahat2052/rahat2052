@@ -114,12 +114,14 @@ describe("evaporateContents (Phase 4 open-vessel boiling)", () => {
   });
 
   it("unknown solubility stays honest: no fabricated crystals while wet", () => {
-    // A salt that dissolves, but with no figure on record (NaBr today).
+    // A solid that dissolves, but with no figure on record (urea today:
+    // every salt now has a recorded solubility, and urea's is pinned null
+    // by the Phase-5 data test).
     const unknown = COMPOUNDS.find(
       (c) =>
         (c.solubilityG100g ?? null) === null &&
         c.phase === "solid" &&
-        c.inventoryCategory === "salt",
+        (c.inventoryCategory === "salt" || c.inventoryCategory === "organic"),
     )!;
     const contents: LabContent[] = [
       { compoundId: unknown.id, amount: { value: 0.05, unit: "mol" }, phase: "aqueous", volumeMl: 10 },
