@@ -82,7 +82,7 @@ Also covered: invalid entries, pouring by tap, filtering, undo, and a tutorial s
 
 | Suite | Result |
 | --- | --- |
-| Unit and integration (`npx vitest run`) | **700 / 700** in 31 files (316 at the start) |
+| Unit and integration (`npx vitest run`) | **707 / 707** in 33 files (316 at the start) |
 | Workflow with real clicks and taps (`npm run test:workflow`) | **26 / 26** (13 scenarios × 2 screen sizes) |
 | Browser journeys (`npm run test:browser`) | **41 / 41**, no console errors |
 | Audit (`node scripts/phase7-audit.mjs`) | **51 / 51**, no console errors |
@@ -110,8 +110,11 @@ Also covered: invalid entries, pouring by tap, filtering, undo, and a tutorial s
 ## 6. Remaining limitations
 
 - **Not calculated, and labelled so:** redox beyond metal displacement (Cu²⁺ + I⁻, metals + Fe³⁺,
-  HNO₃ + metals), oxides, ammonia complexes, amphoteric hydroxides in excess base, and
+  HNO₃ + metals), remaining oxide paths (CO₂ + water/base, CaO + acid), ammonia complexes, amphoteric hydroxides in excess base, and
   precipitates without a solubility product on record (ZnCO₃, CaSO₄, AgOH …).
+  **Now calculated:** CaO + H₂O → Ca(OH)₂ (quicklime slaking, ΔH from CRC).
+- Analysis labels, reaction types, validation status and known limitations show in Bangla when the UI is in Bangla.
+- A bench can be shared with **Copy link** (`#w=` hash); no account.
 - A "no reaction" answer means no *known* rule applies. Rare reactions may still be missing.
 - Reactions run to completion. Rates, partial precipitation and activity effects are ignored.
 - Ca(OH)₂ made from calcium counts as fully dissolved (pH 13.00, pinned by an earlier test); real

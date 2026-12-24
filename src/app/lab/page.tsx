@@ -24,6 +24,7 @@ import { itemNames } from "@/engines/bench/names";
 import { MODEL_VERSION } from "@/engines/chemistry/simulate";
 import { isContainer } from "@/data/equipment";
 import { useI18n, type Locale } from "@/i18n/I18nProvider";
+import { decodeWorkspace, workspaceShareUrl } from "@/engines/bench/share";
 import { containerView, type ContainerView } from "@/state/container-view";
 import { useWorkspace, type ActionResult } from "@/state/workspace-store";
 import { EXPERIMENTS } from "@/data/experiments";
@@ -197,11 +198,17 @@ export default function LabPage() {
   const [openOpen, setOpenOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
   const [savedList, setSavedList] = useState<Awaited<ReturnType<typeof listSavedExperiments>>>([]);
   const [openMsg, setOpenMsg] = useState<string | null>(null);
   const [guidedExperimentId, setGuidedExperimentId] = useState<string | null>(null);
   const [guideStepIndex, setGuideStepIndex] = useState(0);
   const [guideDismissed, setGuideDismissed] = useState(false);
+
+  useEffect(() => {
+    const shared = decodeWorkspace(window.location.hash);
+    if (shared && shared.items.length > 0) loadWorkspace(shared);
+  }, [loadWorkspace]);
 
   useEffect(() => {
     const requestedPanel = consumeRequestedLabPanel();
@@ -494,6 +501,27 @@ export default function LabPage() {
           <span className="lab-action-divider" aria-hidden="true" />
           <div className="lab-action-group lab-file-actions">
             <button
+              onClick={async () => {
+                const url = workspaceShareUrl(window.location.origin, window.location.pathname, getSnapshot());
+                if (!url) {
+                  setShareMsg(L("Bench is too large to put in a link.", "লিংকে রাখতে বেঞ্চটি বড়।"));
+                  return;
+                }
+                window.location.hash = url.slice(url.indexOf("#"));
+                try {
+                  await navigator.clipboard.writeText(url);
+                  setShareMsg(L("Link copied.", "লিংক কপি হয়েছে।"));
+                } catch {
+                  setShareMsg(url);
+                }
+              }}
+              className="btn btn-secondary"
+              data-testid="share-lab"
+              disabled={items.length === 0}
+            >
+              {L("Copy link", "লিংক কপি")}
+            </button>
+            <button
               onClick={() => { setSaveMsg(null); setSaveOpen(true); }}
               className="btn btn-primary"
               data-testid="save-lab"
@@ -512,13 +540,13 @@ export default function LabPage() {
               {t("common.open")}
             </button>
           </div>
-          {saveMsg && (
+          {(saveMsg || shareMsg) && (
             <p
-              className="w-full text-right sm:text-left text-xs text-emerald-300"
+              className="w-full text-right sm:text-left text-xs text-emerald-300 break-all"
               role="status"
               data-testid="save-status"
             >
-              {saveMsg}
+              {saveMsg ?? shareMsg}
             </p>
           )}
         </div>

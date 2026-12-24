@@ -18,7 +18,7 @@
 
 ```bash
 npm test           # unit suite: vitest run tests/unit/ → 618 unit tests
-npx vitest run      # full suite: 700 tests (618 unit + 82 integration; 31 files)
+npx vitest run      # full suite: 707 tests (625 unit + 82 integration; 33 files)
 npm run test:watch # unit watch mode
 npm run test:browser  # real-browser journeys (needs a running prod server, see below)
 npm run test:workflow # lab workflow with real clicks and taps (same server)
@@ -84,7 +84,7 @@ Notes:
 | `scripts/phase7-audit.mjs` | 51 checks | Real Chromium: the full workflow in one session, 54 screen and page combinations without sideways scrolling, touch, performance budgets, axe-core WCAG A/AA, 404s and refused input, undo and save round trips, security headers and XSS probes, printable report |
 | `scripts/workflow-e2e.mjs` | 13 scenarios × 2 | Real presses at 1366×768 and 390×844: experiments A–C, excess reagent, one beaker + undo, measured pour by tap, unsupported, no reaction, invalid entries, filtering, several reactions, weak-acid titration, stirring a tutorial set-up |
 
-**Current status: 700/700 vitest tests passing (618 unit + 82 integration; 31 files) · quality audit 51/51 · browser journeys 41/41 with zero
+**Current status: 707/707 vitest tests passing (625 unit + 82 integration; 33 files) · quality audit 51/51 · browser journeys 41/41 with zero
 console/page/request errors · workflow scenarios 26/26.**
 
 ## Incident log (why each layer exists)

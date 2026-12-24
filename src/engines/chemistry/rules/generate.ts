@@ -6,6 +6,7 @@
  *
  *   0. not-modeled guard (alkali metals in water media, oxidising acids)
  *   1. metal + cold water (Na, Ca)
+ *   1b. basic oxide + water (CaO → Ca(OH)₂)
  *   2. carbonate + acid → CO₂            (gas-evolution)
  *   3. precipitation when Q > Ksp        (Ksp table)
  *   4. metal + dilute non-oxidising acid → H₂   (metal-acid, E° < 0)
@@ -258,15 +259,16 @@ export function notModeledReason(input: ExperimentInput): {
   const oxides = entries.filter((x) => x.rec.inventoryCategory === "oxide");
   if (oxides.length > 0) {
     const oxideWithWater =
-      entries.some((x) => x.rec.formula === "H2O") && oxides.some((x) => x.rec.reactsWithWater);
+      entries.some((x) => x.rec.formula === "H2O") &&
+      oxides.some((x) => x.rec.reactsWithWater && x.rec.formula !== "CaO");
     const oxideWithAcidOrBase = entries.some(
       (x) => x.rec.inventoryCategory !== "oxide" && !!x.rec.acidBase && x.rec.acidBase !== "neutral",
     );
     const oxideWithOxide = oxides.length >= 2;
     if (oxideWithWater || oxideWithAcidOrBase || oxideWithOxide) {
       return {
-        en: "Oxide chemistry is not modeled: reactions of acidic/basic oxides with water, acids, or bases (e.g. CaO + H2O, CO2 + NaOH) are outside this release — the engine reports that explicitly instead of guessing products.",
-        bn: "অক্সাইডরসায়ন মডেল করা হয় না: অম্লীয়/ক্ষারীয় অক্সাইডের পানি, অ্যাসিড বা ক্ষারের সঙ্গে বিক্রিয়া (যেমন CaO + H2O, CO2 + NaOH) এই রিলিজের বাইরে — ইঞ্জিন অনুমান না করে সেটা স্পষ্ট জানিয়ে দেয়।",
+        en: "Oxide chemistry is not modeled: reactions of acidic/basic oxides with acids or bases, and CO2 with water (e.g. CaO + HCl, CO2 + NaOH) are outside this release — the engine reports that explicitly instead of guessing products.",
+        bn: "অক্সাইডরসায়ন মডেল করা হয় না: অম্লীয়/ক্ষারীয় অক্সাইডের অ্যাসিড বা ক্ষারের সঙ্গে বিক্রিয়া এবং CO2-এর পানির সঙ্গে বিক্রিয়া (যেমন CaO + HCl, CO2 + NaOH) এই রিলিজের বাইরে — ইঞ্জিন অনুমান না করে সেটা স্পষ্ট জানিয়ে দেয়।",
         limitationEn:
           "Oxide pathways are not implemented in this release; the engine reports not-modeled rather than guessing whether (or how) this pair reacts.",
       };
@@ -297,6 +299,7 @@ export function generateReaction(
   // A metal takes H⁺ from an acid before it takes it from water.
   const acidForMetal = entries.some((e) => METAL_ACID_ACIDS.has(e.rec.formula));
   return (
+    oxideHydration(entries, hasMedium) ??
     (acidForMetal ? null : metalWater(entries, hasMedium)) ??
     gasEvolution(entries, hasMedium) ??
     weakAcidRelease(entries, hasMedium) ??
@@ -346,6 +349,49 @@ export function leadingAcidBasePair(
 /* ------------------------------------------------------------------ */
 /* rule 1: metal + cold water                                          */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Quicklime slaking: CaO + H2O → Ca(OH)2. ΔHf° CRC: CaO −635.1, H2O(l) −285.8,
+ * Ca(OH)2(s) −986.1 kJ/mol → ΔH = −65.2 kJ/mol. Other oxides stay not-modeled.
+ */
+function oxideHydration(entries: Entry[], hasMedium: boolean): GeneratedMatch | null {
+  if (!hasMedium) return null;
+  const water = entries.find((e) => e.rec.formula === "H2O");
+  const lime = entries.find((e) => e.rec.formula === "CaO");
+  if (!water || !lime) return null;
+  const base: Omit<ReactionRecord, "equation" | "reactants" | "products"> = {
+    id: "rule-oxide-cao-h2o",
+    reactantCompoundIds: [lime.id, water.id],
+    type: "synthesis",
+    description: "Rule-based: calcium oxide (quicklime) slakes with water to calcium hydroxide.",
+    conditions: ["water", "room temperature"],
+    enthalpyKJmol: -65.2,
+    expectedObservations: [{ key: "temperature-rise" }, { key: "solution-warm" }],
+    limitations: [
+      "Only CaO + H2O is modeled among oxide hydrations; CO2 + water and other oxides remain not modeled.",
+      "The solid product then dissolves up to the recorded solubility of Ca(OH)2.",
+      "Enthalpy from ΔHf° (CRC): CaO −635.1, H2O(l) −285.8, Ca(OH)2(s) −986.1 kJ/mol.",
+    ],
+    safety: safetyFor(
+      entries.filter((e) => e.id === lime.id || e.id === water.id),
+      "Slaking lime is strongly exothermic and corrosive — virtual lab only.",
+    ),
+    validated: true,
+    sources: ["rule-engine", "s1-crc-handbook"],
+  };
+  const rec = finishRecord("CaO + H2O → Ca(OH)2", base);
+  if (!rec) return null;
+  return {
+    reaction: rec,
+    warnings: [
+      {
+        severity: "info",
+        message: "Reaction derived by rule: CaO + H2O → Ca(OH)2 (quicklime slaking).",
+        messageBn: "রুল থেকে: CaO + H2O → Ca(OH)2 (কুইকলাইম পানিতে নেভানো)।",
+      },
+    ],
+  };
+}
 
 function metalWater(entries: Entry[], hasMedium: boolean): GeneratedMatch | null {
   if (!hasMedium) return null;

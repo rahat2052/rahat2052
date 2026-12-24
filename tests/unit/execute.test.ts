@@ -254,6 +254,14 @@ describe("unsupported combinations change nothing and say why", () => {
     expect(o.result?.warnings[0].messageBn).toBeTruthy();
   });
 
+  it("quicklime slakes: CaO + H2O → Ca(OH)2", () => {
+    const o = executeExperiment([solid("cao", 0.5608), reagent("h2o", 0, 50)], 25);
+    expect(o.status).toBe("reacted");
+    expect(equations(o)[0]).toMatch(/CaO \+ H2O → Ca\(OH\)2/);
+    expect(inside(o)["Ca(OH)2"]).toBeCloseTo(0.01, 6);
+    expect(o.temperatureC).toBeGreaterThan(25);
+  });
+
   it("an inert mixture is a plain no-reaction", () => {
     const o = executeExperiment([reagent("nacl", 0.01), reagent("kno3", 0.01)], 25);
     expect(o.status).toBe("no-reaction");
