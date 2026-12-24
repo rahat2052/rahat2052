@@ -136,6 +136,10 @@ const en = {
   "periodic.phase": "Phase at25 °C",
   "periodic.unavailable": "not available",
   "periodic.noneFound": "No elements match your search.",
+  "periodic.kbdHint":
+    "Keyboard navigation: use the arrow keys to move between elements, Home and End to jump within a row, and Enter to open the details. Hold Control with Home or End to jump to the first or last element.",
+  "periodic.clickHint": "Click an element for details.",
+  "periodic.matchCount": "{n} / {total} match",
 
   "chemicals.title": "Chemical Explorer",
   "chemicals.search": "Search chemicals by name, formula, or synonym",
@@ -352,6 +356,10 @@ const bn: Partial<Record<TranslationKey, string>> = {
   "periodic.phase": "২৫° সে.-এ পদার্থের অবস্থা",
   "periodic.unavailable": "তথ্য নেই",
   "periodic.noneFound": "কোনো মৌল মেলেনি।",
+  "periodic.kbdHint":
+    "কীবোর্ড নেভিগেশন: মৌলগুলোর মধ্যে যেতে তীরচিহ্ন ব্যবহার করুন, সারির ভেতরে যেতে Home ও End, আর বিস্তারিত খুলতে Enter চাপুন। প্রথম বা শেষ মৌলে যেতে Control সহ Home বা End চাপুন।",
+  "periodic.clickHint": "বিস্তারিত দেখতে একটি মৌলে ক্লিক করুন।",
+  "periodic.matchCount": "{n} / {total} মিল",
 
   "chemicals.title": "রাসায়নিক অন্বেষক",
   "chemicals.search": "নাম, সূত্র বা সমার্থক নাম দিয়ে খুঁজুন",

@@ -205,9 +205,21 @@ export default function LabPage() {
   const [guideStepIndex, setGuideStepIndex] = useState(0);
   const [guideDismissed, setGuideDismissed] = useState(false);
 
+  /* Share links: apply on mount AND on hashchange — pasting a link into an
+     already-open lab tab is a fragment-only (same-document) navigation that
+     never remounts the page. The hash the share button just wrote for THIS
+     bench is skipped so clicking "Copy link" cannot reload the workspace. */
+  const lastSharedHashRef = useRef<string | null>(null);
   useEffect(() => {
-    const shared = decodeWorkspace(window.location.hash);
-    if (shared && shared.items.length > 0) loadWorkspace(shared);
+    const applyShare = () => {
+      const hash = window.location.hash;
+      if (!hash || hash === lastSharedHashRef.current) return;
+      const shared = decodeWorkspace(hash);
+      if (shared && shared.items.length > 0) loadWorkspace(shared);
+    };
+    applyShare();
+    window.addEventListener("hashchange", applyShare);
+    return () => window.removeEventListener("hashchange", applyShare);
   }, [loadWorkspace]);
 
   useEffect(() => {
@@ -508,6 +520,7 @@ export default function LabPage() {
                   return;
                 }
                 window.location.hash = url.slice(url.indexOf("#"));
+                lastSharedHashRef.current = window.location.hash;
                 try {
                   await navigator.clipboard.writeText(url);
                   setShareMsg(L("Link copied.", "লিংক কপি হয়েছে।"));

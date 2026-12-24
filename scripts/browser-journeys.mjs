@@ -295,6 +295,41 @@ await step("08-periodic", async () => {
     () => document.querySelectorAll('[role="gridcell"], [role="button"][aria-label]').length,
   );
   if (cells < 100) throw new Error(`only ${cells} element cells rendered`);
+
+  // Roving tabindex (APG grid): exactly ONE cell in the tab order, and
+  // arrow keys move focus instead of Tab-ing through all 118 buttons.
+  const roving = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('[role="gridcell"]')];
+    return {
+      total: all.length,
+      tabbable: all.filter((c) => c.getAttribute("tabindex") === "0").length,
+    };
+  });
+  if (roving.total !== 118 || roving.tabbable !== 1) {
+    throw new Error(`roving tabindex broken: ${JSON.stringify(roving)}`);
+  }
+  const activeZ = () =>
+    page.evaluate(() => document.activeElement?.getAttribute("data-el-z") ?? null);
+  await page.evaluate(() =>
+    document.querySelector('[role="gridcell"][tabindex="0"]')?.focus(),
+  );
+  if ((await activeZ()) !== "1") throw new Error(`grid should start on H, got z=${await activeZ()}`);
+  await page.keyboard.press("ArrowRight"); // H → He (across the row gap)
+  if ((await activeZ()) !== "2") throw new Error(`ArrowRight → z=${await activeZ()}, expected He`);
+  await page.keyboard.press("ArrowDown"); // He → Ne (same column)
+  if ((await activeZ()) !== "10") throw new Error(`ArrowDown → z=${await activeZ()}, expected Ne`);
+  await page.keyboard.press("ArrowLeft"); // Ne → F
+  if ((await activeZ()) !== "9") throw new Error(`ArrowLeft → z=${await activeZ()}, expected F`);
+  await page.keyboard.press("Home"); // start of the row → Li
+  if ((await activeZ()) !== "3") throw new Error(`Home → z=${await activeZ()}, expected Li`);
+  await page.keyboard.press("Enter"); // activate the focused cell
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[aria-selected="true"]')?.getAttribute("data-el-z") === "3",
+    { timeout: 3000 },
+  );
+  await waitText("Lithium"); // detail panel opened for the focused element
+  await page.screenshot({ path: `${SHOTS}/08-periodic-keyboard.png` });
 });
 
 await step("09-calculators", async () => {
@@ -1662,6 +1697,48 @@ await step("41-vessels-stand-apart-on-every-screen", async () => {
     if (problems.length > 0) throw new Error(`${width}×${height}: ${problems.join("; ")}`);
   }
   await page.setViewport({ width: 1280, height: 900 });
+});
+
+await step("42-share-bench-roundtrip", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  // This journey drives English labels whatever the previous step left.
+  const langNow = await page.evaluate(() => document.documentElement.lang);
+  if (langNow === "bn") {
+    await page.evaluate(() => {
+      const el = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent.trim() === "EN",
+      );
+      if (!el) throw new Error("EN language toggle not found");
+      el.click();
+    });
+    await page.waitForFunction(() => document.documentElement.lang === "en", { timeout: 5000 });
+  }
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+  // Copy link encodes the live bench into the URL hash (no account needed).
+  await clickTestId("share-lab");
+  await page.waitForFunction(() => location.hash.startsWith("#w="), { timeout: 5000 });
+  const status = await page.evaluate(
+    () => document.querySelector('[data-testid="save-status"]')?.innerText ?? "",
+  );
+  if (!status.includes("Link copied.") && !status.includes("#w=")) {
+    throw new Error(`share status missing: ${JSON.stringify(status)}`);
+  }
+  const href = await page.evaluate(() => location.href);
+  // Simulate a fresh visitor: a fragment-only goto would be same-document
+  // (no reload), so leave the route first and open the link for real.
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
+  await page.goto(href, { waitUntil: "networkidle0" });
+  await waitText("Beaker A");
+  const restored = await page.evaluate(() => ({
+    items: document.querySelectorAll('[data-testid^="bench-item-"]').length,
+    hash: location.hash,
+  }));
+  if (restored.items < 1 || !restored.hash.startsWith("#w=")) {
+    throw new Error(`share roundtrip failed: ${JSON.stringify(restored)}`);
+  }
+  await page.screenshot({ path: `${SHOTS}/42-share-roundtrip.png` });
 });
 
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));
