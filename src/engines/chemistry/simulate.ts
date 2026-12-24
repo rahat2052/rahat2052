@@ -677,6 +677,32 @@ export function runSimulation(given: ExperimentInput): SimulationResult {
     } else {
       limitations.push("pH not modeled for this composition.");
     }
+  } else if (reaction.type === "synthesis" && reaction.enthalpyKJmol != null) {
+    const molesRxn = lr.extentOfReaction;
+    const heatReleasedJ = -reaction.enthalpyKJmol * 1000 * molesRxn;
+    const massG = input.totalVolumeMl ?? 100;
+    const deltaTSynth = heatReleasedJ / (massG * 4.18);
+    const finalT = input.temperatureC + deltaTSynth;
+    temperatureC = {
+      value: Math.round(finalT * 100) / 100,
+      method: `Adiabatic mixing: ΔT = −ΔH·ξ / (m·c_p), m = ${massG} g, c_p = 4.18 J/g·K`,
+    };
+    limitations.push("Temperature assumes adiabatic conditions (no heat loss to vessel or surroundings).");
+    calculated.push({
+      label: "Heat released",
+      quantity: { value: Math.round((heatReleasedJ / 1000) * 1000) / 1000, unit: "kJ" },
+      derivation: "q = −ΔH × ξ (per mole of reaction as written)",
+    });
+    calculated.push({
+      label: "Temperature rise ΔT",
+      quantity: { value: Math.round(deltaTSynth * 100) / 100, unit: "C" },
+      derivation: "ΔT = q / (m × c_p)",
+    });
+    const resS = solutionPh(present, totalVolumeL);
+    if (resS) {
+      ph = { value: resS.ph, method: resS.method };
+      limitations.push(...resS.assumptions.map((a: string) => `pH model: ${a}`));
+    }
   }
 
   /* ---------------- observations ----------------
