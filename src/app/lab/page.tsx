@@ -21,10 +21,11 @@ import type {
   SimulationResult,
 } from "@/domain/types";
 import { itemNames } from "@/engines/bench/names";
-import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
+import { MODEL_VERSION } from "@/engines/chemistry/simulate";
 import { isContainer } from "@/data/equipment";
 import { useI18n, type Locale } from "@/i18n/I18nProvider";
-import { useWorkspace, buildWorkspaceInput, type ActionResult } from "@/state/workspace-store";
+import { containerView, type ContainerView } from "@/state/container-view";
+import { useWorkspace, type ActionResult } from "@/state/workspace-store";
 import { EXPERIMENTS } from "@/data/experiments";
 import {
   consumeRequestedLabGuide,
@@ -232,26 +233,22 @@ export default function LabPage() {
     [items, selectedId],
   );
 
-  /** Engine analysis for every container — centralized deterministic engine reads actual contents. */
-  const analyses = useMemo(() => {
-    // ChemistryEngine.simulateFromContainer reads LabItem.contents directly
-    // (not hardcoded scripts). Phase-7: per-container try/catch so one
-    // corrupt container must never crash the bench — it simply shows no
-    // analysis (engine validation covers normal data).
-    const out: Record<string, SimulationResult> = {};
+  /** Per container: its latest reaction, and the engine's reading of what is in it now. */
+  const views = useMemo(() => {
+    const out: Record<string, ContainerView> = {};
     for (const item of items) {
       if (!isContainer(item.equipmentId)) continue;
-      if (item.contents.length === 0) continue;
       try {
-        out[item.instanceId] = ChemistryEngine.simulateFromContainer(item);
+        const view = containerView(item);
+        if (view) out[item.instanceId] = view;
       } catch {
-        /* skip corrupt container */
+        // Phase-7: one corrupt container must never crash the bench; it shows no analysis.
       }
     }
     return out;
   }, [items]);
 
-  const selectedAnalysis = selected ? analyses[selected.instanceId] ?? null : null;
+  const selectedView = selected ? views[selected.instanceId] ?? null : null;
 
   const tryReaction = useCallback(() => {
     const template = EXPERIMENTS.find((experiment) => experiment.id === "exp-hcl-naoh");
@@ -264,8 +261,8 @@ export default function LabPage() {
 
   /** Phase-6: record history entries for new analysis results. */
   useEffect(() => {
-    for (const [containerId, result] of Object.entries(analyses)) {
-      if (!result) continue;
+    for (const [containerId, { result, unmixed }] of Object.entries(views)) {
+      if (unmixed) continue; // only a prediction so far
       // Only record results with a matched reaction or explicit status
       if (result.validationStatus === "not-modeled" && !result.balancedEquation) continue;
       const item = items.find((i) => i.instanceId === containerId);
@@ -277,10 +274,18 @@ export default function LabPage() {
       const entry = createHistoryEntry(containerId, name.en, result, name.bn);
       setHistory((prev) => [...prev, entry]);
     }
-  }, [analyses, items]);
+  }, [views, items]);
 
   /** Visuals per bench item — engine numbers only (Phase 3). */
-  const visuals = useMemo(() => deriveVisuals(items, analyses), [items, analyses]);
+  const visuals = useMemo(() => {
+    // A set-up that has not reacted yet shows its reagents, not the outcome.
+    const entries = Object.entries(views).filter(([, view]) => !view.unmixed);
+    return deriveVisuals(
+      items,
+      Object.fromEntries(entries.map(([id, view]) => [id, view.result])),
+      Object.fromEntries(entries.map(([id, view]) => [id, view.live])),
+    );
+  }, [items, views]);
 
   const otherContainers = useMemo(
     () => items.filter((i) => i.instanceId !== selectedId && isContainer(i.equipmentId)),
@@ -328,21 +333,10 @@ export default function LabPage() {
     // container — the selected one if it has contents, otherwise the first
     // populated container — and the engine result is stored so My
     // Experiments badges and printable reports are never hollow.
-    const primary =
-      (selected && selected.contents.length > 0 ? selected : null) ??
-      items.find((i) => isContainer(i.equipmentId) && i.contents.length > 0) ??
-      null;
-    const input = primary
-      ? buildWorkspaceInput(primary)
-      : { substances: [], temperatureC: 25, totalVolumeMl: 0, modelVersion: "chem-sim/1.0.0" };
-    let result: SimulationResult | undefined;
-    if (input.substances.length > 0) {
-      try {
-        result = ChemistryEngine.simulate(input);
-      } catch {
-        result = undefined; // save still succeeds; report falls back honestly
-      }
-    }
+    const subject = selectedView ?? items.map((i) => views[i.instanceId]).find(Boolean);
+    const result: SimulationResult | undefined = subject?.result;
+    const input =
+      result?.input ?? { substances: [], temperatureC: 25, totalVolumeMl: 0, modelVersion: MODEL_VERSION };
     await saveExperiment({
       id: newId("ws"),
       name,
@@ -356,7 +350,7 @@ export default function LabPage() {
     setSaveMsg(L("Saved locally.", "স্থানীয়ভাবে সংরক্ষিত হয়েছে।"));
     setSaveName("");
     setSaveOpen(false); // close the dialog; the status line stays in the toolbar
-  }, [saveName, selected, items, getSnapshot, L]);
+  }, [saveName, selectedView, items, views, getSnapshot, L]);
 
   const refreshSaved = useCallback(async () => {
     const list = await listSavedExperiments();
@@ -432,7 +426,7 @@ export default function LabPage() {
               )}
             >
               <span aria-hidden="true" className="text-[0.9rem]">◉</span>
-              chem-sim/1.0.0 · 2D
+              {MODEL_VERSION} · 2D
             </span>
           </div>
           <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-text-muted">
@@ -643,7 +637,7 @@ export default function LabPage() {
             )}
             <AnalysisPanel
               item={selected}
-              analysis={selectedAnalysis}
+              view={selectedView}
               titration={selected ? titrationLogs[selected.instanceId] ?? null : null}
               onClose={() => setSheet(null)}
               history={history}
@@ -656,7 +650,7 @@ export default function LabPage() {
         <div className={sheetClasses("properties")} data-testid="properties-column">
           <PropertiesPanel
             item={selected}
-            analysis={selectedAnalysis}
+            view={selectedView}
             otherContainers={otherContainers}
             pick={pick}
             result={shownResult}

@@ -9,7 +9,8 @@
  *  - Strong acid/base exact neutralisation
  *
  * NOT modeled (honest fallback):
- *  - Buffers (weak acid + conjugate base both present) — would need Henderson–Hasselbalch or full ICE with validated Ka
+ *  - Mixtures of different weak acids and bases. One conjugate pair (a buffer) is
+ *    calculated by the core engine from its Ka: see `phConjugatePair` in ph.ts
  *  - Polyprotic stepwise equilibria beyond first approximation
  *  - Activity coefficients, ionic strength, temperature dependence
  *  - Redox / complexation equilibria
@@ -19,9 +20,10 @@
 import { phWeakAcid, phWeakBase, phNeutralization } from "./ph";
 import { KSP_TABLE } from "./rules/data";
 import { COMPOUNDS as COMPOUNDS_LIST } from "@/data/compounds";
-import type { CalculatedQuantity } from "@/domain/types";
+import type { CalculatedQuantity, ExperimentInput } from "@/domain/types";
+import { MODEL_VERSION, runSimulation } from "./simulate";
 
-export const EQUILIBRIUM_MODEL_VERSION = "chem-sim/1.0.0";
+export const EQUILIBRIUM_MODEL_VERSION = MODEL_VERSION;
 
 export type EquilibriumType =
   | "weak-acid"
@@ -230,23 +232,29 @@ export function isEquilibriumFallback(r: EquilibriumResult | EquilibriumHonestFa
 }
 
 /**
- * Honest buffer check — weak acid + conjugate base both present → not modeled.
- * This is the "equilibrium where validated models are available" honesty gate:
- * without validated Ka for the buffer ratio, we do not apply Henderson–Hasselbalch by guessing.
+ * Honest buffer check — a weak acid together with a weak base or a salt of one,
+ * for which the engine has no pH model. An acid with its own conjugate base is
+ * calculated; different weak acids and bases together are not. The engine itself
+ * is asked, so this cannot disagree with the pH it reports.
  */
 export function isBufferNotModeled(molesByFormula: Record<string, number>): boolean {
   let hasWeakAcid = false;
   let hasWeakBase = false;
   let hasConjugate = false;
+  const substances: ExperimentInput["substances"] = [];
   for (const [formula, mol] of Object.entries(molesByFormula)) {
     if (!(mol > 1e-12)) continue;
     const comp = COMPOUNDS_LIST.find((c) => c.formula === formula);
     if (!comp) continue;
+    substances.push({ compoundId: comp.id, amount: { value: mol, unit: "mol" }, phase: "aqueous" });
     if (comp.acidBase === "weak-acid") hasWeakAcid = true;
     if (comp.acidBase === "weak-base") hasWeakBase = true;
     // Conjugate pairs: e.g. CH3COOH ↔ CH3COONa, NH4Cl ↔ NH3
     if (formula === "CH3COONa" || formula === "NaCH3COO" || formula === "NH3" || formula === "NH4Cl") hasConjugate = true;
   }
   // Buffer = weak acid + weak base (or weak acid + its salt) both present
-  return (hasWeakAcid && hasWeakBase) || (hasWeakAcid && hasConjugate);
+  if (!hasWeakAcid || !(hasWeakBase || hasConjugate)) return false;
+  // Whether a model exists does not depend on the volume; 1 L stands for any.
+  const input = { substances, temperatureC: 25, totalVolumeMl: 1000, modelVersion: MODEL_VERSION };
+  return runSimulation(input).ph === undefined;
 }

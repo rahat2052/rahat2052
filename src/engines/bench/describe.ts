@@ -1,11 +1,17 @@
 /**
  * Plain-language account of an operation, in English and Bangla. One text
  * serves as the confirmation in the panel and as the line in the notebook, so
- * the two can never disagree. It reports what was moved, mixed or measured and
- * makes no claim about reactions.
+ * the two can never disagree. It reports what was moved, mixed or measured, and
+ * which reaction the chemistry engine carried out.
  */
-import type { AddSubstancePayload, OperationRecord, UndissolvedReason, VolumeReading } from "@/domain/types";
-import { COMPOUND_BY_ID } from "@/data/compounds";
+import type {
+  AddSubstancePayload,
+  OperationOutcome,
+  OperationRecord,
+  UndissolvedReason,
+  VolumeReading,
+} from "@/domain/types";
+import { resolveSpecies } from "@/engines/chemistry/species";
 import { formatAmount, formatC, formatG, formatMl, formatNumber } from "./format";
 
 type Locale = "en" | "bn";
@@ -45,13 +51,13 @@ export const MODEL_ASSUMPTIONS: ReadonlyArray<{ en: string; bn: string }> = [
     bn: "ইভাপোরেটিং ডিশ ও ওয়াচ গ্লাস প্রতি °C গরমে ০.২ mL হারায়। অন্য পাত্র কিছু হারায় না।",
   },
   {
-    en: "Contents are listed as they were added. Reaction results come from the analysis panel.",
-    bn: "উপাদান যেভাবে যোগ করা হয়েছে সেভাবেই দেখানো হয়। বিক্রিয়ার ফল আসে বিশ্লেষণ প্যানেল থেকে।",
+    en: "Substances react as soon as they meet, until one of them is used up. How fast is not modelled.",
+    bn: "পদার্থ একত্র হলেই বিক্রিয়া করে, একটি শেষ না হওয়া পর্যন্ত। কত দ্রুত, তা মডেল করা হয়নি।",
   },
 ];
 
 function chemical(compoundId: string, locale: Locale): string {
-  const rec = COMPOUND_BY_ID[compoundId];
+  const rec = resolveSpecies(compoundId);
   if (!rec) return compoundId;
   return locale === "bn" ? (rec.nameBn ?? rec.name) : rec.name;
 }
@@ -129,7 +135,33 @@ function describeHeat(r: OperationRecord, locale: Locale): string {
     : `${main} ${formatMl(lost)} mL evaporated.`;
 }
 
+/** What reacted after the operation, or that the lab does not calculate it. */
+function describeReaction({ reaction, notModeled }: OperationOutcome, locale: Locale): string {
+  const bn = locale === "bn";
+  if (notModeled) {
+    return bn
+      ? "এগুলো বাস্তবে বিক্রিয়া করে, কিন্তু এই ল্যাবে তা গণনা করা হয় না।"
+      : "These react in reality, but this lab does not calculate it.";
+  }
+  if (!reaction) return "";
+  const parts = [
+    bn
+      ? `বিক্রিয়া হয়েছে: ${reaction.equations.join(", ")}।`
+      : `They reacted: ${reaction.equations.join(", then ")}.`,
+  ];
+  for (const gas of reaction.gases) {
+    const amount = `${formatAmount(gas.moles)} mol ${gas.formula}`;
+    parts.push(bn ? `${amount} গ্যাস হয়ে বেরিয়ে গেছে।` : `${amount} escaped as gas.`);
+  }
+  return parts.join(" ");
+}
+
 export function describeOperation(r: OperationRecord, locale: Locale): string {
+  return [describeHandling(r, locale), describeReaction(r.outcome, locale)].filter(Boolean).join(" ");
+}
+
+/** What was moved, mixed, heated or measured. */
+function describeHandling(r: OperationRecord, locale: Locale): string {
   const bn = locale === "bn";
   const { op, outcome } = r;
   const item = r.item[locale];

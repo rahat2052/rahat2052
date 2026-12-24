@@ -242,6 +242,8 @@ export interface CompoundRecord {
 
 export type ReactionType =
   | "acid-base-neutralization"
+  /** Strong acid + salt of a weak acid → the weak acid. */
+  | "acid-displacement"
   | "precipitation"
   | "metal-acid"
   | "single-displacement"
@@ -438,7 +440,8 @@ export interface CalculatedQuantity {
 export interface GraphSeries {
   id: string;
   label: string;
-  points: Array<{ x: number; y: number }>;
+  /** `label` names the bar in a chart over species. */
+  points: Array<{ x: number; y: number; label?: string }>;
   xLabel: string;
   yLabel: string;
   xUnit: string;
@@ -476,6 +479,13 @@ export interface SimulationResult {
   }>;
   unreacted: Array<{ formula: string; moles: number; phase: PhaseLabel }>;
   limitingReagent?: { formula: string; moles: number };
+  /** Moles of each reactant used up (drives the container update). */
+  consumed?: Array<{ formula: string; moles: number }>;
+  /**
+   * Reactions that followed this one in the same mixture, in order. Products,
+   * leftovers and the graph of the leading result then describe the end state.
+   */
+  followedBy?: SimulationResult[];
   calculated: CalculatedQuantity[];
   /** Final pH when modeled; absent means "not modeled". */
   ph?: { value: number; method: string };
@@ -559,8 +569,29 @@ export interface LabContent {
   /** For solutions: the stock concentration used when it was added. */
   concentration?: Quantity;
   phase: SubstancePhase;
-  /** Liquid volume occupied by this content (mL; solids = 0/undefined). */
+  /**
+   * Liquid volume carried by this content (mL; solids = 0/undefined). After a
+   * reaction the water carries the volume and dissolved species have none.
+   */
   volumeMl?: number;
+  /** Solid formed by a reaction in the vessel (a precipitate or freed metal). */
+  precipitate?: boolean;
+}
+
+/**
+ * The latest reaction carried out in a container. Only its starting point is
+ * kept: the engine is deterministic, so the report is recomputed from it.
+ */
+export interface ReactionRun {
+  /** Everything that went in, before any of the reported reactions. */
+  input: LabContent[];
+  /** Temperature of that mixture before it reacted. */
+  startTemperatureC: number;
+  /**
+   * Set once the container is changed by something other than adding reagents
+   * (poured out, filtered, heated): the next addition then starts a new run.
+   */
+  closed?: boolean;
 }
 
 /** A piece of equipment placed on the persistent workbench. */
@@ -587,6 +618,8 @@ export interface LabItem {
    * true: stirred since then. Absent: nothing to mix (empty, or one liquid).
    */
   mixed?: boolean;
+  /** Latest reaction in this container (its products are in `contents`). */
+  run?: ReactionRun;
 }
 
 /* ------------------------------------------------------------------ */
@@ -650,9 +683,9 @@ export interface OperationOutcome {
   movedMl?: number;
   /** Solids moved by a combine. */
   movedSolidG?: number;
-  /** Filtration residue (engine precipitate) now in the source. */
+  /** Residue from saves in which reactions were not carried out yet. */
   residueG?: number;
-  /** Undissolved solids the filter held back in the source. */
+  /** Solids the filter held back in the source: undissolved ones and precipitates. */
   retainedSolidG?: number;
   /** Flask pH after a titration delivery (from the chemistry engine). */
   ph?: number;
@@ -665,6 +698,10 @@ export interface OperationOutcome {
   /** What an "empty" threw away. */
   discardedMl?: number;
   discardedG?: number;
+  /** Reactions that took place in the (receiving) container, in order. */
+  reaction?: { equations: string[]; gases: Array<{ formula: string; moles: number }> };
+  /** Its contents react in reality, but this release does not calculate it. */
+  notModeled?: boolean;
   /** Done, but unusual in a real laboratory. */
   warning?: string;
   warningBn?: string;

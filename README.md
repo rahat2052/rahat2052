@@ -20,15 +20,17 @@ Physics and Biology are honest "coming later" stubs (no simulated behavior is fa
     filter, titrate, empty, and **repeat** any of them. Impossible operations are refused
     with the reason, mass and amounts are conserved, and every step is written in a lab
     notebook ([docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md))
+  - Substances **react when they meet**: products replace reactants in the
+    container, gas escapes, the temperature changes
   - **Undo/redo**; save & reopen locally
   - **Right properties panel** + **bottom analysis panel** (live volume,
     temperature, pH, color chips + observations, calculated quantities,
     warnings, limitations); a particle mini-view uses engine product/unreacted moles and
     phase data for schematic scaled dots, with a bilingual note (never a literal particle
     count); mobile uses collapsible bottom sheets
-- **Chemistry Engine** (`chem-sim/1.0.0`): exact rational equation balancing,
+- **Chemistry Engine** (`chem-sim/1.1.0`): exact rational equation balancing,
   stoichiometry, limiting reagent, concentration/dilution, pH models (incl.
-  weak acids/bases and salt hydrolysis), ideal gas law, enthalpy-based
+  weak acids/bases, buffers and salt hydrolysis), ideal gas law, enthalpy-based
   temperature rise, Ksp precipitation, acid–base indicator colors — the engine
   evaluates **actual container contents** (subset matching). Unsupported
   combinations are reported as `no-reaction`/`not-modeled` with explicit
@@ -61,9 +63,11 @@ npm run dev        # http://localhost:3000
 Other commands:
 
 ```bash
-npm test           # 546 unit tests
-npx vitest run      # full suite: 612 tests (546 unit + 66 integration; 26 files)
+npm test           # 618 unit tests
+npx vitest run      # full suite: 700 tests (618 unit + 82 integration; 31 files)
 npm run test:browser  # 41 real-Chromium journeys (needs `npm run build` + start)
+npm run test:workflow # the lab workflow with real clicks and taps (same server)
+node scripts/phase7-audit.mjs  # 51 checks: layout, touch, accessibility, security (same server)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint
 npm run build      # production build (next build)
@@ -73,6 +77,7 @@ npm run build      # production build (next build)
 
 | Document | Contents |
 | --- | --- |
+| [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) | Latest work: root causes, what works now, test results, limitations |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, data flow, state, rendering decisions |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Milestones and acceptance criteria |
 | [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | What is done / in progress / deferred |

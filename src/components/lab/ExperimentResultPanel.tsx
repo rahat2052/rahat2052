@@ -13,6 +13,7 @@ import { useI18n, useL } from "@/i18n/I18nProvider";
 import { ReactionEquation } from "./ReactionEquation";
 import { ObservationPanel } from "./ObservationPanel";
 import { MolecularViz, hasMolecularViz } from "./MolecularViz";
+import { FurtherReactions } from "@/components/visualization/AnalysisView";
 import { reactionWhy } from "@/components/visualization/why";
 
 function fmt(v: number): string {
@@ -64,6 +65,11 @@ export function ExperimentResultPanel({ result }: ExperimentResultPanelProps) {
     <div className="flex flex-col gap-3" data-testid="experiment-result-panel">
       {/* Reaction equation */}
       <ReactionEquation result={result} />
+
+      {/* The lists below describe the end state, after these too. */}
+      {result.followedBy && result.followedBy.length > 0 && (
+        <FurtherReactions results={result.followedBy} />
+      )}
 
       {/* Why block */}
       {why && (

@@ -4,10 +4,11 @@ What a user can do with containers on the bench, what each operation changes, wh
 refused, and what the model assumes. This is the reference for the "laboratory operations"
 phase of the project brief. (Older entries in the changelog use a different phase numbering.)
 
-**Scope.** Operations move matter and heat. They do not run reactions. A container's contents
-stay the substances that were put in; reaction results are the chemistry engine's reading of
-those contents and appear only in the analysis panel. Applying reaction products to the bench
-is the next phase.
+**Scope.** Operations move matter and heat. They do not run reactions themselves: after an
+operation that brings substances together (add, pour, combine, stir, filter, deliver),
+`performAndReact` in `src/engines/bench/react.ts` lets the contents react. The chemistry engine says
+what happens, and products replace reactants in the container. The operation and its reaction are
+one undo step and one notebook line.
 
 ## The operations
 
@@ -24,7 +25,7 @@ limit is. A refused operation changes nothing: no contents, no undo step, no not
 | **Read volume** (`measure`) | A reading with its uncertainty is written in the notebook | The vessel has no scale, is empty, or the liquid is below the first mark |
 | **Heat / cool** | Temperature changes in steps; an open dish loses liquid | Measuring glassware, an empty vessel, or already at the limit |
 | **Set temperature** | Same as heating or cooling by the difference | Outside the supported range |
-| **Filter** | Liquid passes; undissolved solids and the engine's precipitate stay | No liquid, receiver full, or the precipitate cannot be attributed to one source |
+| **Filter** | Liquid passes with everything dissolved in it; undissolved solids and precipitates stay | No liquid, or receiver full |
 | **Deliver** (titration) | A measured volume leaves the burette; the flask's engine pH is logged | Not a burette, too little titrant, or it does not fit |
 | **Empty** | Contents, residue and titration log are discarded; the vessel is clean at 25 °C | Already empty |
 | **Repeat** | Any earlier operation is performed again with the same amounts | The same rules as the first time |
@@ -47,7 +48,8 @@ or a combine the receiving container is selected, with the result and its analys
 
 Two stocks of different strength of one chemical are listed on separate lines until the liquid is
 stirred, and as one line afterwards. Boiling in an open dish and filtering off a precipitate mix the
-liquid too. The analysis counts both stocks together all along, because it assumes an even mixture.
+liquid too. The analysis counts both stocks together all along, because it assumes an even mixture. A
+reaction evens the liquid out as well.
 
 ### Opening a saved bench
 
@@ -96,6 +98,9 @@ no other value.
 | 9 | When water leaves, solids crystallise beyond their solubility; dissolved gases and volatile liquids leave beyond their strongest solution; sulfuric and phosphoric acid stay as concentrated acid | Azeotropes are not modelled |
 | 10 | Solids take up mass ÷ density of the vessel's room (1 g/mL when no density is recorded) | Overstates the room for unrecorded salts, so it never allows an overfill |
 | 11 | Everything from the shelf is at 25 °C; indicators are 1% (w/v) solutions | |
+| 12 | Substances react as soon as they meet, until one of them is used up | Real reactions take time, and some stop before they are complete |
+| 13 | Water formed by a reaction adds its mass but no volume | 0.09 mL for 0.005 mol |
+| 14 | A precipitate does not dissolve again when stirred | Its solution is saturated with it |
 
 The short form of this list is shown in the app under **Lab notebook → Show all**
 (`MODEL_ASSUMPTIONS` in `src/engines/bench/describe.ts`).
@@ -106,10 +111,10 @@ For every operation except add, empty and evaporation, the total mass and the am
 substance on the bench are unchanged. Evaporation removes exactly the mass it reports. This is
 checked after each of 16,000 random operations in `tests/unit/operations.test.ts`.
 
-One exception: **filtering a precipitate** drops the by-product that stays in solution. Filtering
-0.001 mol AgNO₃ + 0.001 mol NaCl leaves 0.143 g AgCl and 20 g water from 20.228 g, so the 0.085 g
-of NaNO₃ formed is not recorded. That needs reaction products in the container, which belongs to
-the reaction phase.
+A reaction changes the substances but conserves every element, and the mass falls only by the gas
+that escapes (`tests/unit/execute-invariants.test.ts`, `tests/unit/bench-reactions.test.ts`).
+Filtering 0.001 mol AgNO₃ + 0.001 mol NaCl leaves 0.1433 g AgCl in the source; the 0.085 g of NaNO₃
+formed passes with the water.
 
 ## Worked example: two containers
 
@@ -133,6 +138,7 @@ The same steps run in the unit tests, through the page, and in a real browser (j
 | `src/engines/bench/contents.ts` | Mass, volume, merging, splitting, mixing temperature, dissolving, evaporation |
 | `src/engines/bench/limits.ts` | Forms, strongest solutions, supported actions, temperature range, scale readings |
 | `src/engines/bench/operations.ts` | `performOperation`: one function per operation |
+| `src/engines/bench/react.ts` | `performAndReact`: the operation, then the reaction of what met |
 | `src/engines/bench/describe.ts` | English and Bangla text for results and notebook lines |
 | `src/engines/bench/engine-input.ts` | `buildWorkspaceInput`: contents → chemistry engine |
 | `src/engines/bench/restore.ts` | `restoreBench`: reading a saved bench |

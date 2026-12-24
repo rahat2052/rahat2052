@@ -187,17 +187,15 @@ describe("combine: tipping one container into another", () => {
   });
 
   it("moves solids and filter residue too, unlike pouring", () => {
-    const b = bench("beaker", "beaker", "beaker");
+    const b = bench("beaker", "beaker");
     b.solid("a", "zn", 1);
     b.water("a", 20);
     b.do({ kind: "combine", fromId: "a", toId: "b" });
     expect(b.item("a").contents).toEqual([]);
     expect(b.item("b").contents.map((c) => c.compoundId).sort()).toEqual(["h2o", "zn"]);
 
-    b.solution("a", "agno3", 0.1, 10);
-    b.solution("a", "nacl", 0.1, 10);
-    b.do({ kind: "filter", fromId: "a", toId: "c" });
-    expect(b.item("a").residue).toEqual([{ formula: "AgCl", massG: 0.143 }]);
+    // Residue comes from benches saved before reactions were carried out.
+    b.item("a").residue = [{ formula: "AgCl", massG: 0.143 }];
     const out = b.do({ kind: "combine", fromId: "a", toId: "b" });
     expect(out.movedSolidG).toBeCloseTo(0.143, 10);
     expect(b.item("a").residue).toBeUndefined();
@@ -580,24 +578,12 @@ describe("filtering and emptying", () => {
     });
   });
 
-  it("takes a precipitate out of a liquid mixed from two stocks of the same salt", () => {
-    const b = bench("beaker", "beaker");
-    b.solution("a", "agno3", 0.1, 10);
-    b.solution("a", "agno3", 0.2, 10);
-    b.solution("a", "nacl", 0.1, 30);
-    b.do({ kind: "filter", fromId: "a", toId: "b" });
-    expect(b.item("a").residue).toEqual([{ formula: "AgCl", massG: 0.43 }]); // 0.003 mol × 143.32 g/mol
-    expect(molOf(b.item("b"), "agno3")).toBe(0);
-    expect(liquidVolumeMl(b.item("b"))).toBeCloseTo(50, 9);
-  });
-
   it("removes liquid, solids and residue, and reports what was thrown away", () => {
-    const b = bench("beaker", "beaker");
-    b.solution("a", "agno3", 0.1, 10);
-    b.solution("a", "nacl", 0.1, 10);
-    b.do({ kind: "filter", fromId: "a", toId: "b" });
-    expect(massG(b.item("a"))).toBe(0.143);
-    expect(b.do({ kind: "empty", itemId: "a" })).toMatchObject({ discardedMl: 0, discardedG: 0.143 });
+    const b = bench("beaker");
+    b.water("a", 20);
+    b.solid("a", "zn", 1);
+    b.item("a").residue = [{ formula: "AgCl", massG: 0.143 }];
+    expect(b.do({ kind: "empty", itemId: "a" })).toMatchObject({ discardedMl: 20, discardedG: 21.143 });
     expect(b.item("a")).toMatchObject({ contents: [], temperatureC: 25 });
     expect(b.item("a").residue).toBeUndefined();
     expect(massG(b.item("a"))).toBe(0);

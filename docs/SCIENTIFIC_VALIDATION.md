@@ -3,9 +3,10 @@
 This document records the equations, assumptions, and independently computed reference
 values that the test suite enforces. Nothing in the app is asserted without a derivation.
 
-**Engine version:** `chem-sim/1.0.0` · **Current branch verification:** 612 Vitest tests
-(546 unit + 66 integration, across 26 files) + a pinned 2,278-pair coverage matrix
-(`tests/unit/coverage-matrix.snapshot.tsv`) and 41 real-browser journeys, all passing
+**Engine version:** `chem-sim/1.1.0` · **Current branch verification:** 700 Vitest tests
+(618 unit + 82 integration, across 31 files) + a pinned 2,278-pair coverage matrix
+(`tests/unit/coverage-matrix.snapshot.tsv`), 41 real-browser journeys and 26 workflow
+scenarios, all passing
 
 ## Global assumptions (surfaced in every result)
 
@@ -97,7 +98,7 @@ The bench glyphs are not decorated — every visual number comes from the same
 |---|---|---|
 | Bubble count | `gas-evolved` observation `params.moles` | `round(moles×400)+3`, clamp 3–14 (0 → none); cycle 1–2 s ∝ moles |
 | Precipitate layer | `precipitate-*` `params.massG` | `4 + √g × 9` px, clamp 4–24, 600 ms settle |
-| Bench pieces | `solid-dissolved` observation | cleared to 0 g when the engine says dissolved |
+| Bench pieces | solids in the contents (or `unreacted` before mixing) | grams that are really left |
 | Solution colour | `result.solutionColor.hex` | same value as the analysis chip |
 | Warm halo + −ΔH | `calculated` `Heat released` / `Temperature rise ΔT` | `.lab-warm` glow; `.lab-hot` stays ≥ 60 °C |
 | pH strip marker | `result.ph.value` | `left = ph/14 × 100%` |
@@ -131,14 +132,14 @@ textbook reactions with per-reaction limitations; test-verified values:
 | --- | --- | --- |
 | KOH + HNO₃ → KNO₃ + H₂O | neutralization | ΔH −57.1 kJ/mol (strong/strong); pH from remaining composition |
 | Ca(OH)₂ + 2HCl → CaCl₂ + 2H₂O | neutralization | n(OH) = 2 per formula unit; ΔH −114.6 kJ/mol |
-| NH₃ + HCl → NH₄Cl | neutralization (weak base) | ΔH −52.2 kJ/mol; NH₄Cl modeled as weak acid Ka 5.6×10⁻⁶ |
+| NH₃ + HCl → NH₄Cl | neutralization (weak base) | ΔH −52.2 kJ/mol; NH₄Cl modeled as weak acid Ka 5.6×10⁻¹⁰ |
 | CH₃COOH + NaOH → CH₃COONa + H₂O | neutralization (weak acid) | Ka 1.8×10⁻⁵; no ΔH sourced → **no ΔT modeled**; acetate Kb = Kw/Ka → basic salt pH |
 | Na₂CO₃ + 2HCl → 2NaCl + H₂O + CO₂ | gas evolution | CO₂ via ideal gas law at solution T, 1 atm; dissolution noted as limitation |
 | NaHCO₃ + HCl → …, CaCO₃ + 2HCl → … | gas evolution | same CO₂ model; excess-carbonate pH honestly not modeled |
 | BaCl₂ + Na₂SO₄ → BaSO₄(s) + 2NaCl | precipitation | Ksp 1×10⁻¹⁰ (Q vs Ksp gate); stoichiometric mass |
 | CuSO₄ + 2NaOH → Cu(OH)₂(s) + Na₂SO₄ | precipitation | Ksp 2.2×10⁻²⁰; blue precipitate observation |
 | Mg + 2HCl → MgCl₂ + H₂ | metal–acid | H₂ via PV=nRT; **no ΔH sourced → no ΔT** (stated) |
-| Fe + CuSO₄ → FeSO₄ + Cu | single displacement | `validated: false` → educational approximation; pH/color not modeled (stated) |
+| Fe + CuSO₄ → FeSO₄ + Cu | single displacement | `validated: false` → educational approximation; no heat claimed (stated) |
 
 Workbench-level pinned values (integration + browser journeys):
 
@@ -158,7 +159,7 @@ After the curated registry, a deterministic rule chain classifies any remaining 
    medium, or an oxidising acid (HNO₃) + any metal → explicit `not-modeled` (en/bn)
    instead of a guessed pathway (NOₓ / violent water chemistry are out of scope).
 3. **Gas evolution** — carbonate/bicarbonate (CO₃/HCO₃ anion) × acid
-   {HCl, HBr, H₂SO₄, HNO₃, CH₃COOH, HF, H₃PO₄} → salt + H₂O + CO₂; CO₂ via ideal gas
+   {HCl, HBr, H₂SO₄, HNO₃, CH₃COOH, HF, H₃PO₄, HNO₂, H₂SO₃} → salt + H₂O + CO₂; CO₂ via ideal gas
    law at solution T (sources: s1, s3). No ΔH sourced → no ΔT (stated).
 4. **Precipitation** — both ion pairings present and **Q > Ksp** with proper exponents
    (Q = [cation]^catExp × [anion]^anExp). Ksp table (18 entries, source s4
@@ -181,7 +182,7 @@ After the curated registry, a deterministic rule chain classifies any remaining 
 7. **Single displacement** — metal A (Mg, Al, Zn, Fe, Ni, Sn, Pb, Cu) + dissolved
    cation B (inventory salts, excluding alkali metals and the metal itself) when
    E°(B) > E°(A) → A-salt + B. Marked `validated: false` → status
-   `educational-approximation`; pH and colour not modeled (stated). FeCl₃ excluded
+   `educational-approximation`; pH from the salts left, no heat claimed. FeCl₃ excluded
    as a target (Fe³⁺ would oxidise the metal — out of scope).
 8. **Acid–base neutralisation** — any real acid × any real base → charge-LCM salt
    builder (Ca²⁺×Cl⁻ → CaCl₂, Al³⁺×SO₄²⁻ → Al₂(SO₄)₃, Zn²⁺×CH₃COO⁻ → Zn(CH₃COO)₂)
@@ -194,7 +195,7 @@ After the curated registry, a deterministic rule chain classifies any remaining 
 
 **Hydrolysis additions** (pH of generated salt solutions; pedagogical approximations,
 noted as assumptions in-app): Al³⁺ salts Ka 1.4×10⁻⁵ (per Al), Fe³⁺ 6.3×10⁻³,
-CuSO₄ ~1×10⁻⁸, Zn²⁺/Fe²⁺/Ni²⁺ ~1×10⁻¹⁰ (approx), NaF Kb 1.5×10⁻¹⁰,
+CuSO₄ ~1×10⁻⁸, Zn²⁺/Fe²⁺/Ni²⁺ ~1×10⁻¹⁰ (approx), NaF Kb 1.5×10⁻¹¹ (Kw/Ka),
 Na₃PO₄ Kb 0.0208 (Kw/Ka₃), NaHCO₃ amphoteric pKa 6.35/10.33 → pH 8.34 at 0.01 M.
 Neutral salts (NaCl, KNO₃…) → pH 7 with "hydrolysis ignored" stated.
 
@@ -212,10 +213,10 @@ to `tests/unit/coverage-matrix.snapshot.tsv` (one line per pair:
 
 | Classification | Pairs |
 | --- | --- |
-| validated | 246 |
-| educational-approximation | 49 |
-| not-modeled (alkali 57 / oxide 56 / oxidising 9) | 122 |
-| no-reaction | 1,861 |
+| validated | 299 |
+| educational-approximation | 48 |
+| not-modeled (alkali 57 / oxide 148 / oxidising 9 / other 127) | 341 |
+| no-reaction | 1,590 |
 | **total** | **2,278 (100 % classified, none throw)** |
 
 Regenerate after intentional changes:
@@ -316,7 +317,7 @@ Bangla note. The list-page Ca + water Start path is covered in the integration j
 ## Laboratory operations (2026-12-22)
 
 How matter is handled on the bench: pouring, combining, stirring, measuring, heating, emptying.
-No reaction outcome is computed or stored here. Assumptions, limits and their error against real
+Reactions follow as a separate step (next section). Assumptions, limits and their error against real
 values are in [LAB_OPERATIONS.md](LAB_OPERATIONS.md); the numbers below are pinned by
 `tests/unit/operations.test.ts`.
 
@@ -336,13 +337,60 @@ within 1 µg, the amount of every substance within 1 nmol, no container above it
 outside 0–100 °C. To check the tests themselves, twelve errors were introduced on purpose, five of
 them the original defects listed in the changelog; each one made the suite fail.
 
+## Model 1.1.0 — experiments carried out in the container (2026-12-22)
+
+`executeExperiment` runs the engine on a container until nothing more reacts and writes the
+products back. Reference values (hand-worked, asserted in `tests/unit/execute.test.ts` and in the
+browser by `scripts/workflow-e2e.mjs`):
+
+| Mixture | Derivation | Container afterwards |
+| --- | --- | --- |
+| 50 mL 0.1 M HCl + 50 mL 0.1 M NaOH | exactly 0.005 mol each | 0.005 mol NaCl in 100 mL, pH 7.00, 25.68 °C |
+| 1.00 g NaHCO₃ + 50 mL 0.1 M HCl | 1/84.007 = 0.011904 mol; HCl limits | 0.005 mol NaCl, 0.006904 mol NaHCO₃; 0.005 mol CO₂ = 0.122 L gone |
+| 20 mL 0.1 M AgNO₃ + 20 mL 0.2 M NaCl | 0.002 mol × 143.32 g/mol | 0.2866 g AgCl, 0.002 mol NaNO₃, 0.002 mol NaCl |
+| 0.005 mol CuSO₄ + 0.004 mol HCl + 0.010 mol NaOH | H⁺ first; (0.010 − 0.004)/2 | 0.003 mol Cu(OH)₂, 0.002 mol CuSO₄, no NaOH |
+| 20 mL 0.1 M CH₃COOH + 10 mL 0.1 M NaOH | half neutralised: pH = pKa | pH 4.74 |
+
+**Rules changed or added**
+
+- **Order in mixtures:** the strongest acid and the most soluble strong base react first, then
+  the most specific registered reaction, then the rules. Ties are broken by properties and id,
+  never by the order of adding.
+- **Precipitation:** Q uses the total concentration of an ion from all sources. PbCl₂ has the
+  exponent 2 for Cl⁻, and the carbonate entries are keyed with charge 2 (BaCO₃ and CaCO₃ never
+  formed before). An insoluble source is converted only when the exchange is complete: with 0.1 M
+  of the released ion in solution, less than 1 mM of the other may remain (AgCl → AgBr goes,
+  CaCO₃ → BaCO₃ does not). If both products are insoluble, both are reported (Cu(OH)₂ + BaSO₄).
+- **Strong acid + salt of a weak acid** (CH₃COO⁻, F⁻, NO₂⁻): the weak acid forms.
+- **Bicarbonate + NaOH/KOH** → carbonate + water.
+- **Calcium and reactive oxides** meet the water of any solution, not only added water.
+- **Dry solids** do not react; the result asks for water.
+
+**pH**
+
+- [H⁺] of a strong acid includes water's own ions: x² − Cx − Kw = 0 (10⁻⁸ M HCl → 6.98).
+- A weak acid with its conjugate base solves the exact charge balance; at a ratio of 1 this gives
+  pH = pKa, and it reduces to the single-species models at both ends.
+- A solid hydroxide fixes [OH⁻] through Ksp and the dissolved metal ion: Mg(OH)₂ 10.52,
+  Ca(OH)₂ 12.35, CaCl₂ in excess over NaOH 12.00.
+- Salts without an entry of their own use the constants of their ions (CH₃COOK 8.87).
+
+**Known but not calculated** — `missedReaction` reports `not-modeled` with the reason for:
+precipitates without a Ksp on record (from the solubility table s6), ammonia or carbonate with
+metal ions, I⁻ with Cu²⁺/Fe³⁺, metals with Fe³⁺, Al/Zn and amphoteric hydroxides in strong base,
+metals with HF, H₃PO₄, H₂SO₃ or HNO₂, and strong acids on sulfites or phosphates.
+
+**Invariants** (`tests/unit/execute-invariants.test.ts`): over all 2,278 pairs and 3,000 random
+mixtures of three and four chemicals, in both orders, every element is conserved within 10⁻⁸ mol,
+a second execution changes nothing, and no strong acid is left next to a base or a carbonate.
+
 ## What is NOT modeled (stated in-app)
 
 Reaction kinetics, equilibrium constants vs temperature, activity coefficients at high
 concentration, viscous/mixed solvents, side reactions, non-ideal gas behavior.
 Redox couples outside the activity-series pathway (e.g. Cu²⁺ + I⁻ → CuI + I₂) and
 amphoteric hydroxide redissolution (Zn(OH)₂ in excess base) are deliberately not
-modeled — they return `no-reaction`/`not-modeled` rather than a guessed outcome.
+modeled — they return `not-modeled` with the reason rather than a guessed outcome.
 When a chemical combination is outside the curated registry **and** no rule applies,
 the result is `not-modeled` or `no-reaction` with an explanation — never a guessed
 outcome.

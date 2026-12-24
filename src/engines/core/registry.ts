@@ -44,6 +44,7 @@ export const CHEMISTRY_ENGINE: RunnableEngine = {
       "concentration",
       "dilution",
       "acid-base-neutralization",
+      "acid-displacement",
       "ph",
       "precipitation",
       "solubility",
@@ -56,7 +57,7 @@ export const CHEMISTRY_ENGINE: RunnableEngine = {
     ],
     status: "implemented",
     notes:
-      "Centralized deterministic engine chem-sim/1.0.0: reads actual container contents & quantities, computes from current experimental state via structured validated reaction database (curated 15 reactions + Ksp/Q + activity series + hydrolysis). Unsupported combinations return explicit 'cannot be reliably predicted' — never invented. Covers: reaction detection, balanced equations, stoichiometry, limiting reagents, concentration, dilution, acid-base, pH, precipitation, solubility, gas formation, titration, equilibrium where validated.",
+      `Centralized deterministic engine ${ChemistryEngine.version}: reads actual container contents & quantities, computes from current experimental state via structured validated reaction database (curated 15 reactions + Ksp/Q + activity series + hydrolysis). Unsupported combinations return explicit 'cannot be reliably predicted' — never invented. Covers: reaction detection, balanced equations, stoichiometry, limiting reagents, concentration, dilution, acid-base, pH, precipitation, solubility, gas formation, titration, equilibrium where validated.`,
   },
   validate: _coreValidate,
   run: _coreRun,

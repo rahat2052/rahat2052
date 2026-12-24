@@ -51,9 +51,9 @@ function inputFor(contents: LabContent[], temp = 25, totalVolMl?: number) {
 // ── Engine metadata ────────────────────────────────────────────────
 
 describe("Phase 5 — centralized engine metadata", () => {
-  it("exposes version chem-sim/1.0.0 and all required models", () => {
-    expect(ChemistryEngine.version).toBe("chem-sim/1.0.0");
-    expect(CHEMISTRY_ENGINE_VERSION).toBe("chem-sim/1.0.0");
+  it("exposes version chem-sim/1.1.0 and all required models", () => {
+    expect(ChemistryEngine.version).toBe("chem-sim/1.1.0");
+    expect(CHEMISTRY_ENGINE_VERSION).toBe("chem-sim/1.1.0");
     for (const m of ["reaction-detection","balanced-equations","stoichiometry","limiting-reagents","concentration","dilution","acid-base","ph","precipitation","solubility","gas-formation","titration","equilibrium-validated"] as const) {
       expect(ChemistryEngine.supportedModels).toContain(m);
     }
@@ -75,6 +75,10 @@ describe("Phase 5 — chemical reaction detection (reads actual contents)", () =
   it("detects curated HCl+NaOH vs no-reaction SiO2+NaCl", () => {
     expect(isSupportedPair("hcl","naoh").supported).toBe(true);
     expect(isSupportedPair("sio2","nacl").supported).toBe(false);
+    // Same answer as the engine: acetate takes up H⁺; lead metal holds no Pb²⁺ for KCl.
+    expect(isSupportedPair("hcl","ch3coona").supported).toBe(true);
+    expect(isSupportedPair("kcl","pb").supported).toBe(false);
+    expect(isSupportedPair("hcl","no-such-id").supported).toBe(false);
     // Engine reads container: beaker with HCl + NaOH → validated
     const item = labItem([
       { compoundId:"hcl", amount:{value:0.005, unit:"mol"}, phase:"aqueous", volumeMl:50 },
@@ -519,16 +523,18 @@ describe("Phase 5 — titration (deterministic, from engine pH)", () => {
     expect(r.reason).toMatch(/cannot be reliably predicted/i);
   });
 
-  it("weak acid titration also produces curve (may be educational-approximation)", () => {
+  it("weak acid titration produces the whole curve, buffer region included", () => {
     const curve = computed(ChemistryEngine.titration.buildCurve({
       analyte:{ compoundId:"ch3cooh", moles:0.0025, phase:"aqueous" },
       titrant:{ compoundId:"naoh", concentrationM:0.1 },
       stepMl: Array(30).fill(1),
       initialVolumeMl:25,
     }));
-    // Weak acid + strong base: buffer region is honestly not modeled, so points are sparse (initial + post-equivalence)
-    // Engine remains deterministic and honest — it reports what it can, skips buffer gaps.
-    expect(curve.points.length).toBeGreaterThan(5);
+    expect(curve.points).toHaveLength(31); // the start and every one of the 30 steps
+    // Half-way to equivalence (12.5 mL) pH = pKa = 4.74.
+    expect(curve.points[12].ph).toBeLessThan(4.74);
+    expect(curve.points[13].ph).toBeGreaterThan(4.74);
+    expect(curve.endpoint?.volumeMl).toBe(25);
   });
 });
 
@@ -547,8 +553,14 @@ describe("Phase 5 — equilibrium where validated models are available", () => {
     expect(r.willPrecipitate).toBe(true);
   });
 
-  it("buffer → honest not modeled (no invented Henderson–Hasselbalch)", () => {
-    expect(isBufferNotModeled({ "CH3COOH":0.01, "CH3COONa":0.01 })).toBe(true);
+  it("buffer of one conjugate pair is calculated; other weak mixtures → honest not modeled", () => {
+    expect(isBufferNotModeled({ "CH3COOH":0.01, "CH3COONa":0.01 })).toBe(false);
+    const buffer = ChemistryEngine.simulateFromContainer(labItem([
+      { compoundId:"ch3cooh", amount:{value:0.01, unit:"mol"}, phase:"aqueous", volumeMl:50 },
+      { compoundId:"ch3coona", amount:{value:0.01, unit:"mol"}, phase:"aqueous", volumeMl:50 },
+    ]));
+    expect(buffer.ph!.value).toBeCloseTo(4.74,2); // equal amounts: pH = pKa
+    expect(isBufferNotModeled({ "HF":0.01, "CH3COONa":0.01 })).toBe(true); // two different pairs
     const r = unsupported(ChemistryEngine.equilibrium.evaluate({ type:"amphoteric", concentrationM:0.01 }));
     expect(r.supported).toBe(false);
     expect(r.reason).toMatch(/cannot be reliably predicted/i);

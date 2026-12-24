@@ -7,10 +7,8 @@
  * input untouched, and the same operation on the same bench always gives the
  * same result. The store adds undo and the notebook on top.
  *
- * Operations move matter and heat. They do not run reactions: contents stay the
- * substances that were put in, and reaction results are the chemistry engine's
- * reading of them. The one exception predates this module: filtration takes the
- * engine's precipitate out of the liquid.
+ * Operations move matter and heat. They do not run reactions: that is the next
+ * step, `performAndReact` in react.ts, which the store calls.
  */
 import type {
   LabContent,
@@ -24,17 +22,14 @@ import type {
 import { COMPOUND_BY_ID } from "@/data/compounds";
 import { isContainer } from "@/data/equipment";
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
-import { parseIonCounts } from "@/engines/chemistry/ions";
 import { formatC, formatMl } from "./format";
 import {
   AMBIENT_C,
   TRACE_ML,
   amountToG,
-  amountToMol,
   capacityOf,
   dissolveSolids,
   evaporateContents,
-  evenOut,
   exactMassG,
   freeVolumeMl,
   isEmpty,
@@ -48,7 +43,6 @@ import {
   solidVolumeMl,
   splitLiquid,
   tidy,
-  waterEntry,
 } from "./contents";
 import {
   checkVolume,
@@ -69,7 +63,23 @@ export interface BenchState {
   titration: Record<string, TitrationLog>;
 }
 
-export type OperationResult = { ok: true; state: BenchState; outcome: OperationOutcome } | Refusal;
+/** Something on its way into a container. */
+export interface Portion {
+  contents: LabContent[];
+  residue?: LabItem["residue"];
+  temperatureC: number;
+  mixed?: boolean;
+}
+
+export type OperationResult =
+  | {
+      ok: true;
+      state: BenchState;
+      outcome: OperationOutcome;
+      /** What went into the receiving container. */
+      portion?: Portion;
+    }
+  | Refusal;
 
 /* ------------------------------------------------------------------ */
 /* Shared steps                                                        */
@@ -118,6 +128,7 @@ function withContents(item: LabItem, change: Change): LabItem {
   if (residue?.length) next.residue = residue;
   else delete next.residue;
   next.temperatureC = isEmpty(next) ? AMBIENT_C : (change.temperatureC ?? item.temperatureC);
+  if (next.contents.length === 0) delete next.run;
   if (change.mixed === undefined || isUniform(next.contents)) delete next.mixed;
   else next.mixed = change.mixed;
   return next;
@@ -135,7 +146,8 @@ function replace(state: BenchState, ...changed: LabItem[]): BenchState {
   return { items: state.items.map((i) => byId.get(i.instanceId) ?? i), titration };
 }
 
-function reading(item: LabItem): Pick<OperationOutcome, "volumeMl" | "massG" | "temperatureC"> {
+/** Volume, mass and temperature of a container, for the outcome of an operation. */
+export function reading(item: LabItem): Pick<OperationOutcome, "volumeMl" | "massG" | "temperatureC"> {
   return { volumeMl: liquidVolumeMl(item), massG: massG(item), temperatureC: item.temperatureC };
 }
 
@@ -143,10 +155,7 @@ function reading(item: LabItem): Pick<OperationOutcome, "volumeMl" | "massG" | "
  * Let `portion` run into `to`: contents merge, heat balances, and the result
  * needs stirring unless there is only one thing in the vessel.
  */
-function receive(
-  to: LabItem,
-  portion: { contents: LabContent[]; residue?: LabItem["residue"]; temperatureC: number; mixed?: boolean },
-): LabItem {
+function receive(to: LabItem, portion: Portion): LabItem {
   const wasEmpty = isEmpty(to);
   return withContents(to, {
     contents: mergeContents(to.contents, portion.contents),
@@ -157,11 +166,17 @@ function receive(
 }
 
 /** Pour an already checked volume from one container into another. */
-function pour(from: LabItem, to: LabItem, volumeMl: number): { from: LabItem; to: LabItem; pouredMl: number } {
+function pour(
+  from: LabItem,
+  to: LabItem,
+  volumeMl: number,
+): { from: LabItem; to: LabItem; portion: Portion; pouredMl: number } {
   const { poured, left, pouredMl } = splitLiquid(from.contents, volumeMl);
+  const portion = { contents: poured, temperatureC: from.temperatureC, mixed: from.mixed };
   return {
     from: withContents(from, { contents: left, mixed: from.mixed }),
-    to: receive(to, { contents: poured, temperatureC: from.temperatureC, mixed: from.mixed }),
+    to: receive(to, portion),
+    portion,
     pouredMl,
   };
 }
@@ -212,10 +227,12 @@ function add(state: BenchState, op: Extract<LabOperation, { kind: "add" }>): Ope
       `জায়গা নেই: লাগবে ${formatMl(needs)} mL, খালি আছে ${capacityOf(item)} mL-এর মধ্যে ${formatMl(free)} mL।`,
     );
   }
-  const next = receive(item, { contents: [content], temperatureC: AMBIENT_C });
+  const portion = { contents: [content], temperatureC: AMBIENT_C };
+  const next = receive(item, portion);
   return {
     ok: true,
     state: replace(state, next),
+    portion,
     outcome: { ...reading(next), ...(caution ? { warning: caution.en, warningBn: caution.bn } : {}) },
   };
 }
@@ -253,6 +270,7 @@ function transfer(state: BenchState, op: Extract<LabOperation, { kind: "transfer
   return {
     ok: true,
     state: replace(state, poured.from, poured.to),
+    portion: poured.portion,
     outcome: { ...reading(poured.to), movedMl: poured.pouredMl },
   };
 }
@@ -289,6 +307,7 @@ function combine(state: BenchState, op: Extract<LabOperation, { kind: "combine" 
   return {
     ok: true,
     state: replace(state, nextFrom, nextTo),
+    portion: from,
     outcome: { ...reading(nextTo), movedMl, ...(movedSolidG > 0 ? { movedSolidG } : {}) },
   };
 }
@@ -406,60 +425,6 @@ function setTemperature(
   return changeTemperature(state, op.itemId, op.celsius - item.temperatureC);
 }
 
-/** Take the precipitate's ions out of the liquid, each from its only source. */
-function removePrecipitate(
-  contents: LabContent[],
-  formula: string,
-  precipitateMol: number,
-): { ok: true; contents: LabContent[] } | Refusal {
-  let ions: Record<string, number>;
-  try {
-    ions = parseIonCounts(formula);
-  } catch {
-    return refuse(`Not modeled: cannot parse precipitate ${formula}.`, `মডেল করা হয়নি: ${formula} অবক্ষেপ বিশ্লেষণ করা যায়নি।`);
-  }
-  const taken = new Map<number, number>();
-  for (const [ion, count] of Object.entries(ions)) {
-    const sources = contents.flatMap((c, index) => {
-      const rec = c.phase === "aqueous" ? COMPOUND_BY_ID[c.compoundId] : undefined;
-      if (!rec) return [];
-      try {
-        const per = parseIonCounts(rec.formula)[ion] ?? 0;
-        return per > 0 ? [{ index, per }] : [];
-      } catch {
-        return [];
-      }
-    });
-    if (sources.length === 0) {
-      return refuse(`Not modeled: no source of ${ion} in the vessel.`, `মডেল করা হয়নি: পাত্রে ${ion}-এর কোনো উৎস নেই।`);
-    }
-    if (sources.length > 1) {
-      return refuse(
-        `Not modeled: multiple sources of ${ion} — mixed precipitates are not separated automatically.`,
-        `মডেল করা হয়নি: ${ion}-এর একাধিক উৎস আছে, মিশ্র অবক্ষেপ স্বয়ংক্রিয়ভাবে আলাদা করা হয় না।`,
-      );
-    }
-    const { index, per } = sources[0];
-    const take = (precipitateMol * count) / per;
-    if (amountToMol(contents[index]) < take - 1e-9) {
-      return refuse(
-        "Not modeled: contents changed since the reaction ran.",
-        "মডেল করা হয়নি: বিক্রিয়ার পর উপাদান বদলে গেছে।",
-      );
-    }
-    taken.set(index, (taken.get(index) ?? 0) + take);
-  }
-  const left = contents.flatMap((c, index) => {
-    const take = taken.get(index);
-    if (!take) return [c];
-    const remains = tidy(amountToMol(c) - take);
-    if (remains > 1e-9) return [{ ...c, amount: { value: remains, unit: "mol" as const } }];
-    // Solute used up: the water it came in stays and passes on.
-    return (c.volumeMl ?? 0) > TRACE_ML ? [waterEntry(c.volumeMl!)] : [];
-  });
-  return { ok: true, contents: mergeContents([], left) };
-}
-
 function filter(state: BenchState, op: Extract<LabOperation, { kind: "filter" }>): OperationResult {
   const pair = findPair(state, op.fromId, op.toId);
   if (!pair.ok) return pair;
@@ -470,30 +435,7 @@ function filter(state: BenchState, op: Extract<LabOperation, { kind: "filter" }>
   const free = freeVolumeMl(to);
   if (free <= TRACE_ML) return full();
 
-  // The same result the analysis panel shows for this container right now.
-  const precipitate = engineResult(from)?.observations.find((o) => o.key.startsWith("precipitate-"));
-
-  let source = from;
-  if (precipitate) {
-    const formula = String(precipitate.params?.formula ?? "");
-    const mol = Number(precipitate.params?.moles);
-    const grams = Number(precipitate.params?.massG);
-    if (!formula || !(mol > 0) || !(grams > 0)) {
-      return refuse(
-        "Precipitate amount is not modeled. Nothing was changed.",
-        "অবক্ষেপের পরিমাণ মডেল করা হয়নি। কিছুই বদলানো হয়নি।",
-      );
-    }
-    const cleared = removePrecipitate(evenOut(from.contents), formula, mol);
-    if (!cleared.ok) return cleared;
-    source = {
-      ...from,
-      contents: cleared.contents,
-      residue: mergeResidue(from.residue ?? [], [{ formula, massG: grams }]),
-    };
-  }
-
-  const poured = pour(source, to, Math.min(liquidVolumeMl(source), free));
+  const poured = pour(from, to, Math.min(liquidVolumeMl(from), free));
   const residueG = (poured.from.residue ?? []).reduce((sum, r) => sum + r.massG, 0);
   const retainedSolidG = tidy(
     poured.from.contents.reduce((sum, c) => sum + (c.phase === "solid" ? amountToG(c) : 0), 0),
@@ -501,6 +443,7 @@ function filter(state: BenchState, op: Extract<LabOperation, { kind: "filter" }>
   return {
     ok: true,
     state: replace(state, poured.from, poured.to),
+    portion: poured.portion,
     outcome: {
       ...reading(poured.to),
       movedMl: poured.pouredMl,
@@ -546,6 +489,7 @@ function deliver(state: BenchState, op: Extract<LabOperation, { kind: "deliver" 
   return {
     ok: true,
     state: { ...next, titration: { ...next.titration, [to.instanceId]: { points, deliveredMl } } },
+    portion: poured.portion,
     outcome: { ...reading(poured.to), movedMl: poured.pouredMl, ...(ph !== null ? { ph } : {}) },
   };
 }

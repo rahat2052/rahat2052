@@ -98,7 +98,7 @@ describe("two containers, prepared independently, then combined", () => {
     expect(screen.getByTestId("mix-state")).toHaveTextContent("Not stirred yet");
 
     click("stir-here-btn");
-    expect(screen.getByTestId("mix-state")).toHaveTextContent("Stirred, evenly mixed");
+    expect(screen.getByTestId("mix-state")).toHaveTextContent("evenly mixed");
 
     // A is empty and clean.
     choose(a);
@@ -106,7 +106,7 @@ describe("two containers, prepared independently, then combined", () => {
     expect(screen.getByTestId("props-temp")).toHaveTextContent("25 °C");
   });
 
-  it("acid and base: the contents are what was mixed, the outcome is the engine's", async () => {
+  it("acid and base: they react, and the contents are what the engine says is left", async () => {
     const a = place("beaker");
     addSolution("hcl", "0.1", "50");
     const b = place("conical-flask");
@@ -115,12 +115,12 @@ describe("two containers, prepared independently, then combined", () => {
     click("combine-btn");
 
     const contents = screen.getByTestId("props-contents");
-    expect(contents).toHaveTextContent("HCl");
-    expect(contents).toHaveTextContent("NaOH");
-    expect(contents).not.toHaveTextContent("NaCl");
-    expect(item(b).contents).toHaveLength(2);
+    expect(contents).toHaveTextContent("NaCl");
+    expect(contents).not.toHaveTextContent("HCl");
+    expect(contents).not.toHaveTextContent("NaOH");
+    expect(item(b).contents.map((c) => c.compoundId)).toEqual(["nacl", "h2o"]);
     expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
-    expect(info()).not.toMatch(/react|neutral|pH/i);
+    expect(info()).toContain("They reacted: HCl + NaOH → NaCl + H2O.");
   });
 });
 

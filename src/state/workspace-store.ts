@@ -1,11 +1,10 @@
 /**
  * Open-ended laboratory workspace: the one persistent bench.
  *
- * The store holds state and history. What an operation does to matter and heat
- * is decided by the pure `performOperation` (engines/bench); the store applies
- * the result, makes it undoable and writes it into the lab notebook. Reaction
- * results come from the chemistry engine reading the actual contents
- * (buildWorkspaceInput → runSimulation).
+ * The store holds state and history. What an operation does to matter and heat,
+ * and what reacts afterwards, is decided by the pure `performAndReact`
+ * (engines/bench); the store applies the result, makes it undoable and writes
+ * it into the lab notebook.
  */
 import { create } from "zustand";
 import type {
@@ -19,8 +18,8 @@ import type {
   TitrationLog,
 } from "@/domain/types";
 import { itemNames, nextLabel } from "@/engines/bench/names";
-import { performOperation } from "@/engines/bench/operations";
 import { roomiestSpot } from "@/engines/bench/placement";
+import { performAndReact } from "@/engines/bench/react";
 import { AMBIENT_C, tidy } from "@/engines/bench/contents";
 import { refuse } from "@/engines/bench/limits";
 import { restoreBench } from "@/engines/bench/restore";
@@ -135,7 +134,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
   const operate = (op: LabOperation, session?: string): ActionResult => {
     const { items, titration, log } = get();
     const last = log.at(-1);
-    const result = performOperation({ items, titration }, op);
+    const result = performAndReact({ items, titration }, op);
     if (!result.ok) return { ...result, line: last?.n ?? 0 };
 
     const nameOf = (id: string) => itemNames(items.find((i) => i.instanceId === id)!);

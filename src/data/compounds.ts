@@ -209,6 +209,7 @@ export const COMPOUNDS: CompoundRecord[] = [
     nameBn: "সোডিয়াম ক্লোরাইড দ্রবণ",
     synonyms: ["brine (dilute)"],
     formula: "NaCl",
+    ions: { cations: [{ sym: "Na", charge: 1 }], anions: [{ sym: "Cl", charge: -1 }] },
     molarMassGmol: 58.443,
     phase: "liquid",
     color: "colorless",
@@ -1967,12 +1968,6 @@ export function categoryOf(c: CompoundRecord): string {
   if (c.metal) return "metal";
   if (c.formula === "H2O") return "solvent";
   if (c.ions) return "salt"; // ionic compound without an explicit grouping
-  // Solution records (e.g. nacl-aq) carry no ions of their own — group
-  // them with the neutral salt that shares their formula.
-  const twin = COMPOUNDS.find(
-    (o) => o.id !== c.id && o.formula === c.formula && o.ions && o.acidBase === "neutral",
-  );
-  if (twin) return "salt";
   return "other";
 }
 

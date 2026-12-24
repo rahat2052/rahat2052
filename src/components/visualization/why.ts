@@ -18,6 +18,10 @@ const WHY: Record<ReactionType, { en: string; bn: string }> = {
     en: "An acid donates H⁺ and a base donates OH⁻; the two combine into water, leaving a dissolved salt in solution.",
     bn: "অ্যাসিড H⁺ দেয়, ক্ষার OH⁻ দেয়; দুটি মিলে পানি হয়, আর দ্রবীভূত লবণ দ্রবণে থাকে।",
   },
+  "acid-displacement": {
+    en: "The strong acid hands its H⁺ to the anion of the weaker acid, so the weaker acid forms and stays dissolved.",
+    bn: "শক্তিশালী অ্যাসিড তার H⁺ দুর্বল অ্যাসিডের অ্যানায়নকে দেয়, তাই দুর্বল অ্যাসিডটি তৈরি হয়ে দ্রবণে থাকে।",
+  },
   precipitation: {
     en: "The paired ions exceed the solubility product (Ksp), so an insoluble solid settles out of the solution.",
     bn: "আয়ন দুটির গুণফল দ্রাবণীয়তার গুণফল (Ksp) ছাড়িয়ে যায়, তাই অদ্রবণীয় কঠিন পদার্থ দ্রবণ থেকে বেরিয়ে পড়ে।",

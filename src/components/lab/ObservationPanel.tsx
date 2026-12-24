@@ -133,8 +133,8 @@ function describeObservation(
       );
     case "solid-dissolved":
       return L(
-        `Solid ${p.limiting ?? "reactant"} dissolves completely (it is the limiting reagent).`,
-        `কঠিন ${p.limiting ?? "বিকারক"} সম্পূর্ণ দ্রবীভূত হয় (এটিই সীমান্ত বিকারক)।`,
+        `Solid ${p.limiting ?? "reactant"} dissolves completely as it reacts.`,
+        `বিক্রিয়ার সঙ্গে সঙ্গে কঠিন ${p.limiting ?? "বিকারক"} সম্পূর্ণ দ্রবীভূত হয়।`,
       );
     case "solution-warm":
       return L(

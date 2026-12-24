@@ -3,6 +3,35 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
+## [Unreleased] — 2026-12-23 (reactions change the container, engine `chem-sim/1.1.0`)
+
+Root causes, tested experiments and limitations are in `PROJECT_PROGRESS.md`.
+
+### Added
+- **Reactions are carried out in the container.** After every operation that brings substances
+  together, `performAndReact` (`src/engines/bench/react.ts`) replaces reactants by products, lets
+  gas escape and sets the new temperature, using `executeExperiment` in the chemistry engine. The
+  operation and its reaction are one undo step and one notebook line.
+- Records for products that are not on the shelf (AgCl, K₂SO₄, Cu(OH)₂ …).
+- Rules: strong acid + salt of a weak acid, bicarbonate + strong base, calcium in any solution,
+  CO₂ from HNO₂ and H₂SO₃; pH of buffers and of saturated hydroxides.
+- `not-modeled` with a reason for combinations that are known to react but are not covered.
+- `npm run test:workflow`: the lab workflow with real clicks and taps at two screen sizes.
+
+### Fixed
+- Filtering lost the dissolved by-product, and refused a precipitate with two possible sources.
+- Precipitates below Ksp or between dry solids, "dissolved" solids that were in excess, wrong
+  products and pH values (details in `docs/SCIENTIFIC_VALIDATION.md`).
+- Turning the mouse wheel over a number field changed the number instead of scrolling the panel.
+- The bar chart of species drew no bars.
+- `isSupportedPair()` disagreed with the engine on 125 of 2,278 pairs; it now asks the engine.
+
+### Changed
+- The bench shows gas and precipitate once substances are mixed, not already in a prepared set-up.
+- `coverage-matrix.snapshot.tsv` was regenerated after review: 474 of 2,278 lines differ.
+- Two visual tests now use enough acid for zinc to dissolve completely.
+- Sessions saved with `chem-sim/1.0.0` without a result are recalculated by the current engine.
+
 ## [Unreleased] — 2026-12-22 (Laboratory operations)
 
 The "Phase 4" of the current project brief. Entries below use the older numbering.

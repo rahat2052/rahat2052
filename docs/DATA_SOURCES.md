@@ -78,6 +78,7 @@ stoichiometry in [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md).
 | `s4-crc-activity-series` | CRC standard-potential / activity-series reference data |
 | `s5-nist-webbook` | NIST Chemistry WebBook (thermochemical data) |
 | `s6-solubility-table` | Solubility in water by temperature: [BOC Sciences](https://www.bocsci.com/support-documents/water-solubility-table-at-temperatures.html) and [Wikipedia](https://en.wikipedia.org/wiki/Solubility_table) |
+| `s6-solubility-25c` | Solubility of salts and hydroxides at 25 °C, g per 100 g of water: table of the CKE (Polish Central Examination Board) booklet of formulas and constants, read at tutall.app/en/tools/chemistry/solubility-table on 2026-12-22. Used for `SOLUBILITY_25C` in `rules/data.ts`: which salts are insoluble, and the solubility of products that are not on the shelf |
 | `s7-reagent-strengths` | Concentrated reagents: [Ricca Chemical](http://www.riccachemical.com/Ricca/media/Documents/Technical%20Reference%20Documents/Ricca_Acids_Bases.pdf), [Avantor](https://www.avantorsciences.com/pages/en/ask-avantor); 48% HBr from [Wikipedia](https://en.wikipedia.org/wiki/Hydrobromic_acid) |
 | `s8-henry-constants` | R. Sander, Compilation of Henry's law constants (version 5.0.0), [CO₂](https://henrys-law.org/henry/casrn/124-38-9) |
 

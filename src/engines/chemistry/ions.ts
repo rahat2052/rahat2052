@@ -9,12 +9,15 @@
  */
 
 const POLYATOMIC = [
+  "CH3COO", // acetate, as this inventory writes it
   "C2H3O2", // acetate
   "HCO3", // bicarbonate
   "MnO4", // permanganate
   "NH4", // ammonium
   "NO3", // nitrate
+  "NO2", // nitrite
   "SO4", // sulfate
+  "SO3", // sulfite
   "CO3", // carbonate
   "PO4", // phosphate
   "ClO3", // chlorate

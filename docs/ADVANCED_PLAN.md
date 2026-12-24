@@ -19,8 +19,8 @@ Bangla + English · mobile-first · কোনো login ছাড়া ব্য
 
 ## Phase 7 — Equilibrium, তাপগতিবিদ্যা ও উন্নত হিসাব
 
-1. **Buffers:** Henderson–Hasselbalch — weak acid + conjugate base থাকলে pH এখন "not modeled",
-   এখানে **সঠিকভাবে মডেল** করা হবে (Ka + অনুপাত থেকে); সীমা স্পষ্ট থাকবে।
+1. **Buffers:** ✅ Henderson–Hasselbalch — weak acid + তার conjugate base-এর pH এখন Ka + অনুপাত থেকে
+   গণনা হয় (`chem-sim/1.1.0`); একাধিক দুর্বল acid/base জোড়া থাকলে "not modeled"।
 2. **Titration curves:** যেকোনো acid×base জোড়ার জন্য pH-vs-volume বক্ররেখা, equivalence ও
    half-equivalence point, ইন্ডিকেটর নির্বাচন পরামর্শ — শুধু তথ্য থাকলে।
 3. **Spontaneity chip:** ΔG = ΔH − TΔS (ডেটা থাকলে) — "বিক্রিয়া হবে/হবে না" নয়, শুধু

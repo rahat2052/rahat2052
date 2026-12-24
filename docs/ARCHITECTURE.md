@@ -18,9 +18,10 @@
 │    core/registry.ts      CHEMISTRY_ENGINE + PLANNED_ENGINES      │
 │    chemistry/           formula → molar-mass → equation →        │
 │                         stoichiometry → ph → gas-laws →          │
-│                         simulate (validate + run + provenance)  │
-│    bench/               contents → limits → operations           │
-│                         (pouring, mixing, heating; no reactions) │
+│                         simulate (one reaction) →                │
+│                         execute (a container, to the end)        │
+│    bench/               contents → limits → operations → react   │
+│                         (pouring, mixing, heating; reactions)    │
 ├─────────────────────────────────────────────────────────────────┤
 │  Data: elements (118) · compounds (68) · equipment (15) ·       │
 │        experiments/tutorials (7) · reactions (15 curated)       │
@@ -33,8 +34,8 @@
    operation is possible. The bench engine moves matter and heat; the chemistry engine reads
    the resulting contents. Every number in the
    workbench (pH, temperature, observations, colors, precipitate/gas visuals) comes from a
-   `SimulationResult` computed from the selected container's actual contents via
-   `buildWorkspaceInput(item) → runSimulation(input)`. The 2D scene only *renders* engine
+   `SimulationResult` computed from the container's actual contents (see *Carrying out an
+   experiment*). The 2D scene only *renders* engine
    output (bubble/precipitate/color flags come from `observations` / `solutionColor`; particle
    dots use only `products + unreacted` moles and are explicitly schematic).
 2. **Honesty over impressiveness.** `runSimulation` returns `validationStatus:
@@ -53,7 +54,7 @@
 - `items: LabItem[]` — each with `instanceId`, `equipmentId`, free `x/y` position,
   `contents: LabContent[]` (compound, amount, concentration, phase, liquid `volumeMl`;
   one entry per compound and phase), `temperatureC`, `mixed` (stirred since the last
-  addition), optional `label`
+  addition), optional `label`, and `run` (the starting point of the latest reaction)
 - `past` / `future` — snapshot stacks powering **undo/redo** (capped at 50). One drag, or one
   session with the burner left on, is one step
 - `log: OperationRecord[]` — the lab notebook: every operation that led to the present bench
@@ -64,8 +65,10 @@
 `operate(op)`:
 
 ```
-operate(op) ─► performOperation({ items, titration }, op)   (pure, engines/bench)
-                 ├─ refused → { ok: false, error, errorBn }  nothing changes
+operate(op) ─► performAndReact({ items, titration }, op)     (pure, engines/bench)
+                 ├─ performOperation: moves matter and heat, or refuses
+                 │    refused → { ok: false, error, errorBn }  nothing changes
+                 ├─ ChemistryEngine.execute: what has come together reacts
                  └─ applied → commit() for undo → new items + one notebook line
 repeatOperation(n?) ─► operate(log[n].op)                    same value, same rules
 ```
@@ -75,10 +78,31 @@ for `operate`. Bench management: `addEquipment`, `removeItem`, `moveItem` (drag)
 `clearWorkspace`, `undo`, `redo`, `loadWorkspace`, `tutorialSeed`, `getSnapshot`. The operations,
 their limits and the model behind them are described in [LAB_OPERATIONS.md](LAB_OPERATIONS.md).
 
-`buildWorkspaceInput(item)` converts one container's contents → `ExperimentInput`
-(`modelVersion: chem-sim/1.0.0`). Components derive analysis with
-`useMemo(() => runSimulation(buildWorkspaceInput(item)), [items])` for every container —
-no stale cached results, no per-frame recomputation.
+## Carrying out an experiment
+
+`executeExperiment(contents, temperatureC)` in `src/engines/chemistry/execute.ts` is the only
+place where the contents of a container react. `performAndReact` (`engines/bench/react.ts`) calls it
+after every operation that brings substances together (add, pour, combine, stir, filter, deliver)
+and puts what it returns into the container:
+
+```
+contents ─► engineInputFor ─► runSimulation ── nothing reacts ──► soluble leftovers dissolve
+   ▲                              │ one reaction                        │
+   └── reactants out, products ◄──┘                                     ▼
+       in, gas released                       { status, result, steps[], final, contents,
+                                                temperatureC, gases }
+```
+
+- `species.ts` describes products that are not on the shelf (`formed:AgCl`, `formed:K2SO4` …)
+  from their ions, so they can be stored, weighed, poured and react again.
+- The arithmetic (merging, splitting, heat balance, dissolving) is `engines/bench/contents.ts`.
+  After a reaction one water entry carries the volume and dissolved species are listed by amount.
+- `run` keeps only the starting point of the latest reaction; `containerView(item)`
+  (`src/state/container-view.ts`) recomputes the report from it. The report keeps growing while
+  the same reaction continues (a titration) and starts afresh when the sequence matters, for
+  example after gas has escaped.
+- Tutorial starts and benches saved before reactions were carried out hold reagents that have not
+  reacted yet. The panel then says so and shows what stirring will do.
 
 `src/state/lab-store.ts` (legacy template session) now only carries **tutorial quiz**
 state (`quizAnswers`, `startFromTemplate` for mode/quiz wiring); Experiment Library
@@ -89,19 +113,21 @@ contents and navigates to `/lab`.
 
 ```
 input ─► validateInput ─► matchReaction (SUBSET match: all reaction reactants present;
-                              │              most-specific wins, multi-match → warning)
+                              │              acid + base first, then most specific;
+                              │              Q > Ksp and a liquid medium required)
+                              │              else the rule engine (rules/generate.ts)
               ┌───────────────┴────────────────┐
               ▼                                ▼
         properties-only                   run per reaction type:
-        (no reaction registered:          · neutralization/gas-evolution →
+        (no rule applies:                 · neutralization/gas-evolution →
          pH from sourced acid/base,          remaining-composition pH + ΔH·ξ (where
          indicator color, intrinsic          sourced), gas via PV=nRT at solution T
          tint; validationStatus            · precipitation → Q vs Ksp per reaction
-         "no-reaction"; NEVER                record → stoichiometric solid mass
-         invents products)                · metal-acid → limiting reagent, H₂ via PV=nRT
+         "no-reaction", or "not-modeled"     record → stoichiometric solid mass
+         when a reaction is known)        · metal-acid → limiting reagent, H₂ via PV=nRT
                                              at final T, ΔT from enthalpy
-                                           · single-displacement → stoichiometry only
-                                             (pH/color honestly not modeled)
+                                           · single-displacement → stoichiometry, pH
+                                             of the salts left (no heat claimed)
                               │
                               ▼
                   SimulationResult { balancedEquation, calculated[] (with
@@ -114,7 +140,9 @@ Key engine decisions:
 - **Equation balancing**: exact rational Gauss–Jordan elimination over an atom+charge
   matrix, verified by re-counting atoms and charge (`verifyBalance`). Species splitting is
   charge-aware (`splitSpecies`) so `Fe^2+` never loses its charge.
-- **pH models** report `method`, `assumptions`, `outOfRange` (25 °C, Kw = 1e-14, activity = 1).
+- **Observations** are reported only when the amounts produce them: a precipitate above Ksp, gas
+  that formed, a solid that is really used up, a rise of at least 0.05 °C.
+- **pH** uses everything that is dissolved, spectators included. Models report `method`, `assumptions`, `outOfRange` (25 °C, Kw = 1e-14, activity = 1).
 - **Gas solver** requires exactly 3 of P/V/n/T; `R = 0.082057366080960 L·atm/(mol·K)`.
 - **Stoichiometry** assumes completion — surfaced in `limitations`.
 - **Metal-acid H₂ volume** uses the *final* temperature after ΔT, not the initial one.

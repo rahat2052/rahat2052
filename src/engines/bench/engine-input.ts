@@ -3,22 +3,9 @@
  * contents, liquid volume and temperature. Nothing is interpreted here.
  */
 import type { ExperimentInput, LabItem } from "@/domain/types";
-import { MODEL_VERSION } from "@/engines/chemistry/simulate";
-import { amountToMol, liquidVolumeMl } from "./contents";
+import { engineInputFor } from "@/engines/chemistry/execute";
 
 export function buildWorkspaceInput(item: LabItem): ExperimentInput {
-  return {
-    substances: item.contents
-      .filter((c) => amountToMol(c) > 0)
-      .map((c) => ({
-        compoundId: c.compoundId,
-        amount: c.amount,
-        concentration: c.concentration,
-        phase: c.phase,
-      })),
-    // The engine prints this number in its labels, so give it thermometer precision.
-    temperatureC: Math.round(item.temperatureC * 10) / 10,
-    totalVolumeMl: liquidVolumeMl(item),
-    modelVersion: MODEL_VERSION,
-  };
+  // The engine prints the temperature in its labels, so give it thermometer precision.
+  return engineInputFor(item.contents, Math.round(item.temperatureC * 10) / 10);
 }

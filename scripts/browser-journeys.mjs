@@ -5,43 +5,8 @@
  *
  *   node scripts/browser-journeys.mjs   (needs `next start -p 3100`)
  */
-import chromium from "@sparticuz/chromium";
-import puppeteer from "puppeteer-core";
 import fs from "node:fs";
-import zlib from "node:zlib";
-import { execSync } from "node:child_process";
-
-/**
- * @sparticuz/chromium bundles Amazon Linux NSS libs for serverless hosts;
- * on minimal Linux containers they may be missing system-wide. Extract the
- * bundled copies and prepend them to LD_LIBRARY_PATH when needed.
- */
-function ensureChromiumLibs(execPath) {
-  let missing = true;
-  try {
-    const out = execSync(`ldd "${execPath}" 2>/dev/null | grep -c "not found" || true`)
-      .toString()
-      .trim();
-    missing = out !== "0";
-  } catch {
-    missing = false; // no ldd → not Linux, assume system libs are fine
-  }
-  if (!missing) return;
-  const libDir = "/tmp/uvslab-chromium-libs";
-  if (!fs.existsSync(`${libDir}/lib/libnspr4.so`)) {
-    fs.mkdirSync(libDir, { recursive: true });
-    const tar = zlib.brotliDecompressSync(
-      fs.readFileSync(
-        new URL("../node_modules/@sparticuz/chromium/bin/al2023.tar.br", import.meta.url),
-      ),
-    );
-    fs.writeFileSync(`${libDir}/al2023.tar`, tar);
-    execSync(`tar -xf ${libDir}/al2023.tar -C ${libDir}`);
-  }
-  process.env.LD_LIBRARY_PATH = [`${libDir}/lib`, process.env.LD_LIBRARY_PATH]
-    .filter(Boolean)
-    .join(":");
-}
+import { launchBrowser } from "./browser.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3100";
 const SHOTS = ".browser-shots";
@@ -50,15 +15,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const issues = [];
 let currentStepName = "setup";
 
-const executablePath = await chromium.executablePath();
-ensureChromiumLibs(executablePath);
-
-const browser = await puppeteer.launch({
-  args: [...chromium.args, "--no-sandbox"],
-  executablePath,
-  headless: true,
-  defaultViewport: { width: 1280, height: 900 },
-});
+const browser = await launchBrowser({ width: 1280, height: 900 });
 
 const page = await browser.newPage();
 
@@ -424,7 +381,7 @@ await step("11-locale-persists", async () => {
   // Phase-6 overview and analysis tabs each have their own empty-state copy.
   await waitText("এখনো কোনো ফলাফল নেই।"); // overview empty state
   await clickTestId("tab-analysis");
-  await waitText("ফলাফলের জন্য পরীক্ষণ চালান।"); // analysis-tab empty state (lab.noResult)
+  await waitText("ফলাফল দেখতে এই পাত্রে একটি পদার্থ যোগ করুন।"); // analysis-tab empty state (lab.noResult)
   // back to English for later runs (header toggle shows "EN" / "বাংলা")
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   await page.evaluate(() => {
@@ -815,18 +772,18 @@ await step("19-filtration-residue", async () => {
   await selectOption("filter-source", "Beaker A");
   await selectOption("filter-target", "Beaker B");
   await clickTestId("filter-btn");
-  await waitText("residue 0.143 g");
+  await waitText("0.143 g of undissolved solid stayed behind");
 
-  // Source keeps the engine's precipitate as residue; liquid is gone.
+  // Source keeps the precipitate; liquid is gone.
   await selectVesselAt("bench-item-beaker", 0);
-  await waitText("residue (filtered)");
+  await waitText("solid formed by a reaction");
   await waitText("V = 0 mL");
   const srcSolid = await page.evaluate(() => {
     const svg = document.querySelectorAll('[data-testid="bench-item-beaker"] svg')[0];
     const el = svg?.querySelector('[data-testid="vessel-solids"]');
     return el ? el.getAttribute("data-mass-g") : null;
   });
-  if (srcSolid !== "0.143") throw new Error(`source residue mass: ${srcSolid}`);
+  if (srcSolid !== "0.1433") throw new Error(`mass of the solid in the source: ${srcSolid}`);
 
   // Receiving vessel: clear filtrate — no precipitate, ions deducted.
   await selectVesselAt("bench-item-beaker", 1);
@@ -1622,14 +1579,14 @@ await step("39-analysis-follows-every-pour", async () => {
   await clickTestId("props-repeat");
   await expectText("props-info", "Poured 10 mL");
 
-  // The overview is about the flask as it is now: 2 mmol AgCl = 0.287 g.
+  // The overview is about the flask as it is now: 2 mmol AgCl = 0.2866 g.
   await selectVesselAt("bench-item-conical-flask", 0);
   await expectText("result-calculated", "0.2866");
   const layer = await page.$eval(
     '[data-testid="bench-item-conical-flask"] [data-testid="precipitate-layer"]',
     (el) => Number(el.dataset.massG),
   );
-  if (layer !== 0.287) throw new Error(`the bench shows ${layer} g of precipitate, expected 0.287`);
+  if (layer !== 0.2866) throw new Error(`the bench shows ${layer} g of precipitate, expected 0.2866`);
 
   // The history has one line per pour, newest first, with the amount readable.
   await clickTestId("tab-history");

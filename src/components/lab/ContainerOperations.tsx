@@ -119,6 +119,7 @@ export function PourControls({ item, otherContainers, onPerform, onBeginPour }: 
               placeholder={L("all that fits", "যতটা ধরে")}
               value={volume}
               onChange={(e) => setVolume(e.target.value)}
+              onWheel={(e) => e.currentTarget.blur()}
               data-testid="transfer-volume"
             />
             <button type="submit" className="btn btn-primary mt-2 w-full" data-testid="transfer-btn">
@@ -246,6 +247,7 @@ export function ContainerOperations({ item, onPerform }: ContainerOperationsProp
                   placeholder={formatC(item.temperatureC)}
                   value={celsius}
                   onChange={(e) => setCelsius(e.target.value)}
+                  onWheel={(e) => e.currentTarget.blur()}
                   data-testid="temp-input"
                 />
                 <button type="submit" className="btn btn-secondary shrink-0" data-testid="temp-apply">

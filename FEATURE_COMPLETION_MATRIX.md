@@ -13,10 +13,10 @@ Evidence keys: **A** = `scripts/phase7-audit.mjs` (S-sections, JSON in `.browser
 | 3 | Select chemicals via searchable inventory (68 compounds, free-text search, category filters, disabled until a container is selected) | ✅ | A-S1.3, J-22 |
 | 4 | Enter quantities and concentrations (modes: solid / solution / liquid / gas; units mol, mmol, g, mg, kg; concentration M or mM; volume mL or L) | ✅ | A-S1.4–5, U (`phase7-audit.test.ts`) |
 | 5 | Add substances (capacity guard, negative/empty rejection, unit-aware merge into existing contents) | ✅ | A-S1.4–5, A-S6, U |
-| 6 | Transfer between containers with conservation (volume, mass and moles): a chosen volume, all that fits, or everything combined | ✅ | A-S1.6, A-S1.6b (`0.005 mol` rows conserved) |
+| 6 | Transfer between containers with conservation (volume, mass and moles): a chosen volume, all that fits, or everything combined | ✅ | A-S1.6, A-S1.6b (0.005 mol + 0.005 mol → 0.005 mol NaCl) |
 | 7 | Mix substances (stirrer homogenises contents) | ✅ | A-S1.7 |
 | 8 | Execute supported reactions (15 curated reactions; rule-engine precipitation; honest "no reaction modeled" otherwise) | ✅ | A-S1.8, J-04/05/14/15 |
-| 9 | Calculate scientific outcomes (balanced equation, pH, species moles, temperature bounds, `validationStatus`, engine provenance `chem-sim/1.0.0`) | ✅ | A-S1.8–9, A-S9, U |
+| 9 | Calculate scientific outcomes (balanced equation, pH, species moles, temperature bounds, `validationStatus`, engine provenance `chem-sim/1.1.0`) | ✅ | A-S1.8–9, A-S9, U |
 | 10 | Display visual results (liquid fill, colour, precipitate, bubbles, pH strip, particle mini-view, exothermic cue, titration curve) | ✅ | A-S1.10, J-05/17/18/20/23 |
 | 11 | Save session → clear → reload with byte-identical contents (IndexedDB; name, timestamp, item count) | ✅ | A-S1.11, A-S7, J-07, U |
 | 12 | Open dialog lists saved sessions and restores workspace | ✅ | A-S1.11, J-07 |

@@ -9,8 +9,9 @@
  * All data comes from the engine's SimulationResult — no invented chemistry.
  */
 import { useState } from "react";
-import type { LabItem, SimulationResult, TitrationLog } from "@/domain/types";
+import type { LabItem, TitrationLog } from "@/domain/types";
 import { useI18n, useL } from "@/i18n/I18nProvider";
+import type { ContainerView } from "@/state/container-view";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
 import { liquidVolumeMl } from "@/engines/bench/contents";
 import { formatC, formatMl } from "@/engines/bench/format";
@@ -21,13 +22,14 @@ import { ExperimentResultPanel } from "./ExperimentResultPanel";
 import { ExperimentHistory } from "./ExperimentHistory";
 import type { HistoryEntry } from "./ExperimentHistory";
 
+type Tab = "overview" | "analysis" | "history";
+
 export interface AnalysisPanelProps {
   item: LabItem | null;
-  analysis: SimulationResult | null;
+  /** What the engine says about this container. */
+  view: ContainerView | null;
   /** Titration log for this flask (Phase 4 curve graph). */
   titration?: TitrationLog | null;
-  /** True while the engine is re-running (kept for API symmetry). */
-  computing?: boolean;
   /** Optional close action when rendered as a mobile bottom sheet. */
   onClose?: () => void;
   /** Session experiment history (Phase-6). */
@@ -43,11 +45,9 @@ const STATUS_STYLE: Record<string, string> = {
   "not-modeled": "bg-rose-500/15 text-rose-300",
 };
 
-type Tab = "overview" | "analysis" | "history";
-
 export function AnalysisPanel({
   item,
-  analysis,
+  view,
   titration,
   onClose,
   history,
@@ -92,7 +92,11 @@ export function AnalysisPanel({
   }
 
   const vol = liquidVolumeMl(item);
-  const status = analysis?.validationStatus ?? "not-modeled";
+  const result = view?.result ?? null;
+  const status = result?.validationStatus;
+  // Readings describe the container as it is now; the report below describes
+  // the reaction that led here.
+  const live = view?.unmixed ? view.result : view?.live;
 
   const tabs: Array<{ key: Tab; label: string }> = [
     { key: "overview", label: L("Overview", "সংক্ষিপ্তসার") },
@@ -103,6 +107,10 @@ export function AnalysisPanel({
   return (
     <div className="flex flex-col gap-3" data-testid="analysis-panel">
       {mobileHeader}
+      <h2 className={`label !mb-0 ${onClose ? "hidden lg:block" : ""}`}>
+        {L("Results", "ফলাফল")}
+        <span className="text-text"> · {itemName(item, locale)}</span>
+      </h2>
       {/* Live readings strip */}
       <div
         className="flex flex-wrap items-center gap-2"
@@ -115,23 +123,27 @@ export function AnalysisPanel({
           T = {formatC(item.temperatureC)} °C
         </span>
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-sky-300" data-testid="analysis-ph">
-          pH = {analysis?.ph ? analysis.ph.value.toFixed(2) : "—"}
+          pH = {live?.ph ? live.ph.value.toFixed(2) : "—"}
         </span>
-        {analysis?.solutionColor && (
+        {live?.solutionColor && (
           <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] flex items-center gap-1.5">
             <span
               aria-hidden="true"
               className="inline-block w-3 h-3 rounded-full border border-white/20"
-              style={{ background: analysis.solutionColor.hex }}
+              style={{ background: live.solutionColor.hex }}
             />
-            <span className="text-text-muted">{analysis.solutionColor.name}</span>
+            <span className="text-text-muted">{live.solutionColor.name}</span>
           </span>
         )}
         <span
-          className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${STATUS_STYLE[status] ?? STATUS_STYLE["not-modeled"]}`}
+          className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
+            status ? STATUS_STYLE[status] : "bg-bg/70 border border-border text-text-muted"
+          }`}
           data-testid="analysis-status"
         >
-          {status === "no-reaction"
+          {!status
+            ? L("empty", "খালি")
+            : status === "no-reaction"
             ? L("no reaction — properties only", "কোনো বিক্রিয়া নেই — শুধু বৈশিষ্ট্য")
             : status === "not-modeled"
               ? L("not modeled", "মডেল করা হয়নি")
@@ -141,9 +153,9 @@ export function AnalysisPanel({
         </span>
       </div>
 
-      {analysis?.ph && (
+      {live?.ph && (
         <div className="pt-0.5">
-          <PhStrip ph={analysis.ph.value} />
+          <PhStrip ph={live.ph.value} />
         </div>
       )}
 
@@ -171,9 +183,32 @@ export function AnalysisPanel({
         ))}
       </div>
 
+      {tab !== "history" && view?.unmixed && (
+        <p
+          className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+          data-testid="analysis-unmixed"
+        >
+          {L(
+            "These reagents are not mixed yet. The results show what happens when you mix them.",
+            "এই বিকারকগুলো এখনও মেশানো হয়নি। মেশালে কী হবে, ফলাফলে তা দেখানো হয়েছে।",
+          )}
+        </p>
+      )}
+      {tab !== "history" && view?.changedSince && (
+        <p
+          className="rounded-md bg-sky-500/10 px-3 py-2 text-xs text-sky-300"
+          data-testid="analysis-changed"
+        >
+          {L(
+            "The container was changed after this reaction. The readings above are current; the report below is from the reaction itself.",
+            "এই বিক্রিয়ার পরে পাত্রটি পরিবর্তিত হয়েছে। উপরের রিডিং বর্তমান অবস্থার; নিচের প্রতিবেদনটি বিক্রিয়ার সময়কার।",
+          )}
+        </p>
+      )}
+
       {/* Tab content */}
-      {tab === "overview" && <ExperimentResultPanel result={analysis} />}
-      {tab === "analysis" && <AnalysisView result={analysis} />}
+      {tab === "overview" && <ExperimentResultPanel result={result} />}
+      {tab === "analysis" && <AnalysisView result={result} />}
       {tab === "history" && (
         <ExperimentHistory
           entries={history ?? []}
