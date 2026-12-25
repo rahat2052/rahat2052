@@ -3,9 +3,9 @@
  * weighs, how much room it takes, and how it splits, merges, dissolves and
  * evaporates.
  *
- * Pure and deterministic. No reaction happens here: entries are the substances
- * that were put in, and reaction results are read from them by the chemistry
- * engine (engine-input.ts).
+ * Pure and deterministic. No reaction happens here (see react.ts). Entries are
+ * substances from the shelf or products of a reaction; after one, the water
+ * carries the volume and dissolved substances are listed by amount.
  *
  * The model (every assumption is listed in docs/LAB_OPERATIONS.md):
  *  - a solution is water plus solute; the solute adds mass but no volume
@@ -14,9 +14,10 @@
  */
 import type { CompoundRecord, LabContent, LabItem, UndissolvedReason } from "@/domain/types";
 import { contentMoles, quantityToGrams } from "@/domain/chemical-management";
-import { COMPOUNDS, COMPOUND_BY_ID } from "@/data/compounds";
+import { COMPOUNDS } from "@/data/compounds";
 import { ELEMENT_BY_SYMBOL } from "@/data/elements";
 import { EQUIPMENT_BY_ID } from "@/data/equipment";
+import { resolveSpecies, solubilityLimit, speciesByFormula } from "@/engines/chemistry/species";
 
 /** Room temperature: everything from the shelf, and every empty vessel. */
 export const AMBIENT_C = 25;
@@ -28,8 +29,6 @@ const TRACE_G = 1e-9;
 const WATER_G_PER_ML = 1;
 /** Solids without a recorded density count as 1 g/cm³, which overstates their size. */
 const FALLBACK_SOLID_G_PER_ML = 1;
-/** Pharmacopoeia definition of "practically insoluble": below 0.01 g per 100 g water. */
-const INSOLUBLE_BELOW_G100G = 0.01;
 
 /** Drop binary rounding noise (0.30000000000000004 → 0.3) without losing real digits. */
 export function tidy(x: number): number {
@@ -41,24 +40,22 @@ export function tidy(x: number): number {
 /* ------------------------------------------------------------------ */
 
 function molarMassOf(compoundId: string): number {
-  return COMPOUND_BY_ID[compoundId]?.molarMassGmol ?? 0;
+  return resolveSpecies(compoundId)?.molarMassGmol ?? 0;
 }
 
 /** Amount of an entry in mol, whatever unit it was entered in (0 when that cannot be worked out). */
 export function amountToMol(c: LabContent): number {
-  return contentMoles(c, COMPOUND_BY_ID[c.compoundId]) ?? 0;
+  return contentMoles(c, resolveSpecies(c.compoundId)) ?? 0;
 }
 
 /** Amount of an entry in g, whatever unit it was entered in (0 when that cannot be worked out). */
 export function amountToG(c: LabContent): number {
-  return quantityToGrams(c.amount, COMPOUND_BY_ID[c.compoundId]) ?? 0;
+  return quantityToGrams(c.amount, resolveSpecies(c.compoundId)) ?? 0;
 }
 
+/** A solution is its water plus the solute; anything else weighs what its amount says. */
 function contentMassG(c: LabContent): number {
-  if (c.phase === "solid") return amountToG(c);
-  const ml = c.volumeMl ?? 0;
-  if (c.phase === "aqueous") return ml * WATER_G_PER_ML + amountToG(c);
-  return ml * (COMPOUND_BY_ID[c.compoundId]?.densityGcm3 ?? WATER_G_PER_ML);
+  return amountToG(c) + (c.phase === "aqueous" ? (c.volumeMl ?? 0) * WATER_G_PER_ML : 0);
 }
 
 /** g/mL of a solid; metals fall back to the periodic-table dataset. */
@@ -105,9 +102,9 @@ export function massG(item: Holding): number {
 export function solidVolumeMl({ contents, residue = [] }: Holding): number {
   const solids = contents
     .filter((c) => c.phase === "solid")
-    .reduce((sum, c) => sum + amountToG(c) / solidDensity(COMPOUND_BY_ID[c.compoundId]), 0);
+    .reduce((sum, c) => sum + amountToG(c) / solidDensity(resolveSpecies(c.compoundId)), 0);
   const filtered = residue.reduce(
-    (sum, r) => sum + r.massG / solidDensity(COMPOUNDS.find((c) => c.formula === r.formula)),
+    (sum, r) => sum + r.massG / solidDensity(speciesByFormula(r.formula)),
     0,
   );
   return tidy(solids + filtered);
@@ -170,7 +167,7 @@ export function stockMolarity({ concentration }: LabContent): number | null {
 }
 
 /** False for an amount that cannot be turned into moles. It is kept apart, never counted as nothing. */
-const countable = (c: LabContent) => contentMoles(c, COMPOUND_BY_ID[c.compoundId]) !== null;
+const countable = (c: LabContent) => contentMoles(c, resolveSpecies(c.compoundId)) !== null;
 
 function mergeEntry(a: LabContent, b: LabContent): LabContent {
   if (a.phase === "solid") {
@@ -197,6 +194,7 @@ function mergeInto(base: LabContent[], incoming: LabContent[], anyStock: boolean
       (x) =>
         x.compoundId === c.compoundId &&
         x.phase === c.phase &&
+        !x.precipitate === !c.precipitate &&
         (anyStock || stockMolarity(x) === stockMolarity(c)) &&
         countable(x) &&
         countable(c),
@@ -288,11 +286,7 @@ export function mixTemperatureC(
 /* ------------------------------------------------------------------ */
 
 /** g per 100 g water; 0 = practically insoluble; null = not on record. */
-export function solubilityOf(rec: CompoundRecord): number | null {
-  if (rec.metal || rec.insoluble) return 0;
-  const s = rec.solubilityG100g ?? null;
-  return s !== null && s < INSOLUBLE_BELOW_G100G ? 0 : s;
-}
+export const solubilityOf = solubilityLimit;
 
 export interface DissolveResult {
   contents: LabContent[];
@@ -303,7 +297,8 @@ export interface DissolveResult {
 /**
  * Stir: even out the liquid and dissolve what can dissolve. Each solid goes
  * into the water present until its recorded solubility is reached. Without a
- * recorded figure nothing dissolves, because the amount would be a guess.
+ * recorded figure nothing dissolves, because the amount would be a guess. A
+ * precipitate stays: the solution it came from is saturated with it.
  */
 export function dissolveSolids(unstirred: LabContent[]): DissolveResult {
   const contents = evenOut(unstirred);
@@ -313,18 +308,25 @@ export function dissolveSolids(unstirred: LabContent[]): DissolveResult {
   let out = contents;
 
   for (const solid of contents.filter((c) => c.phase === "solid")) {
-    const rec = COMPOUND_BY_ID[solid.compoundId];
+    const rec = resolveSpecies(solid.compoundId);
     const grams = amountToG(solid);
     const solubility = rec ? solubilityOf(rec) : null;
-    const blocked: UndissolvedReason | null =
-      solubility === 0 ? "insoluble" : solubility === null ? "no-data" : waterMl <= TRACE_ML ? "no-water" : null;
+    const blocked: UndissolvedReason | null = solid.precipitate
+      ? "saturated"
+      : solubility === 0
+        ? "insoluble"
+        : solubility === null
+          ? "no-data"
+          : waterMl <= TRACE_ML
+            ? "no-water"
+            : null;
     if (!rec || blocked) {
       undissolved.push({ compoundId: solid.compoundId, massG: grams, reason: blocked ?? "no-data" });
       continue;
     }
     // Everything of this formula already in solution uses up the same capacity.
     const alreadyG = out
-      .filter((c) => c.phase === "aqueous" && COMPOUND_BY_ID[c.compoundId]?.formula === rec.formula)
+      .filter((c) => c.phase === "aqueous" && resolveSpecies(c.compoundId)?.formula === rec.formula)
       .reduce((sum, c) => sum + amountToG(c), 0);
     const room = Math.max(0, (solubility! * waterMl * WATER_G_PER_ML) / 100 - alreadyG);
     const goes = room >= grams - TRACE_G ? grams : room;
@@ -380,7 +382,7 @@ export function solidFormOf(rec: CompoundRecord): CompoundRecord {
 /** Smallest volume the liquid can be reduced to: concentrated sulfuric or phosphoric acid. */
 function unevaporableMl(contents: LabContent[]): number {
   return contents.reduce((sum, c) => {
-    const max = COMPOUND_BY_ID[c.compoundId]?.maxMolarity;
+    const max = resolveSpecies(c.compoundId)?.maxMolarity;
     if (c.phase === "solid" || !NON_VOLATILE_ACIDS.has(c.compoundId) || !max) return sum;
     return sum + (amountToMol(c) / max) * 1000;
   }, 0);
@@ -423,7 +425,7 @@ export function evaporateContents(unboiled: LabContent[], evapMl: number): LabCo
   const crystals: LabContent[] = [];
   const usedG: Record<string, number> = {};
   for (const c of wet) {
-    const rec = COMPOUND_BY_ID[c.compoundId];
+    const rec = resolveSpecies(c.compoundId);
     const mol = amountToMol(c);
     if (c.phase !== "aqueous" || !rec) {
       out.push(c);

@@ -114,12 +114,14 @@ describe("evaporateContents (Phase 4 open-vessel boiling)", () => {
   });
 
   it("unknown solubility stays honest: no fabricated crystals while wet", () => {
-    // A salt that dissolves, but with no figure on record (NaBr today).
+    // A solid that dissolves, but with no figure on record (urea today:
+    // every salt now has a recorded solubility, and urea's is pinned null
+    // by the Phase-5 data test).
     const unknown = COMPOUNDS.find(
       (c) =>
         (c.solubilityG100g ?? null) === null &&
         c.phase === "solid" &&
-        c.inventoryCategory === "salt",
+        (c.inventoryCategory === "salt" || c.inventoryCategory === "organic"),
     )!;
     const contents: LabContent[] = [
       { compoundId: unknown.id, amount: { value: 0.05, unit: "mol" }, phase: "aqueous", volumeMl: 10 },
@@ -209,35 +211,37 @@ describe("workspace store: filtration (funnel)", () => {
     return { src, dst };
   }
 
-  it("passes the liquid, keeps the engine precipitate as residue, clears the filtrate", () => {
+  it("passes the liquid, keeps the precipitate, clears the filtrate", () => {
     const { src, dst } = precipitationPair();
     const res = useWorkspace.getState().filter(src, dst);
     expect(res.ok).toBe(true);
     expect(res.movedMl).toBe(20);
-    expect(res.residueG).toBeCloseTo(0.143, 3);
+    expect(res.retainedSolidG).toBeCloseTo(0.1433, 4);
 
-    // Source: liquid gone, residue recorded with the engine's mass.
+    // Source: liquid gone, the precipitate is all that is left.
     expect(liquidVolumeMl(item(src))).toBe(0);
-    expect(item(src).residue).toEqual([{ formula: "AgCl", massG: 0.143 }]);
+    expect(item(src).contents.map((c) => c.compoundId)).toEqual(["formed:AgCl"]);
 
-    // Receiving vessel: the water passed through…
+    // Receiving vessel: the water passed through with the dissolved by-product…
     expect(liquidVolumeMl(item(dst))).toBe(20);
+    const nitrate = item(dst).contents.find((c) => c.compoundId === "nano3");
+    expect(nitrate!.amount.value).toBeCloseTo(0.001, 9);
     const dstRes = runSimulation(buildWorkspaceInput(item(dst)));
     // …and the filtrate no longer contains the precipitating ions.
     expect(dstRes.observations.some((o) => o.key.startsWith("precipitate-"))).toBe(false);
     expect(dstRes.validationStatus).toBe("no-reaction");
   });
 
-  it("keeps excess reagent in the filtrate (deduction only removes precipitated ions)", () => {
+  it("keeps excess reagent in the filtrate", () => {
     const src = add("beaker");
     const dst = add("beaker");
     addSol(src, "agno3", 0.2, 20); // 0.002 mol — double
     addSol(src, "nacl", 0.1, 10); // 0.001 mol — limiting
     const res = useWorkspace.getState().filter(src, dst);
     expect(res.ok).toBe(true);
-    expect(res.residueG).toBeCloseTo(0.143, 3);
-    // Source: only the residue remains (liquid + excess passed through).
-    expect(item(src).contents).toHaveLength(0);
+    expect(res.retainedSolidG).toBeCloseTo(0.1433, 4);
+    // Source: only the precipitate remains (liquid + excess passed through).
+    expect(item(src).contents.map((c) => c.compoundId)).toEqual(["formed:AgCl"]);
     // Filtrate keeps the unreacted AgNO3 (0.001 mol) — it did not precipitate.
     const agno3Filtrate = item(dst).contents.find((c) => c.compoundId === "agno3");
     expect(agno3Filtrate).toBeTruthy();
@@ -261,24 +265,22 @@ describe("workspace store: filtration (funnel)", () => {
     });
     const res = useWorkspace.getState().filter(src, dst);
     expect(res.ok).toBe(true);
-    expect(res.residueG ?? 0).toBe(0); // no engine precipitate here
+    expect(res.reaction).toBeUndefined();
     expect(item(src).contents.filter((c) => c.phase === "solid")).toHaveLength(1); // CaCO3 stays
     expect(liquidVolumeMl(item(src))).toBe(0);
     expect(liquidVolumeMl(item(dst))).toBeCloseTo(30, 5);
   });
 
-  it("refuses ambiguous precipitates honestly and changes nothing", () => {
+  it("separates the precipitate whichever chloride it came from", () => {
     const src = add("beaker");
     const dst = add("beaker");
     addSol(src, "agno3", 0.1, 10);
     addSol(src, "nacl", 0.1, 10);
-    addSol(src, "kcl", 0.1, 10); // second chloride source → ambiguous
-    const before = JSON.stringify(useWorkspace.getState().items);
+    addSol(src, "kcl", 0.1, 10); // a second source of chloride
     const res = useWorkspace.getState().filter(src, dst);
-    expect(res.ok).toBe(false);
-    expect(res.error).toContain("multiple sources of Cl");
-    expect(JSON.stringify(useWorkspace.getState().items)).toBe(before);
-    expect(useWorkspace.getState().items.find((i) => i.instanceId === src)!.residue).toBeUndefined();
+    expect(res.retainedSolidG).toBeCloseTo(0.1433, 4); // all of the silver
+    expect(item(src).contents.map((c) => c.compoundId)).toEqual(["formed:AgCl"]);
+    expect(item(dst).contents.map((c) => c.compoundId)).not.toContain("agno3");
   });
 
   it("rejects bad targets", () => {

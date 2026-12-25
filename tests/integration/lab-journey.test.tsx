@@ -23,10 +23,11 @@ vi.mock("next/navigation", () => ({
 
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { listSavedExperiments } from "@/services/storage";
+import { MODEL_VERSION } from "@/engines/chemistry/simulate";
 import LabPage from "@/app/lab/page";
 import ExperimentsPage from "@/app/experiments/page";
 import { ExperimentDetail } from "@/components/experiments/ExperimentDetail";
-import { useWorkspace } from "@/state/workspace-store";
+import { liquidVolumeMl, useWorkspace } from "@/state/workspace-store";
 import { useLabStore } from "@/state/lab-store";
 
 const wrap = (node: React.ReactNode) => <I18nProvider>{node}</I18nProvider>;
@@ -91,6 +92,12 @@ function addChemical(opts: {
   fireEvent.click(screen.getByTestId("add-substance"));
 }
 
+const contentIds = (instanceId: string) =>
+  useWorkspace
+    .getState()
+    .items.find((i) => i.instanceId === instanceId)!
+    .contents.map((c) => c.compoundId);
+
 beforeEach(() => {
   resetStores();
   push.mockClear();
@@ -123,11 +130,7 @@ describe("journey: place two containers → combine → engine result", () => {
       target: { value: b.instanceId },
     });
     fireEvent.click(screen.getByTestId("transfer-btn"));
-    await waitFor(() =>
-      expect(
-        useWorkspace.getState().items.find((i) => i.instanceId === b.instanceId)!.contents,
-      ).toHaveLength(2),
-    );
+    await waitFor(() => expect(contentIds(b.instanceId)).toEqual(["nacl", "h2o"]));
 
     // 5. Follow the mixture automatically; users should not need to find and
     // re-select the destination just to see whether a reaction occurred.
@@ -135,9 +138,9 @@ describe("journey: place two containers → combine → engine result", () => {
     expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
     expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
     // Balanced equation shown from the engine.
-    expect(await screen.findByText(/HCl \+ NaOH/)).toBeInTheDocument();
+    expect(await screen.findByTestId("raw-equation")).toHaveTextContent("HCl + NaOH");
     // Volume updated on the receiving container (50 + 50 = 100 mL).
-    expect(useWorkspace.getState().items[1].contents).toHaveLength(2);
+    expect(liquidVolumeMl(useWorkspace.getState().items[1])).toBe(100);
   });
 
   it("Try a reaction sets up two reactants and pouring shows the live result", async () => {
@@ -165,9 +168,7 @@ describe("journey: place two containers → combine → engine result", () => {
     expect(guide).toHaveTextContent("Read the live analysis");
     expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 7.00");
     expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
-    expect(
-      await within(screen.getByTestId("analysis-panel")).findByText(/HCl \+ NaOH/),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("raw-equation")).toHaveTextContent("HCl + NaOH");
 
     // Clearing the seeded vessels must also remove their setup-specific guide.
     fireEvent.click(screen.getByTestId("clear-lab"));
@@ -185,7 +186,7 @@ describe("journey: place two containers → combine → engine result", () => {
     expect(await screen.findByTestId("analysis-ph")).toHaveTextContent("pH = 0.41");
     expect(screen.getByTestId("analysis-status")).toHaveTextContent("validated");
     // Final temperature from the engine's adiabatic model: 36.3 °C.
-    expect(await screen.findByText("36.3 °C")).toBeInTheDocument();
+    expect(await screen.findByTestId("props-temp")).toHaveTextContent("36.3 °C");
     // H₂ gas volume ≈ 0.387 L.
     expect(await screen.findByText(/H₂ volume/)).toBeInTheDocument();
     expect(await screen.findByText("0.388 L")).toBeInTheDocument();
@@ -219,8 +220,8 @@ describe("journey: honest outcomes", () => {
 
     expect(await screen.findByTestId("analysis-status")).toHaveTextContent("validated");
     expect((await screen.findAllByText(/AgCl/)).length).toBeGreaterThan(0);
-    // 0.001 mol × 143.32 = 0.1433 g → shown in the calculated table.
-    expect(await screen.findByText("0.1433 g")).toBeInTheDocument();
+    // 0.001 mol × 143.32 = 0.1433 g → in the calculated table and in the vessel.
+    expect(await screen.findAllByText("0.1433 g")).toHaveLength(2);
     expect(await screen.findByText(/White precipitate forms/)).toBeInTheDocument();
   });
 
@@ -288,7 +289,7 @@ describe("journey: save → clear → reopen", () => {
     const record = records.find((s) => s.name === name);
     expect(record).toBeDefined();
     expect(record!.result?.ph?.value).toBeCloseTo(1, 6); // 0.1 M HCl
-    expect(record!.result?.modelProvenance.modelVersion).toBe("chem-sim/1.0.0");
+    expect(record!.result?.modelProvenance.modelVersion).toBe(MODEL_VERSION);
 
     // Clear the bench
     fireEvent.click(screen.getByTestId("clear-lab"));

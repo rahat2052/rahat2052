@@ -3,10 +3,17 @@
  * whatever this lab cannot represent is dropped or brought back within its
  * limits. An intact save comes back unchanged.
  */
-import type { LabContent, LabItem, LabWorkspace, OperationRecord, TitrationLog } from "@/domain/types";
+import type {
+  LabContent,
+  LabItem,
+  LabWorkspace,
+  OperationRecord,
+  ReactionRun,
+  TitrationLog,
+} from "@/domain/types";
 import { contentMoles } from "@/domain/chemical-management";
-import { COMPOUND_BY_ID } from "@/data/compounds";
 import { EQUIPMENT_BY_ID } from "@/data/equipment";
+import { resolveSpecies } from "@/engines/chemistry/species";
 import { AMBIENT_C, capacityOf, isEmpty, isUniform, liquidMl, mergeContents, stockMolarity, tidy } from "./contents";
 import { describeOperation } from "./describe";
 import { temperatureRange } from "./limits";
@@ -20,7 +27,7 @@ const within = (x: number, min: number, max: number, fallback: number) =>
 
 /** One entry, or nothing when it is not a positive amount of a known chemical. */
 function restoreEntry(saved: LabContent): LabContent[] {
-  const rec = COMPOUND_BY_ID[saved?.compoundId];
+  const rec = typeof saved?.compoundId === "string" ? resolveSpecies(saved.compoundId) : undefined;
   if (!rec || !saved.amount || !PHASES.has(saved.phase)) return [];
   const mol = contentMoles(saved, rec);
   if (!isPositive(mol)) return [];
@@ -30,6 +37,14 @@ function restoreEntry(saved: LabContent): LabContent[] {
   if (!isPositive(stockMolarity(entry))) delete entry.concentration;
   if (!isVolume(entry.volumeMl)) delete entry.volumeMl;
   return [entry];
+}
+
+/** The latest reaction, if everything that went into it can still be read. */
+function restoreRun(saved: ReactionRun | undefined): ReactionRun | undefined {
+  const input = (saved?.input ?? []).flatMap(restoreEntry);
+  if (!saved || input.length === 0 || input.length !== saved.input.length) return undefined;
+  const start = saved.startTemperatureC;
+  return Number.isFinite(start) && start >= 0 && start <= 100 ? { ...saved, input } : undefined;
 }
 
 /** More liquid than the vessel holds cannot be there. The amounts of substance are kept. */
@@ -58,6 +73,9 @@ function restoreItem(saved: LabItem, index: number): LabItem[] {
   if (residue.length > 0) item.residue = residue;
   else delete item.residue;
   if (isUniform(contents)) delete item.mixed;
+  const run = contents.length > 0 ? restoreRun(saved.run) : undefined;
+  if (run) item.run = run;
+  else delete item.run;
   return [item];
 }
 

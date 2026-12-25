@@ -17,7 +17,7 @@ _Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory opera
   assumptions, `outOfRange`; 25 °C, Kw = 1e-14, activity = 1.
 - `gas-laws.ts` — ideal gas solver (exactly 3 of P/V/n/T), unit conversion, STP helpers.
 - `simulate.ts` — `validateInput`, `runSimulation`, curated-registry matching,
-  per-reaction-type physics, `graphSeries`, `modelProvenance`, `MODEL_VERSION = chem-sim/1.0.0`.
+  per-reaction-type physics, `graphSeries`, `modelProvenance`, `MODEL_VERSION = chem-sim/1.1.0`.
 
 ### Bench engine (`src/engines/bench/`)
 - `contents.ts` — mass, volume, merging, splitting, mixing temperature, dissolving to the
@@ -125,7 +125,7 @@ _Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory opera
 ### Phase-6 visual feedback (scientific results → 2D visuals)
 - **`components/lab/ReactionEquation.tsx`** — enhanced balanced equation display with phase
   labels `(s)/(l)/(g)/(aq)` color-coded by phase, reaction-type badge, validation status, and
-  model provenance (`chemistry · chem-sim/1.0.0`). Raw equation accessible via sr-only span.
+  model provenance (e.g. `chemistry · chem-sim/1.1.0`). Raw equation accessible via sr-only span.
 - **`components/lab/MolecularViz.tsx`** — SVG molecular visualization for 12 small molecules
   (H₂O, CO₂, NH₃, HCl, NaCl, H₂, O₂, N₂, CH₄, SO₂, H₂SO₄). CPK-inspired element colors,
   bond-order rendering (single/double/triple). Only formulas with known structures are shown;
@@ -167,15 +167,21 @@ _Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory opera
 - **Quality gates**: `tsc --noEmit` clean, `eslint` 0 errors/0 warnings, 342/342 Vitest tests
   pass (316 existing + 26 new), production build succeeds (14 routes).
 
+### Working laboratory (2026-12-22)
+- `executeExperiment` carries out reactions in the container; adding, pouring, mixing, filtering
+  and titrating all use it. Root causes, changes and limitations: `PROJECT_PROGRESS.md`.
+- Side panels scroll inside themselves on desktop and are closable sheets on phones.
+
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npx vitest run` → **612/612** across 26 files (546 unit + 66 integration)
+- `npx vitest run` → **732/732** across 37 files (647 unit + 85 integration)
+- `npm run test:workflow` → 26/26 scenarios with real clicks and taps
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
-- Quality audit (`node scripts/phase7-audit.mjs`): 51/51 checks (responsive, touch, performance,
+- Quality audit (`node scripts/phase7-audit.mjs`): 52/52 checks (responsive, touch, performance,
   WCAG A/AA, errors, data consistency, security headers, report)
-- Browser journeys (`npm run test:browser`): 41/41 real-Chromium journeys green,
+- Browser journeys (`npm run test:browser`): 42/42 real-Chromium journeys green,
   zero console/page/request errors — includes a real **mouse drag** of bench equipment,
   the full place→add→pour→pH 7.00 workflow, honest no-reaction/precipitation checks,
   rule-engine precipitation (KI + Pb(NO₃)₂ → yellow PbI₂) and Na + HCl not-modeled,

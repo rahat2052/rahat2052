@@ -5,6 +5,10 @@
  *   Ca²⁺ + Cl⁻  → g = gcd(2,1) = 1 → nCat = 1/1, nAn = 2/1 → CaCl₂
  *   Al³⁺ + SO₄²⁻ → g = gcd(3,2) = 1 → nCat = 2,   nAn = 3 → Al₂(SO₄)₃
  * Polyatomic ions get parentheses when their count exceeds one.
+ *
+ * Two pairs do not follow the cation-first pattern and are written the way the
+ * inventory writes them, so a formed product is recognised as that chemical:
+ *   H⁺ + OH⁻ → H2O, and M⁺ + CH3COO⁻ → CH3COOM (CH3COONa, CH3COOH …).
  */
 import type { IonSpec } from "@/domain/types";
 
@@ -54,6 +58,11 @@ export function buildSaltFormula(cation: IonSpec, anion: IonSpec): SaltFormula |
   const g = gcd(catQ, anQ);
   const nCat = anQ / g;
   const nAn = catQ / g;
+
+  if (cation.sym === "H" && anion.sym === "OH") return { formula: "H2O", nCat: 1, nAn: 1 };
+  if (anion.sym === "CH3COO" && nCat === 1 && nAn === 1) {
+    return { formula: `CH3COO${cation.sym}`, nCat, nAn };
+  }
 
   const cat =
     nCat > 1 && POLYATOMIC.has(cation.sym)

@@ -7,8 +7,9 @@
  * Used by the centralized engine and by calculators (same code path).
  */
 import type { CalculatedQuantity } from "@/domain/types";
+import { MODEL_VERSION } from "./simulate";
 
-export const CONCENTRATION_MODEL_VERSION = "chem-sim/1.0.0";
+export const CONCENTRATION_MODEL_VERSION = MODEL_VERSION;
 
 export interface ConcentrationInput {
   /** Moles of solute (mol). Must be finite, >=0. */

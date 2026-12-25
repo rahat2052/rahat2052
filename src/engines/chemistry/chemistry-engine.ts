@@ -30,12 +30,13 @@ import type {
   LabItem,
   LabContent,
 } from "@/domain/types";
-import { COMPOUND_BY_ID } from "@/data/compounds";
 import { isContainer } from "@/data/equipment";
 
 // Core engine
 import { MODEL_VERSION, runSimulation, validateInput } from "./simulate";
 import { runSimulationCached, clearSimulationCache } from "./memo";
+import { executeExperiment } from "./execute";
+import { resolveSpecies } from "./species";
 import { balanceEquation, parseEquation, verifyBalance } from "./equation";
 import {
   limitingReagent,
@@ -153,6 +154,15 @@ export const ChemistryEngine = {
 
   validateInput,
 
+  // ── Execution: the contents react, and what is left is returned ─
+
+  /**
+   * Carry out every supported reaction between a container's contents and
+   * return the updated contents, temperature and released gases. The bench
+   * uses this whenever substances meet; `simulate*` above only evaluates.
+   */
+  execute: executeExperiment,
+
   // ── Chemical reaction detection ───────────────────────────────
 
   reactionDatabase: getReactionDatabase,
@@ -193,7 +203,7 @@ export const ChemistryEngine = {
     const molesByFormula: Record<string, number> = {};
     for (const item of items) {
       for (const c of item.contents) {
-        const rec = COMPOUND_BY_ID[c.compoundId];
+        const rec = resolveSpecies(c.compoundId);
         if (!rec) continue;
         molesByFormula[rec.formula] = (molesByFormula[rec.formula] ?? 0) + amountToMol(c);
       }
@@ -215,7 +225,7 @@ export const ChemistryEngine = {
   concentrationFromContainer(item: LabItem, compoundId: string) {
     const dissolved = item.contents.filter((c) => c.compoundId === compoundId && c.phase !== "solid");
     if (dissolved.length === 0) return { supported: false as const, reason: `No dissolved ${compoundId} in container — concentration cannot be reliably predicted.`, reasonBn: `পাত্রে দ্রবীভূত ${compoundId} নেই — ঘনমাত্রা অনুমান করা যায় না।` };
-    const rec = COMPOUND_BY_ID[compoundId];
+    const rec = resolveSpecies(compoundId);
     if (!rec) return { supported: false as const, reason: `Unknown ${compoundId}`, reasonBn: `অজানা ${compoundId}` };
     const moles = dissolved.reduce((sum, c) => sum + amountToMol(c), 0);
     return calculateConcentration({ moles, volumeL: liquidVolumeMl(item) / 1000 });

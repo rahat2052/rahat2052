@@ -5,8 +5,15 @@
  * assumptions, sources. Reads only from SimulationResult; contains no
  * chemistry logic of its own.
  */
-import type { SimulationResult } from "@/domain/types";
+import type { GraphSeries, SimulationResult } from "@/domain/types";
 import { useI18n, useL } from "@/i18n/I18nProvider";
+import {
+  engineLabelBn,
+  limitationBn,
+  methodBn,
+  reactionTypeBn,
+  validationStatusBn,
+} from "@/i18n/engine-text";
 import { reactionWhy } from "./why";
 import { particleRows } from "./particles";
 
@@ -15,6 +22,33 @@ function fmt(v: number): string {
   const abs = Math.abs(v);
   if (abs < 1e-4 || abs >= 1e6) return v.toExponential(3);
   return String(Math.round(v * 1e6) / 1e6);
+}
+
+/** Reactions that followed the headline one in the same mixture. */
+export function FurtherReactions({ results }: { results: SimulationResult[] }) {
+  const L = useL();
+  return (
+    <section className="panel p-4" aria-labelledby="further-h" data-testid="further-reactions">
+      <h3 id="further-h" className="label mb-2">
+        {L("Then, in the same mixture", "এরপর একই মিশ্রণে")}
+      </h3>
+      <ul className="space-y-3 text-sm">
+        {results.map((r, i) => (
+          <li key={i}>
+            <p className="font-mono font-semibold text-accent break-words">{r.balancedEquation}</p>
+            <p className="mt-0.5 font-mono text-xs text-text-muted">
+              {r.products.map((p) => `${p.formula}: ${fmt(p.moles)} mol`).join(" · ")}
+            </p>
+            <ul className="mt-1 space-y-0.5 text-text-muted">
+              {r.observations.map((o, j) => (
+                <li key={j}>{describeObservation(o, L)}</li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 export function AnalysisView({ result }: { result: SimulationResult | null }) {
@@ -32,7 +66,7 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
   const particles = particleRows(result);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" aria-live="polite">
       {/* Validation banner */}
       <div
         className={`panel p-4 border-l-4 ${
@@ -50,7 +84,9 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
               notModeled ? "badge-caution" : result.validationStatus === "validated" ? "badge-success" : "badge-accent"
             }`}
           >
-            {notModeled ? t("analysis.notModeled") : result.validationStatus}
+            {notModeled
+              ? t("analysis.notModeled")
+              : L(result.validationStatus, validationStatusBn(result.validationStatus))}
           </span>
           <span className="text-xs text-text-faint font-mono">
             {result.modelProvenance.engine} · {result.modelProvenance.modelVersion}
@@ -78,10 +114,16 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
           {result.reactionType && (
             <p className="mt-2 text-sm text-text-muted">
               <span className="label inline !mb-0">{t("analysis.reactionType")}:</span>{" "}
-              <span className="font-medium">{result.reactionType}</span>
+              <span className="font-medium">
+                {L(result.reactionType, reactionTypeBn(result.reactionType))}
+              </span>
             </p>
           )}
         </section>
+      )}
+
+      {result.followedBy && result.followedBy.length > 0 && (
+        <FurtherReactions results={result.followedBy} />
       )}
 
       {/* Why this happened — bilingual reading of the engine's own match (Phase-5) */}
@@ -103,7 +145,9 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
               {t("analysis.ph")}
             </h3>
             <p className="text-3xl font-black font-mono">{result.ph.value.toFixed(2)}</p>
-            <p className="mt-1 text-xs text-text-muted">{result.ph.method}</p>
+            <p className="mt-1 text-xs text-text-muted">
+              {L(result.ph.method, methodBn(result.ph.method))}
+            </p>
           </section>
         )}
         {result.temperatureC && (
@@ -112,7 +156,9 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
               {t("analysis.temperature")}
             </h3>
             <p className="text-3xl font-black font-mono">{result.temperatureC.value.toFixed(1)} °C</p>
-            <p className="mt-1 text-xs text-text-muted">{result.temperatureC.method}</p>
+            <p className="mt-1 text-xs text-text-muted">
+              {L(result.temperatureC.method, methodBn(result.temperatureC.method))}
+            </p>
           </section>
         )}
         {result.limitingReagent && (
@@ -145,7 +191,9 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
             <tbody>
               {result.calculated.map((c, i) => (
                 <tr key={i} className="border-b border-border/50 last:border-0">
-                  <td className="py-2 pr-3 text-text-muted">{c.label}</td>
+                  <td className="py-2 pr-3 text-text-muted">
+                    {L(c.label, engineLabelBn(c.label))}
+                  </td>
                   <td className="py-2 pr-3 font-mono font-semibold whitespace-nowrap">
                     {fmt(c.quantity.value)} {c.quantity.unit}
                   </td>
@@ -296,7 +344,7 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
                 >
                   {w.severity}
                 </span>
-                <span className="text-text-muted">{w.message}</span>
+                <span className="text-text-muted">{L(w.message, w.messageBn ?? w.message)}</span>
               </li>
             ))}
           </ul>
@@ -311,7 +359,7 @@ export function AnalysisView({ result }: { result: SimulationResult | null }) {
           </h3>
           <ul className="space-y-1.5 text-sm text-text-muted list-disc pl-5">
             {result.limitations.map((l, i) => (
-              <li key={i}>{l}</li>
+              <li key={i}>{L(l, limitationBn(l))}</li>
             ))}
           </ul>
         </section>
@@ -383,8 +431,8 @@ function describeObservation(
       );
     case "solid-dissolved":
       return L(
-        `Solid ${p.limiting ?? "reactant"} dissolves completely (it is the limiting reagent).`,
-        `কঠিন ${p.limiting ?? "বিকারক"} সম্পূর্ণ দ্রবীভূত হয় (এটিই সীমান্ত বিকারক)।`,
+        `Solid ${p.limiting ?? "reactant"} dissolves completely as it reacts.`,
+        `বিক্রিয়ার সঙ্গে সঙ্গে কঠিন ${p.limiting ?? "বিকারক"} সম্পূর্ণ দ্রবীভূত হয়।`,
       );
     case "solution-warm":
       return L(
@@ -401,32 +449,37 @@ function describeObservation(
   }
 }
 
-function MolesBarChart({
-  series,
-}: {
-  series: { points: Array<{ x: number; y: number }>; label: string; xLabel: string; yLabel: string };
-}) {
+/** Bar chart of the amounts left after the reaction, one bar per species. */
+function MolesBarChart({ series }: { series: GraphSeries }) {
   const max = Math.max(...series.points.map((p) => p.y), 1e-9);
+  const nameOf = (i: number) => series.points[i].label ?? `#${i + 1}`;
   return (
-    <div role="img" aria-label={`${series.label}: ${series.points.map((p, i) => `point ${i + 1} = ${p.y}`).join(", ")}`}>
-      <div className="flex items-end gap-3 h-40 px-2">
+    <div
+      role="img"
+      aria-label={`${series.label}: ${series.points.map((p, i) => `${nameOf(i)} = ${fmt(p.y)} mol`).join(", ")}`}
+    >
+      <div className="flex h-40 gap-3 px-2">
         {series.points.map((p, i) => (
-          <div key={i} className="flex flex-col items-center gap-1 flex-1 min-w-0">
-            <span className="text-[10px] font-mono text-text-muted truncate w-full text-center">
+          <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1">
+            <span className="w-full truncate text-center font-mono text-[10px] text-text-muted">
               {p.y < 0.001 && p.y > 0 ? p.y.toExponential(1) : p.y.toFixed(4)}
             </span>
-            <div
-              className="w-full max-w-[46px] rounded-t bg-accent/70 transition-all duration-500"
-              style={{ height: `${Math.max(2, (p.y / max) * 100)}%` }}
-            />
-            <span className="text-[10px] text-text-faint w-full text-center truncate" title={series.xLabel}>
-              #{i + 1}
+            {/* The bar's percentage height needs a box of known height. */}
+            <div className="flex min-h-0 w-full flex-1 items-end justify-center">
+              <div
+                className="w-full max-w-[46px] rounded-t bg-accent/70 transition-all duration-500"
+                style={{ height: `${(p.y / max) * 100}%`, minHeight: p.y > 0 ? 2 : 0 }}
+                data-testid="moles-bar"
+              />
+            </div>
+            <span className="w-full truncate text-center font-mono text-[10px] text-text-faint">
+              {nameOf(i)}
             </span>
           </div>
         ))}
       </div>
-      <p className="text-xs text-text-faint mt-2 text-center">
-        {series.yLabel} per species (1 = first reactant …) — {series.label}
+      <p className="mt-2 text-center text-xs text-text-faint">
+        {series.yLabel} — {series.label}
       </p>
     </div>
   );

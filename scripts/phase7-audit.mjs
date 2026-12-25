@@ -254,8 +254,10 @@ await step("S1-workflow", async () => {
   const conserved =
     volA0.startsWith("50 / 250") && volA1.startsWith("0 / 250") && volB1.startsWith("100 / 250");
   check("S1", "6. transfer A→B conserves volume", conserved, `A ${volA0}→${volA1}, B ${volB1}`);
-  const molRows = rowsB.filter((t) => /0\.005\s*mol/.test(t)).length;
-  check("S1", "6b. transfer conserves moles (both 0.005 mol rows in B)", molRows === 2,
+  // They react on contact: 0.005 mol HCl + 0.005 mol NaOH leave 0.005 mol NaCl.
+  const salt = rowsB.some((t) => t.startsWith("NaCl") && /0\.005\s*mol/.test(t));
+  const reagentLeft = rowsB.some((t) => /^(HCl|NaOH)/.test(t));
+  check("S1", "6b. contents updated (0.005 mol NaCl, no reagent left)", salt && !reagentLeft,
     `rows=${JSON.stringify(rowsB)}`);
 
   // 7. Mix substances — stirrer homogenises Beaker B.
@@ -585,10 +587,16 @@ await step("S6-errors", async () => {
   const r2 = await page.goto(`${BASE}/experiments/no-such-experiment`, { waitUntil: "load" });
   check("S6", "unknown experiment id → HTTP 404", r2.status() === 404, `status=${r2.status()}`);
 
-  // Report id: client-local data → honest in-page message.
-  await page.goto(`${BASE}/report/no-such-report`, { waitUntil: "networkidle0" });
+  // Malformed report id → REAL404 from the proxy (before the shell).
+  const r3 = await page.goto(`${BASE}/report/no-such-report`, { waitUntil: "load" });
+  check("S6", "malformed report id → HTTP 404", r3.status() === 404, `status=${r3.status()}`);
+
+  // Well-formed but absent id holds client-local data → honest in-page state.
+  await page.goto(`${BASE}/report/ws-00000000-0000-4000-8000-000000000000`, {
+    waitUntil: "networkidle0",
+  });
   await waitText("was not found in this browser");
-  check("S6", "unknown report id → honest missing state", true);
+  check("S6", "unknown well-formed report id → honest missing state", true);
 
   // Invalid inputs rejected with visible errors, state unchanged.
   await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
@@ -792,7 +800,7 @@ await step("S9-report", async () => {
       return {
         hasEquation: text.includes("HCl + NaOH → NaCl + H2O"),
         hasPh: text.includes("7.00"),
-        hasEngine: text.includes("chem-sim/1.0.0"),
+        hasEngine: /chem-sim\/\d+\.\d+\.\d+/.test(text),
         hollow: text.includes("No result stored"),
         hasVirtualBanner: text.includes("virtual") || text.includes("Virtual"),
         printRules,

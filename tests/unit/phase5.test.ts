@@ -62,8 +62,10 @@ describe("Phase-5 honest oxide guard", () => {
     expect(r.limitations.join(" ")).toContain("Oxide pathways are not implemented");
   });
 
-  it("CaO + water and CaO + HCl → not-modeled (they really react)", () => {
-    expect(runSimulation(inputOf("cao", "h2o")).validationStatus).toBe("not-modeled");
+  it("CaO + water slakes to Ca(OH)2; CaO + HCl stays not-modeled", () => {
+    const slaked = runSimulation(inputOf("cao", "h2o"));
+    expect(slaked.validationStatus).toBe("validated");
+    expect(slaked.balancedEquation).toMatch(/CaO.*H2O.*Ca\(OH\)2/);
     expect(runSimulation(inputOf("cao", "hcl")).validationStatus).toBe("not-modeled");
   });
 

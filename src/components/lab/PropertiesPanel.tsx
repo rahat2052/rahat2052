@@ -13,7 +13,6 @@ import type {
   LabContent,
   LabItem,
   LabOperation,
-  SimulationResult,
   SolidUnit,
 } from "@/domain/types";
 import { useI18n, useL } from "@/i18n/I18nProvider";
@@ -40,12 +39,15 @@ import { describeResult } from "@/engines/bench/describe";
 import { formatAmount, formatC, formatG, formatLimit, formatMl } from "@/engines/bench/format";
 import { dispenseModes, solutionLimit } from "@/engines/bench/limits";
 import { itemName } from "@/engines/bench/names";
+import { resolveSpecies } from "@/engines/chemistry/species";
+import type { ContainerView } from "@/state/container-view";
 import type { ActionResult } from "@/state/workspace-store";
 import { ContainerOperations, PourControls } from "./ContainerOperations";
 
 export interface PropertiesPanelProps {
   item: LabItem | null;
-  analysis: SimulationResult | null;
+  /** What the engine says about the container. */
+  view: ContainerView | null;
   /** Every other container on the bench: pour targets, or targets of a tool. */
   otherContainers: LabItem[];
   /** Latest chemical picked in the palette; `n` counts the picks, so the same one can be picked again. */
@@ -113,6 +115,8 @@ function AmountField<U extends string>({
           step="any"
           value={value}
           onChange={(e) => onValue(e.target.value)}
+          // A focused number field takes the mouse wheel as "one more, one less".
+          onWheel={(e) => e.currentTarget.blur()}
           data-testid={valueId}
         />
         <select
@@ -135,7 +139,7 @@ function AmountField<U extends string>({
 
 export function PropertiesPanel({
   item,
-  analysis,
+  view,
   otherContainers,
   pick,
   result,
@@ -221,6 +225,7 @@ export function PropertiesPanel({
   const volNow = liquidVolumeMl(item);
   const mass = massG(item);
   const container = isContainer(item.equipmentId);
+  const reading = view?.unmixed ? view.result : view?.live;
   const chem = chemId ? COMPOUND_BY_ID[chemId] : null;
   const toolTargetItem = container
     ? null
@@ -328,7 +333,7 @@ export function PropertiesPanel({
           <div className="rounded-lg bg-bg/60 border border-border p-2">
             <dt className="text-text-faint">{L("pH (engine)", "pH (ইঞ্জিন)")}</dt>
             <dd className="font-mono text-sky-300" data-testid="props-ph">
-              {analysis?.ph ? analysis.ph.value.toFixed(2) : "—"}
+              {reading?.ph ? reading.ph.value.toFixed(2) : "—"}
             </dd>
           </div>
         </dl>
@@ -343,7 +348,7 @@ export function PropertiesPanel({
         {container && (
           <section aria-labelledby="contents-h">
             <h3 id="contents-h" className="label mb-1.5">
-              {L("Contents (before any reaction)", "উপাদান (বিক্রিয়ার আগে)")}
+              {L("Contents", "উপাদান")}
             </h3>
             {item.contents.length === 0 && (item.residue ?? []).length === 0 ? (
               <p className="text-xs text-text-faint">{L("Empty.", "খালি।")}</p>
@@ -353,7 +358,7 @@ export function PropertiesPanel({
               <>
               <ul className="flex flex-col gap-1" data-testid="props-contents">
                 {item.contents.map((c, index) => {
-                  const rec = COMPOUND_BY_ID[c.compoundId];
+                  const rec = resolveSpecies(c.compoundId);
                   const now = currentMolarity(item.contents, c);
                   const stock = stockMolarity(c);
                   const diluted = now !== null && stock !== null && formatAmount(stock) !== formatAmount(now);
@@ -371,10 +376,14 @@ export function PropertiesPanel({
                       </span>
                       <span className="block text-[11px] text-text-faint">
                         {c.phase === "solid"
-                          ? L("undissolved solid", "অদ্রবীভূত কঠিন")
+                          ? c.precipitate
+                            ? L("solid formed by a reaction", "বিক্রিয়ায় উৎপন্ন কঠিন")
+                            : L("undissolved solid", "অদ্রবীভূত কঠিন")
                           : now !== null
                             ? L(`${formatAmount(now)} M in this liquid`, `এই তরলে ${formatAmount(now)} M`)
-                            : L("pure liquid", "বিশুদ্ধ তরল")}
+                            : c.compoundId === "h2o" && item.contents.length > 1
+                              ? L("solvent", "দ্রাবক")
+                              : L("pure liquid", "বিশুদ্ধ তরল")}
                         {diluted && L(` · added as ${formatAmount(stock)} M`, ` · ${formatAmount(stock)} M হিসেবে যোগ করা হয়েছে`)}
                       </span>
                     </li>
@@ -386,7 +395,7 @@ export function PropertiesPanel({
                 {compoundTotals(item.contents)
                   .map(
                     ({ compoundId, mol, massG: grams }) =>
-                      `${COMPOUND_BY_ID[compoundId]?.formula ?? compoundId} ${formatAmount(mol)} mol (${formatAmount(grams)} g)`,
+                      `${resolveSpecies(compoundId)?.formula ?? compoundId} ${formatAmount(mol)} mol (${formatAmount(grams)} g)`,
                   )
                   .join(" · ")}
               </p>
@@ -418,7 +427,7 @@ export function PropertiesPanel({
                   data-testid="mix-state"
                 >
                   {item.mixed
-                    ? L("Stirred, evenly mixed.", "নাড়া হয়েছে, সমানভাবে মিশ্রিত।")
+                    ? L("The liquid is evenly mixed.", "তরলটি সমানভাবে মিশ্রিত।")
                     : L(
                         "Not stirred yet. The analysis assumes an even mixture.",
                         "এখনো নাড়া হয়নি। বিশ্লেষণে সমান মিশ্রণ ধরা হয়।",
@@ -699,8 +708,8 @@ export function PropertiesPanel({
                 </button>
                 <p className="mt-1 text-[10px] text-text-faint">
                   {L(
-                    "Liquid passes to the receiving flask; the engine's precipitate stays as residue in the source.",
-                    "তরল গ্রহণকারী পাত্রে চলে যায়; ইঞ্জিনের অবক্ষেপ উৎসে অবশিষ্ট হয়ে থাকে।",
+                    "Liquid and what is dissolved in it pass to the receiving flask. Solids, such as a precipitate, stay in the source.",
+                    "তরল ও তাতে দ্রবীভূত সবকিছু গ্রহণকারী পাত্রে যায়। অবক্ষেপের মতো কঠিন পদার্থ উৎসে থেকে যায়।",
                   )}
                 </p>
               </>

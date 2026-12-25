@@ -5,43 +5,8 @@
  *
  *   node scripts/browser-journeys.mjs   (needs `next start -p 3100`)
  */
-import chromium from "@sparticuz/chromium";
-import puppeteer from "puppeteer-core";
 import fs from "node:fs";
-import zlib from "node:zlib";
-import { execSync } from "node:child_process";
-
-/**
- * @sparticuz/chromium bundles Amazon Linux NSS libs for serverless hosts;
- * on minimal Linux containers they may be missing system-wide. Extract the
- * bundled copies and prepend them to LD_LIBRARY_PATH when needed.
- */
-function ensureChromiumLibs(execPath) {
-  let missing = true;
-  try {
-    const out = execSync(`ldd "${execPath}" 2>/dev/null | grep -c "not found" || true`)
-      .toString()
-      .trim();
-    missing = out !== "0";
-  } catch {
-    missing = false; // no ldd → not Linux, assume system libs are fine
-  }
-  if (!missing) return;
-  const libDir = "/tmp/uvslab-chromium-libs";
-  if (!fs.existsSync(`${libDir}/lib/libnspr4.so`)) {
-    fs.mkdirSync(libDir, { recursive: true });
-    const tar = zlib.brotliDecompressSync(
-      fs.readFileSync(
-        new URL("../node_modules/@sparticuz/chromium/bin/al2023.tar.br", import.meta.url),
-      ),
-    );
-    fs.writeFileSync(`${libDir}/al2023.tar`, tar);
-    execSync(`tar -xf ${libDir}/al2023.tar -C ${libDir}`);
-  }
-  process.env.LD_LIBRARY_PATH = [`${libDir}/lib`, process.env.LD_LIBRARY_PATH]
-    .filter(Boolean)
-    .join(":");
-}
+import { launchBrowser } from "./browser.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3100";
 const SHOTS = ".browser-shots";
@@ -50,15 +15,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const issues = [];
 let currentStepName = "setup";
 
-const executablePath = await chromium.executablePath();
-ensureChromiumLibs(executablePath);
-
-const browser = await puppeteer.launch({
-  args: [...chromium.args, "--no-sandbox"],
-  executablePath,
-  headless: true,
-  defaultViewport: { width: 1280, height: 900 },
-});
+const browser = await launchBrowser({ width: 1280, height: 900 });
 
 const page = await browser.newPage();
 
@@ -338,6 +295,41 @@ await step("08-periodic", async () => {
     () => document.querySelectorAll('[role="gridcell"], [role="button"][aria-label]').length,
   );
   if (cells < 100) throw new Error(`only ${cells} element cells rendered`);
+
+  // Roving tabindex (APG grid): exactly ONE cell in the tab order, and
+  // arrow keys move focus instead of Tab-ing through all 118 buttons.
+  const roving = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('[role="gridcell"]')];
+    return {
+      total: all.length,
+      tabbable: all.filter((c) => c.getAttribute("tabindex") === "0").length,
+    };
+  });
+  if (roving.total !== 118 || roving.tabbable !== 1) {
+    throw new Error(`roving tabindex broken: ${JSON.stringify(roving)}`);
+  }
+  const activeZ = () =>
+    page.evaluate(() => document.activeElement?.getAttribute("data-el-z") ?? null);
+  await page.evaluate(() =>
+    document.querySelector('[role="gridcell"][tabindex="0"]')?.focus(),
+  );
+  if ((await activeZ()) !== "1") throw new Error(`grid should start on H, got z=${await activeZ()}`);
+  await page.keyboard.press("ArrowRight"); // H → He (across the row gap)
+  if ((await activeZ()) !== "2") throw new Error(`ArrowRight → z=${await activeZ()}, expected He`);
+  await page.keyboard.press("ArrowDown"); // He → Ne (same column)
+  if ((await activeZ()) !== "10") throw new Error(`ArrowDown → z=${await activeZ()}, expected Ne`);
+  await page.keyboard.press("ArrowLeft"); // Ne → F
+  if ((await activeZ()) !== "9") throw new Error(`ArrowLeft → z=${await activeZ()}, expected F`);
+  await page.keyboard.press("Home"); // start of the row → Li
+  if ((await activeZ()) !== "3") throw new Error(`Home → z=${await activeZ()}, expected Li`);
+  await page.keyboard.press("Enter"); // activate the focused cell
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[aria-selected="true"]')?.getAttribute("data-el-z") === "3",
+    { timeout: 3000 },
+  );
+  await waitText("Lithium"); // detail panel opened for the focused element
+  await page.screenshot({ path: `${SHOTS}/08-periodic-keyboard.png` });
 });
 
 await step("09-calculators", async () => {
@@ -424,7 +416,7 @@ await step("11-locale-persists", async () => {
   // Phase-6 overview and analysis tabs each have their own empty-state copy.
   await waitText("এখনো কোনো ফলাফল নেই।"); // overview empty state
   await clickTestId("tab-analysis");
-  await waitText("ফলাফলের জন্য পরীক্ষণ চালান।"); // analysis-tab empty state (lab.noResult)
+  await waitText("ফলাফল দেখতে এই পাত্রে একটি পদার্থ যোগ করুন।"); // analysis-tab empty state (lab.noResult)
   // back to English for later runs (header toggle shows "EN" / "বাংলা")
   await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
   await page.evaluate(() => {
@@ -815,18 +807,18 @@ await step("19-filtration-residue", async () => {
   await selectOption("filter-source", "Beaker A");
   await selectOption("filter-target", "Beaker B");
   await clickTestId("filter-btn");
-  await waitText("residue 0.143 g");
+  await waitText("0.143 g of undissolved solid stayed behind");
 
-  // Source keeps the engine's precipitate as residue; liquid is gone.
+  // Source keeps the precipitate; liquid is gone.
   await selectVesselAt("bench-item-beaker", 0);
-  await waitText("residue (filtered)");
+  await waitText("solid formed by a reaction");
   await waitText("V = 0 mL");
   const srcSolid = await page.evaluate(() => {
     const svg = document.querySelectorAll('[data-testid="bench-item-beaker"] svg')[0];
     const el = svg?.querySelector('[data-testid="vessel-solids"]');
     return el ? el.getAttribute("data-mass-g") : null;
   });
-  if (srcSolid !== "0.143") throw new Error(`source residue mass: ${srcSolid}`);
+  if (srcSolid !== "0.1433") throw new Error(`mass of the solid in the source: ${srcSolid}`);
 
   // Receiving vessel: clear filtrate — no precipitate, ions deducted.
   await selectVesselAt("bench-item-beaker", 1);
@@ -1634,14 +1626,14 @@ await step("39-analysis-follows-every-pour", async () => {
   await clickTestId("props-repeat");
   await expectText("props-info", "Poured 10 mL");
 
-  // The overview is about the flask as it is now: 2 mmol AgCl = 0.287 g.
+  // The overview is about the flask as it is now: 2 mmol AgCl = 0.2866 g.
   await selectVesselAt("bench-item-conical-flask", 0);
   await expectText("result-calculated", "0.2866");
   const layer = await page.$eval(
     '[data-testid="bench-item-conical-flask"] [data-testid="precipitate-layer"]',
     (el) => Number(el.dataset.massG),
   );
-  if (layer !== 0.287) throw new Error(`the bench shows ${layer} g of precipitate, expected 0.287`);
+  if (layer !== 0.2866) throw new Error(`the bench shows ${layer} g of precipitate, expected 0.2866`);
 
   // The history has one line per pour, newest first, with the amount readable.
   await clickTestId("tab-history");
@@ -1717,6 +1709,48 @@ await step("41-vessels-stand-apart-on-every-screen", async () => {
     if (problems.length > 0) throw new Error(`${width}×${height}: ${problems.join("; ")}`);
   }
   await page.setViewport({ width: 1280, height: 900 });
+});
+
+await step("42-share-bench-roundtrip", async () => {
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });
+  // This journey drives English labels whatever the previous step left.
+  const langNow = await page.evaluate(() => document.documentElement.lang);
+  if (langNow === "bn") {
+    await page.evaluate(() => {
+      const el = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent.trim() === "EN",
+      );
+      if (!el) throw new Error("EN language toggle not found");
+      el.click();
+    });
+    await page.waitForFunction(() => document.documentElement.lang === "en", { timeout: 5000 });
+  }
+  await clickButton("Quick start");
+  await waitText("Beaker A");
+  // Copy link encodes the live bench into the URL hash (no account needed).
+  await clickTestId("share-lab");
+  await page.waitForFunction(() => location.hash.startsWith("#w="), { timeout: 5000 });
+  const status = await page.evaluate(
+    () => document.querySelector('[data-testid="save-status"]')?.innerText ?? "",
+  );
+  if (!status.includes("Link copied.") && !status.includes("#w=")) {
+    throw new Error(`share status missing: ${JSON.stringify(status)}`);
+  }
+  const href = await page.evaluate(() => location.href);
+  // Simulate a fresh visitor: a fragment-only goto would be same-document
+  // (no reload), so leave the route first and open the link for real.
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
+  await page.goto(href, { waitUntil: "networkidle0" });
+  await waitText("Beaker A");
+  const restored = await page.evaluate(() => ({
+    items: document.querySelectorAll('[data-testid^="bench-item-"]').length,
+    hash: location.hash,
+  }));
+  if (restored.items < 1 || !restored.hash.startsWith("#w=")) {
+    throw new Error(`share roundtrip failed: ${JSON.stringify(restored)}`);
+  }
+  await page.screenshot({ path: `${SHOTS}/42-share-roundtrip.png` });
 });
 
 fs.writeFileSync(`${SHOTS}/issues.json`, JSON.stringify(issues, null, 2));

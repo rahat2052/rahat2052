@@ -1,6 +1,6 @@
 # SCIENTIFIC VALIDATION — UVSL Chemistry Engine
 
-**Model version:** `chem-sim/1.0.0` (exported as `MODEL_VERSION` from
+**Model version:** `chem-sim/1.1.0` (exported as `MODEL_VERSION` from
 `src/engines/chemistry/simulate.ts`, embedded in every stored result as
 `modelProvenance.modelVersion` and displayed in the lab toolbar and reports).
 **Audit date:** 2026-12-22 (Phase 7).
@@ -38,7 +38,7 @@ Beaker B, stirred to homogeneity:
 - Balanced equation rendered: **HCl + NaOH → NaCl + H₂O**
 - pH outcome: **7.00** (neutralisation of equal molar strong acid/base)
 - Status: **`validated`** (curated reaction)
-- Stored report shows equation + pH + `chem-sim/1.0.0` provenance; report is
+- Stored report shows equation + pH + `chem-sim/1.1.0` provenance; report is
   **not** hollow ("No result stored" absent).
 
 Additional verified reaction paths (browser journeys): precipitation rule
@@ -53,7 +53,8 @@ water outside the curated set).
 | Check | Result | Evidence |
 |---|---|---|
 | Volume conservation across transfer (A 50 → 0 mL, B 50 → 100 mL) | ✅ exact | audit S1.6 |
-| Mole conservation across transfer (both species remain 0.005 mol in B) | ✅ exact | audit S1.6b |
+| Mole conservation when poured together (0.005 mol HCl + 0.005 mol NaOH → 0.005 mol NaCl in B) | ✅ exact | audit S1.6b |
+| Every element conserved over all 2,278 pairs and 3,000 random mixtures | ✅ | `tests/unit/execute-invariants.test.ts` |
 | Mass accounting for solids (g / mmol → mol conversion) | ✅ | `tests/unit/phase7-audit.test.ts` |
 | Solid merge preserves both components (no data loss) | ✅ | same |
 | Save → reload roundtrip byte-identical contents | ✅ | audit S7 |
@@ -88,7 +89,7 @@ water outside the curated set).
 - **No physics or biology engines** (see `REMAINING_LIMITATIONS.md`).
 
 These boundaries are surfaced to users in the UI (engine badge
-`chem-sim/1.0.0 · 2D`, "Deterministic engine — every number is computed,
+`chem-sim/1.1.0 · 2D`, "Deterministic engine — every number is computed,
 never guessed") rather than hidden.
 
 ## 7. Verification artifacts
@@ -99,6 +100,6 @@ never guessed") rather than hidden.
   unknown report ids render an honest missing state.
 - `tests/integration/lab-journey.test.tsx` — save journey asserts stored
   `result.ph.value ≈ 1.00` and `modelProvenance.modelVersion ===
-  "chem-sim/1.0.0"`.
+  MODEL_VERSION`.
 - `.browser-shots/phase7-audit.json` — S1/S9 machine-checked outcomes
   (equation, pH, provenance, conservation rows).

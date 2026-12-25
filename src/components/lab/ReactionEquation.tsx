@@ -69,6 +69,12 @@ function stripPhase(token: string): string {
   return token.replace(/\s*\((s|l|g|aq)\)\s*$/, "").trim();
 }
 
+/** Separate the stoichiometric coefficient from the formula ("2NaOH"). */
+function splitCoefficient(token: string): { coefficient: string; formula: string } {
+  const m = token.match(/^(\d+)\s*(.+)$/);
+  return m ? { coefficient: m[1], formula: m[2] } : { coefficient: "", formula: token };
+}
+
 export interface ReactionEquationProps {
   result: SimulationResult;
 }
@@ -89,9 +95,9 @@ export function ReactionEquation({ result }: ReactionEquationProps) {
   const productPhases = new Map(result.products.map((p) => [p.formula, p.phase]));
 
   const renderSpecies = (token: string, side: "reactant" | "product") => {
-    const clean = stripPhase(token);
-    const phase = extractPhase(token) ?? (side === "product" ? productPhases.get(clean) ?? null : null);
-    const isProduct = productFormulas.has(clean);
+    const { coefficient, formula } = splitCoefficient(stripPhase(token));
+    const phase = extractPhase(token) ?? (side === "product" ? productPhases.get(formula) ?? null : null);
+    const isProduct = productFormulas.has(formula);
     const phaseClass = phase ? PHASE_STYLE[phase] : "";
 
     return (
@@ -108,7 +114,8 @@ export function ReactionEquation({ result }: ReactionEquationProps) {
         }
       >
         <span className="font-mono font-bold">
-          {superscript(subscript(clean))}
+          {coefficient}
+          {superscript(subscript(formula))}
         </span>
         {phase && (
           <span className={`text-[10px] font-mono ${phaseClass} opacity-80`}>
@@ -121,6 +128,7 @@ export function ReactionEquation({ result }: ReactionEquationProps) {
 
   const typeLabel: Record<string, string> = {
     "acid-base-neutralization": L("Acid–Base Neutralization", "অ্যাসিড–ক্ষার প্রশমন"),
+    "acid-displacement": L("Acid Displacement", "অ্যাসিড প্রতিস্থাপন"),
     precipitation: L("Precipitation", "অবক্ষেপণ"),
     "metal-acid": L("Metal + Acid", "ধাতু + অ্যাসিড"),
     "single-displacement": L("Single Displacement", "একক প্রতিস্থাপন"),

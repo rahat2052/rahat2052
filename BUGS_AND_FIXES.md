@@ -239,3 +239,52 @@ audit scripts themselves) are listed separately at the end.
 | `npm run test:browser` | ✅ 23/23, 0 issues |
 | `node scripts/phase7-audit.mjs` | ✅ **51/51 checks, 0 console/page errors, exit 0** |
 | `npm audit` | ✅ 0 vulnerabilities |
+
+## I. Post-merge hardening round (branch `arena/52791834-rahat2052`)
+
+Defects and gaps found after every phase was merged into `main`.
+
+### BUG-24 — Desktop nav `aria-label` violated WCAG 2.5.3 (severity: medium)
+- **Where:** SiteHeader desktop links (introduced by PR #20):
+  `aria-label="Experiment Library"` while the visible text was "Experiments"
+  (same mismatch for Chemical Explorer / Chemicals). axe
+  `label-content-name-mismatch` (serious) on all 9 audited routes.
+- **Fix:** removed the redundant `aria-label` — the visible short label is
+  the accessible name (the Phase-7 name-from-visible-text rule). Audit S5 is
+  clean again.
+
+### BUG-25 — Share link did nothing when pasted into an open lab tab (severity: medium)
+- **Where:** `src/app/lab/page.tsx` share restore ran only on mount. A
+  fragment-only navigation is *same-document* (no remount), so pasting a
+  `#w=…` link into an already-open `/lab` tab never restored the bench.
+- **Fix:** a `hashchange` listener applies the share payload, with a ref
+  guard so the hash the "Copy link" button writes for the *current* bench is
+  ignored (clicking Copy can no longer reload/reset the workspace under the
+  user). Covered by 3 integration tests (`share-restore.test.tsx`) + J-42.
+
+### BUG-26 — Malformed report ids never returned HTTP 404 (severity: low)
+- **Where:** `/report/[id]` answered 200 for every id, including junk like
+  `no-such-report`. Browser-local data cannot be validated, but the id
+  *shape* can be.
+- **Fix:** `src/proxy.ts` rewrites ids that are not `exp-`/`ws-` shaped to
+  the real 404 route before the shell starts; well-formed-but-unknown ids
+  keep the honest in-page "not found in this browser" state. Audit S6 now
+  asserts **both** paths.
+
+### G7. Test-script mechanics (not product defects)
+- Journey 42 initially failed because `page.goto` to the same path with only
+  a hash difference is a **same-document** navigation (no reload, no mount).
+  The journey now leaves the route first (`/`) before opening the share
+  link, which is also what a fresh visitor does.
+
+### Verification after the round
+
+| Suite | Result |
+|---|---|
+| `npm run typecheck` | ✅ 0 errors |
+| `npm run lint` | ✅ 0 errors, 0 warnings |
+| `npx vitest run` | ✅ **716/716** (36 files) |
+| `npm run build` | ✅ 14 routes |
+| `npm run test:browser` | ✅ **42/42, 0 issues** |
+| `node scripts/phase7-audit.mjs` | ✅ **52/52 checks, 0 console/page errors, exit 0** |
+| `npm audit` | ✅ 0 vulnerabilities |

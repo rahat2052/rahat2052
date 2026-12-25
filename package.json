@@ -10,7 +10,8 @@
     "test": "vitest run tests/unit/",
     "test:watch": "vitest tests/unit/",
     "typecheck": "tsc --noEmit",
-    "test:browser": "node scripts/browser-journeys.mjs"
+    "test:browser": "node scripts/browser-journeys.mjs",
+    "test:workflow": "node scripts/workflow-e2e.mjs"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-bengali": "^5.3.1",

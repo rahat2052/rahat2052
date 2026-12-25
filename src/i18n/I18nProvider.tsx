@@ -93,7 +93,7 @@ const en = {
   "lab.capacityFull": "Capacity reached",
   "lab.bench": "Laboratory bench",
   "lab.results": "Results",
-  "lab.noResult": "Run the experiment to see results.",
+  "lab.noResult": "Add a substance to this container to see results.",
   "lab.guide": "Guided steps",
   "lab.quiz": "Check your understanding",
 
@@ -136,6 +136,10 @@ const en = {
   "periodic.phase": "Phase at25 °C",
   "periodic.unavailable": "not available",
   "periodic.noneFound": "No elements match your search.",
+  "periodic.kbdHint":
+    "Keyboard navigation: use the arrow keys to move between elements, Home and End to jump within a row, and Enter to open the details. Hold Control with Home or End to jump to the first or last element.",
+  "periodic.clickHint": "Click an element for details.",
+  "periodic.matchCount": "{n} / {total} match",
 
   "chemicals.title": "Chemical Explorer",
   "chemicals.search": "Search chemicals by name, formula, or synonym",
@@ -310,7 +314,7 @@ const bn: Partial<Record<TranslationKey, string>> = {
   "lab.capacityFull": "ধারণক্ষমতা পূর্ণ",
   "lab.bench": "ল্যাবরেটরি বেঞ্চ",
   "lab.results": "ফলাফল",
-  "lab.noResult": "ফলাফলের জন্য পরীক্ষণ চালান।",
+  "lab.noResult": "ফলাফল দেখতে এই পাত্রে একটি পদার্থ যোগ করুন।",
   "lab.guide": "নির্দেশিত ধাপ",
   "lab.quiz": "নিজেকে যাচাই করুন",
 
@@ -352,6 +356,10 @@ const bn: Partial<Record<TranslationKey, string>> = {
   "periodic.phase": "২৫° সে.-এ পদার্থের অবস্থা",
   "periodic.unavailable": "তথ্য নেই",
   "periodic.noneFound": "কোনো মৌল মেলেনি।",
+  "periodic.kbdHint":
+    "কীবোর্ড নেভিগেশন: মৌলগুলোর মধ্যে যেতে তীরচিহ্ন ব্যবহার করুন, সারির ভেতরে যেতে Home ও End, আর বিস্তারিত খুলতে Enter চাপুন। প্রথম বা শেষ মৌলে যেতে Control সহ Home বা End চাপুন।",
+  "periodic.clickHint": "বিস্তারিত দেখতে একটি মৌলে ক্লিক করুন।",
+  "periodic.matchCount": "{n} / {total} মিল",
 
   "chemicals.title": "রাসায়নিক অন্বেষক",
   "chemicals.search": "নাম, সূত্র বা সমার্থক নাম দিয়ে খুঁজুন",

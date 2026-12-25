@@ -12,6 +12,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { ReportView } from "@/components/report/ReportView";
+import { MODEL_VERSION } from "@/engines/chemistry/simulate";
 import { saveExperiment } from "@/services/storage";
 import type { SavedExperiment } from "@/domain/types";
 
@@ -54,7 +55,7 @@ describe("Phase 7 audit: printable report", () => {
     expect((await screen.findAllByText(/1\.00/)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/No result stored/)).not.toBeInTheDocument();
     expect(
-      (await screen.findAllByText(/chem-sim\/1\.0.0/)).length,
+      (await screen.findAllByText(new RegExp(MODEL_VERSION))).length,
     ).toBeGreaterThan(0);
     cleanup();
   });

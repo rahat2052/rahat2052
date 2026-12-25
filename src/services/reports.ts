@@ -5,6 +5,7 @@
  */
 import type { LabReport, SavedExperiment, SimulationResult } from "@/domain/types";
 import type { Locale } from "@/i18n/I18nProvider";
+import { resolveSpecies } from "@/engines/chemistry/species";
 import { newId } from "./storage";
 
 function fmt(v: number): string {
@@ -22,6 +23,8 @@ export function buildReportSections(
 ): LabReport["sections"] {
   const bn = locale === "bn";
   const sections: LabReport["sections"] = [];
+  const followUps = result.followedBy ?? [];
+  const observations = [result, ...followUps].flatMap((r) => r.observations);
 
   sections.push({
     heading: bn ? "পরীক্ষণ" : "Experiment",
@@ -30,12 +33,13 @@ export function buildReportSections(
 
   sections.push({
     heading: bn ? "সমতুল্য সমীকরণ" : "Balanced equation",
-    body: result.balancedEquation ?? "—",
+    body: [result.balancedEquation ?? "—", ...followUps.map((r) => r.balancedEquation)].join("\n"),
   });
 
   const inputLines = result.input.substances.map((s) => {
     const conc = s.concentration ? ` @ ${s.concentration.value} ${s.concentration.unit}` : "";
-    return `• ${s.compoundId}: ${s.amount.value} ${s.amount.unit}${conc} (${s.phase})`;
+    const name = resolveSpecies(s.compoundId)?.formula ?? s.compoundId;
+    return `• ${name}: ${fmt(s.amount.value)} ${s.amount.unit}${conc} (${s.phase})`;
   });
   inputLines.push(`${bn ? "তাপমাত্রা" : "Temperature"}: ${result.input.temperatureC} °C`);
   if (result.input.totalVolumeMl !== undefined) {
@@ -49,7 +53,8 @@ export function buildReportSections(
   if (result.calculated.length > 0) {
     sections.push({
       heading: bn ? "গণনাকৃত মান" : "Calculated quantities",
-      body: result.calculated
+      body: [result, ...followUps]
+        .flatMap((r) => r.calculated)
         .map(
           (c) =>
             `• ${c.label}: ${fmt(c.quantity.value)} ${c.quantity.unit}` +
@@ -89,10 +94,10 @@ export function buildReportSections(
     });
   }
 
-  if (result.observations.length > 0) {
+  if (observations.length > 0) {
     sections.push({
       heading: bn ? "পর্যবেক্ষণ" : "Observations",
-      body: result.observations.map((o) => `• ${describeObservation(o)}`).join("\n"),
+      body: observations.map((o) => `• ${describeObservation(o)}`).join("\n"),
     });
   }
 
@@ -147,7 +152,7 @@ function describeObservation(o: { key: string; params?: Record<string, number | 
     case "color-unchanged":
       return "Solution remains colourless — all dissolved species are colourless.";
     case "solid-dissolved":
-      return `Solid ${o.params?.limiting ?? "reactant"} dissolves completely (limiting reagent).`;
+      return `Solid ${o.params?.limiting ?? "reactant"} dissolves completely as it reacts.`;
     case "solution-warm":
       return "Solution feels warm (exothermic reaction).";
     case "color-change":

@@ -8,8 +8,9 @@
 import { COMPOUND_BY_ID } from "@/data/compounds";
 import { KSP_TABLE } from "./rules/data";
 import type { CalculatedQuantity } from "@/domain/types";
+import { MODEL_VERSION } from "./simulate";
 
-export const SOLUBILITY_MODEL_VERSION = "chem-sim/1.0.0";
+export const SOLUBILITY_MODEL_VERSION = MODEL_VERSION;
 
 export interface SolubilityQuery {
   compoundId: string;

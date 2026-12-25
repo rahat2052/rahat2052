@@ -273,7 +273,9 @@ describe("saving and loading", () => {
     const b = st().addEquipment("beaker");
     run({ kind: "transfer", fromId: "old", toId: b, volumeMl: 20 });
     expect(liquidVolumeMl(item("old"))).toBe(80);
-    expect(item(b).contents.map((c) => c.amount.value)).toEqual([0.001, 0.001]);
+    // The acid and base of the old bench react as they are poured together.
+    expect(item(b).contents.map((c) => c.compoundId)).toEqual(["nacl", "h2o"]);
+    expect(item(b).contents[0].amount.value).toBeCloseTo(0.001, 12);
   });
 });
 

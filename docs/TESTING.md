@@ -5,9 +5,11 @@
 | Layer | Tool | What it guards |
 | --- | --- | --- |
 | Scientific unit tests | vitest + jsdom | Engine math, parser edge cases, seven tutorial seeds, particle schematic counts, and honesty paths |
+| Execution tests | vitest | What a container holds after substances meet, with hand-worked amounts; conservation of every element over all pairs and random mixtures |
 | Persistence tests | vitest + **fake-indexeddb** | Real-IndexedDB behavior (jsdom has none — see the in-line-key incident below) |
 | Interaction tests | vitest + @testing-library/react | Full workbench journeys in jsdom: place → add chemicals → transfer → engine results → honest no-reaction/precipitation/gas/indicator → undo/redo → save → reopen → report → tutorial seeding → calculators |
-| **Browser journeys** | puppeteer-core + @sparticuz/chromium | Hydration, console/page errors, failed requests, and 41 real journeys against the production build, with screenshots |
+| **Browser journeys** | puppeteer-core + @sparticuz/chromium | Hydration, console/page errors, failed requests, and 42 real journeys against the production build, with screenshots |
+| **Workflow with real presses** | puppeteer-core + @sparticuz/chromium | The learner's path at laptop and phone size: every press goes to where the control is drawn, so a covered or unreachable control fails |
 | Type safety | `tsc --noEmit` | Domain contracts across engine/store/UI |
 | Lint | eslint (next config) | React hooks rules, unused code, code hygiene |
 | Production build | `next build` | Route compilation, prerender/Suspense contracts |
@@ -15,11 +17,12 @@
 ## Running
 
 ```bash
-npm test           # unit suite: vitest run tests/unit/ → 546 unit tests
-npx vitest run      # full suite: 612 tests (546 unit + 66 integration; 26 files)
+npm test           # unit suite: vitest run tests/unit/ → 647 unit tests
+npx vitest run      # full suite: 732 tests (647 unit + 85 integration; 37 files)
 npm run test:watch # unit watch mode
 npm run test:browser  # real-browser journeys (needs a running prod server, see below)
-node scripts/phase7-audit.mjs  # quality audit in a real browser, 51 checks (same server)
+npm run test:workflow # lab workflow with real clicks and taps (same server)
+node scripts/phase7-audit.mjs  # quality audit in a real browser, 52 checks (same server)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint .
 npm run build      # next build
@@ -30,6 +33,8 @@ Browser journeys expect the production build served locally:
 ```bash
 npm run build && npx next start -p 3100 &
 npm run test:browser        # writes screenshots + issues.json to .browser-shots/
+npm run test:workflow       # 13 scenarios × 2 screen sizes, about 4 minutes
+npm run test:workflow -- "phone: B"   # only the scenarios whose name contains this
 ```
 
 Notes:
@@ -46,13 +51,18 @@ Notes:
 | `tests/unit/formula.test.ts` | 15 | Formula parsing: nested brackets, hydrates, charge notation, invalid inputs, molar-mass cross-checks |
 | `tests/unit/equation.test.ts` | 17 | Balancing (Fe+O₂, CH₄, KMnO₄+HCl, NH₃, CaCO₃…), charge balance, `splitSpecies` regression, phase-aware rendering |
 | `tests/unit/stoichiometry.test.ts` | 17 | Mass↔mol↔particles, C₁V₁=C₂V₂, limiting reagent + ξ, N₂+3H₂→2NH₃, theoretical yield |
-| `tests/unit/ph-gas.test.ts` | 23 | Strong/weak acid/base pH, neutralization, out-of-range flags, ideal-gas solver, STP molar volume |
+| `tests/unit/ph-gas.test.ts` | 26 | Strong/weak acid/base pH, neutralization, traces of acid near pH 7, buffers, out-of-range flags, ideal-gas solver, STP molar volume |
+| `tests/unit/execute.test.ts` | 32 | **Execution function**: experiments A–C with limiting reagents, Ksp and dry-solid guards, order of reactions in mixtures, products that react again, unsupported combinations, heat, boiling, dissolving |
+| `tests/unit/execute-invariants.test.ts` | 2 | **All 2,278 pairs and 3,000 seeded random mixtures, in both orders**: every element conserved, nothing changes when stirred again, no acid left next to base or carbonate, result independent of the order of adding |
+| `tests/unit/bench-reactions.test.ts` | 21 | **Reactions on the bench**: adding, pouring, combining, stirring, filtering, titrating (weak acid) and boiling down; mass balance to the gas that leaves; undo, repeat, saving, the report a container shows, notebook texts in both languages |
+| `tests/unit/species.test.ts` | 9 | Records of formed species (AgCl, Cu(OH)₂ …) for every product in the pair matrix |
 | `tests/unit/experiments.test.ts` | 38 | Seven tutorial seeds; independently pinned outcomes for carbonate gas, generated Ni displacement, and Ca + water; original stoichiometry references; `no-reaction` / `not-modeled` fallback inventory |
+| `tests/unit/compound-data-fills.test.ts` | 16 | **Data-completeness fills**: recorded densities (KOH, BaCl₂, CuSO₄, FeCl₃, ZnCl₂, MgCl₂, FeSO₄, glucose, sucrose, urea) and solubilities (NaBr, SnCl₂, Mg(OH)₂) pinned to their sourced values; Ba(OH)₂ density stays null (monohydrate value does not match the anhydrous record); saturation limits from the new solubilities |
 | `tests/unit/molar-masses.test.ts` | 68 | Every compound record's molar mass vs the engine's `molarMassValue(formula)` (≤ 0.011 g/mol) |
 | `tests/unit/rules-engine.test.ts` | 31 | **Phase-1 rule engine**: salt builder (charge LCM, polyatomic parentheses), pinned results per rule (neutralisation, carbonate→CO₂, precipitation Q>Ksp with exponents, metal+acid/metal+water, single displacement), honest not-modeled/no-reaction fallbacks, curated-priority, and a **pairwise sweep of all 68×67/2 chemical pairs** classified without throwing |
 | `tests/unit/coverage-matrix.test.ts` | 2 | **Phase-2 pairwise coverage matrix**: all 2,278 chemical pairs classified under a canonical input (0.01 mol each, 25 °C, 100 mL) and pinned line-by-line to `coverage-matrix.snapshot.tsv` (status, equation, pH, T, precipitate mass, gas moles, not-modeled reason) + byte-level determinism (two builds identical). Regenerate: `UPDATE_MATRIX=1 npx vitest run tests/unit/coverage-matrix.test.ts` |
-| `tests/unit/visuals.test.tsx` | 32 | **Phase-3 engine→visual parity**: bubble-count/precipitate-height formulas pinned to engine moles/grams; observation-key → visual coverage for all 11 keys; VesselGlyph + pH-strip render asserts; **the same SimulationResult's precipitate mass / gas moles / pH feed both the analysis numbers and the visuals** |
-| `tests/unit/operations.test.ts` | 62 | **Laboratory operations** through the pure `performOperation`: pour, combine, stir, measure, heat, cool, set temperature, evaporate, filter, empty; every refusal and its reason; every chemical in every form it offers; two stocks of one chemical until and after stirring; readings always inside their stated uncertainty; and **conservation of mass and amounts after each of 16,000 random operations** (8 seeds, replayable) |
+| `tests/unit/visuals.test.tsx` | 38 | **Phase-3 engine→visual parity**: bubble-count/precipitate-height formulas pinned to engine moles/grams; observation-key → visual coverage for all 11 keys; VesselGlyph + pH-strip render asserts; **the same SimulationResult's precipitate mass / gas moles / pH feed both the analysis numbers and the visuals** |
+| `tests/unit/operations.test.ts` | 61 | **Laboratory operations** through the pure `performOperation`: pour, combine, stir, measure, heat, cool, set temperature, evaporate, filter, empty; every refusal and its reason; every chemical in every form it offers; two stocks of one chemical until and after stirring; readings always inside their stated uncertainty; and **conservation of mass and amounts after each of 16,000 random operations** (8 seeds, replayable) |
 | `tests/unit/operation-log.test.ts` | 36 | The store around the operations: notebook lines, undo/redo, repeat (latest and any earlier line), burner sessions and drags as one undo step, unique container names, free places for new items, saving and loading (including benches saved before the notebook), English and Bangla texts |
 | `tests/unit/restore.test.ts` | 6 | Opening a saved bench: an intact save comes back exactly after every kind of operation; unknown chemicals, impossible amounts, volumes, temperatures and positions, broken titration points and notebook lines do not |
 | `tests/unit/i18n-hydration.test.tsx` | 1 | A part of the page that hydrates after the saved language has arrived still matches the server's HTML |
@@ -66,15 +76,17 @@ Notes:
 | `tests/unit/phase7-report.test.tsx` | 2 | **Phase-7 audit**: a report is complete for sessions saved without a result, and honest for unknown ids |
 | `tests/unit/storage.test.ts` | 5 | **IndexedDB round-trips against fake-indexeddb**: save/list/get/overwrite/delete, newest-first ordering, locale persistence, id uniqueness |
 | `tests/integration/lab-journey.test.tsx` | 13 | Open-ended workbench journeys: two containers → add → pour → pH 7.00 validated; Try a reaction; Zn pinned numbers (0.41 / 36.3 °C / H₂ 0.388 L); honest no-reaction; precipitation 0.1433 g; CO₂ gas; indicator pink at pH 12.99; undo/redo/clear; save→clear→reopen; detail + list-page tutorial Start seed the bench (including the Ca + water rule); challenge quiz feedback; **bench tools** (thermometer reads 25→35 °C, balance weighs, burner heats a target) |
+| `tests/integration/lab-workflow.test.tsx` | 16 | The 12-step workflow through the real page for experiments A–C: what the vessel holds, what the results, the message and the notebook say; unsupported combinations, several reactions in one mixture, set-ups that react on stirring, titration, history, saving with the result |
 | `tests/integration/chemical-selection.test.tsx` | 8 | **Chemical selection UI**: palette pick preselects and manual dropdown changes stick (snap-back regression), mode options shrink per chemical, chem-info shows formula/density/solubility/hazards, live above-solubility warning at 4 M KNO₃, mg + g entries merge to one exact row with per-substance totals, 100 mM × 0.05 L entry converts exactly, invalid entries refused, two stock concentrations listed separately |
-| `tests/integration/operations-journey.test.tsx` | 23 | Laboratory operations through the page: **two containers prepared independently and combined** (150 mL, 55 °C, 152.922 g, 0.333 M), acid + base without a claimed reaction in the operation, chosen pour + repeat + refusal, pouring into a container tapped on the bench (or chosen with Enter), unreadable numbers, forms, strongest solutions and the solubility warning in the add form, two stocks listed apart until stirred, a mass in kilograms, temperature limits, burner switching itself off, stirring, emptying, undo clearing the result line, one history line per pour, notebook |
+| `tests/integration/operations-journey.test.tsx` | 23 | Laboratory operations through the page: **two containers prepared independently and combined** (150 mL, 55 °C, 152.922 g, 0.333 M), acid + base that react and leave salt water, chosen pour + repeat + refusal, pouring into a container tapped on the bench (or chosen with Enter), unreadable numbers, forms, strongest solutions and the solubility warning in the add form, two stocks listed apart until stirred, a mass in kilograms, temperature limits, burner switching itself off, stirring, emptying, undo clearing the result line, one history line per pour, notebook |
 | `tests/integration/views-modes-sweep.test.tsx` | 22 | Crash sweep: analysis provenance for all 7 tutorial seeds; Zn numbers in UI; palette/search/filters; mobile sheet toggles; quick start; save→My Experiments→reopen→report; all 7 calculator tabs; all 7 detail-page Start buttons seed the exact template contents; honest rule-derived and educational-approximation badges |
-| `scripts/browser-journeys.mjs` | 41 journeys | Real Chromium against the production build: home, tutorial→workbench (pH 7.00), open workbench flow (**drag** + add + pour → pH 7.00), honest no-reaction, precipitation, undo/redo/clear, save→clear→reopen, periodic (118 cells), calculators, **mobile 390×844 bottom sheets** + pH 1.00, Bangla locale persistence (incl. workbench copy) across reload, **bench tools measure/weigh/heat**, **tablet 768×1024** (no overflow, sheets + pH 1.00), **rule-engine KI+Pb(NO₃)₂ → yellow PbI₂ (validated)**, **Na + HCl → honest not-modeled**,
-  **kitchen-sink bench** (acid+base → pH 7.00 in beaker A, carbonate+acid → CO₂ in beaker B, Zn+HCl → H₂ in a test tube — each vessel's analysis isolated), **gradual burner heat + live thermometer/stirrer**, **evaporation crystallisation (6 M NaCl → V = 10 mL + ≈3.41 g crystals)**, **filtration splits both vessels (0.143 g residue stays, filtrate stays clear)**, **titration curve + endpoint pinned at 25 mL**, **dropper draw → dispense (10 mL steps)**, **Phase-5 palette oxide/organic chips filter the list + bilingual why-block names the curated source**, and **Journey 23** starts the carbonate tutorial from its detail page, verifies CO₂ gas phase + 10 schematic dots, and checks the English/Bangla note plus Bangla gas-phase label. **Redesigned lab (24–31)**: try a reaction, pour by tapping the receiver on a phone, empty state and navigation, calculator guidance, guided experiments on a phone. **Chemical selection (32–33)**: palette pick then manual change sticks, Zn single-mode, mg/kg/mM/L conversions with the totals line, Chemical Explorer filter and densities. **Laboratory operations (34–39)**: two containers combined with the result line on screen, measure/pour/repeat/dissolve/empty, the same operations **on a phone with real touch swipes**, in Bangla with no English left in the controls, the side panel staying in place with its result line always in sight, and the analysis and history following every pour. **40** loads two pages ten times with Bangla saved on a slowed-down CPU. **41** checks on five screen sizes that eight vessels stand apart, inside the bench, with readable names |
-| `scripts/phase7-audit.mjs` | 51 checks | Real Chromium: the full workflow in one session, 54 screen and page combinations without sideways scrolling, touch, performance budgets, axe-core WCAG A/AA, 404s and refused input, undo and save round trips, security headers and XSS probes, printable report |
+| `scripts/browser-journeys.mjs` | 42 journeys | Real Chromium against the production build: home, tutorial→workbench (pH 7.00), open workbench flow (**drag** + add + pour → pH 7.00), honest no-reaction, precipitation, undo/redo/clear, save→clear→reopen, periodic (118 cells), calculators, **mobile 390×844 bottom sheets** + pH 1.00, Bangla locale persistence (incl. workbench copy) across reload, **bench tools measure/weigh/heat**, **tablet 768×1024** (no overflow, sheets + pH 1.00), **rule-engine KI+Pb(NO₃)₂ → yellow PbI₂ (validated)**, **Na + HCl → honest not-modeled**,
+  **kitchen-sink bench** (acid+base → pH 7.00 in beaker A, carbonate+acid → CO₂ in beaker B, Zn+HCl → H₂ in a test tube — each vessel's analysis isolated), **gradual burner heat + live thermometer/stirrer**, **evaporation crystallisation (6 M NaCl → V = 10 mL + ≈3.41 g crystals)**, **filtration splits both vessels (0.1433 g AgCl stays, filtrate stays clear)**, **titration curve + endpoint pinned at 25 mL**, **dropper draw → dispense (10 mL steps)**, **Phase-5 palette oxide/organic chips filter the list + bilingual why-block names the curated source**, and **Journey 23** starts the carbonate tutorial from its detail page, verifies CO₂ gas phase + 10 schematic dots, and checks the English/Bangla note plus Bangla gas-phase label. **Redesigned lab (24–31)**: try a reaction, pour by tapping the receiver on a phone, empty state and navigation, calculator guidance, guided experiments on a phone. **Chemical selection (32–33)**: palette pick then manual change sticks, Zn single-mode, mg/kg/mM/L conversions with the totals line, Chemical Explorer filter and densities. **Laboratory operations (34–39)**: two containers combined with the result line on screen, measure/pour/repeat/dissolve/empty, the same operations **on a phone with real touch swipes**, in Bangla with no English left in the controls, the side panel staying in place with its result line always in sight, and the analysis and history following every pour. **40** loads two pages ten times with Bangla saved on a slowed-down CPU. **41** checks on five screen sizes that eight vessels stand apart, inside the bench, with readable names. **08** also drives the periodic table with arrow keys (roving tabindex, Enter opens details); **42** shares a bench by URL and restores it in a fresh visit |
+| `scripts/phase7-audit.mjs` | 52 checks | Real Chromium: the full workflow in one session, 54 screen and page combinations without sideways scrolling, touch, performance budgets, axe-core WCAG A/AA, 404s and refused input, undo and save round trips, security headers and XSS probes, printable report |
+| `scripts/workflow-e2e.mjs` | 13 scenarios × 2 | Real presses at 1366×768 and 390×844: experiments A–C, excess reagent, one beaker + undo, measured pour by tap, unsupported, no reaction, invalid entries, filtering, several reactions, weak-acid titration, stirring a tutorial set-up |
 
-**Current status: 612/612 vitest tests passing (546 unit + 66 integration; 26 files) · quality audit 51/51 · browser journeys 41/41 with zero
-console/page/request errors.**
+**Current status: 732/732 vitest tests passing (647 unit + 85 integration; 37 files) · quality audit 52/52 · browser journeys 42/42 with zero
+console/page/request errors · workflow scenarios 26/26.**
 
 ## Incident log (why each layer exists)
 
@@ -124,6 +136,10 @@ console/page/request errors.**
    hidden hints on the chemical cards escaped their scroll area and made the page 5,751 px tall.
    Journeys 36, 38 and 41 measure boxes instead of looking for text. Compare `scrollWidth` with
    `clientWidth`: on a phone `innerWidth` grows with the overflow and hides it.
+9. **`element.click()` hides unreachable controls (2026-12-22)** — it also works on a control that
+   is off screen or covered, so a journey can pass although nobody could press the button.
+   `scripts/workflow-e2e.mjs` looks up what is really drawn at the point it presses, scrolls like a
+   person, and fails when something is in the way.
 
 ## Key regression guards (do not weaken)
 
@@ -131,7 +147,9 @@ console/page/request errors.**
   change no total mass or amount; results never mention a reaction.
 
 - Determinism: same input → byte-identical result after stripping `computedAt`.
-- Honesty: NaCl+H₂O → `not-modeled` with explanation, never a fabricated result.
+- Honesty: NaCl+H₂O → `no-reaction` with explanation, never a fabricated result; a combination
+  that is known to react but is not covered → `not-modeled`, never `no-reaction`.
+- Conservation: `execute-invariants.test.ts` must hold for every rule that is added.
 - Validation: negative amounts, model-version mismatch, aqueous > 100 °C → rejected.
 - Balancer: coefficients must re-verify against atoms **and** charge.
 - Zn+HCl: H₂ volume computed at the **final** temperature (≈0.387 L, not 0.367 L at 25 °C).
