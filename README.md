@@ -21,7 +21,11 @@ Physics and Biology are honest "coming later" stubs (no simulated behavior is fa
     with the reason, mass and amounts are conserved, and every step is written in a lab
     notebook ([docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md))
   - Substances **react when they meet**: products replace reactants in the
-    container, gas escapes, the temperature changes
+    container, gas escapes, the temperature changes — and the change is **played
+    out over a couple of seconds** on the bench (colour, precipitate settling,
+    rising gas, climbing temperature) before the settled numbers take over.
+    The pace is a display pace, not a rate law: the panel says so in both
+    languages ([docs/REACTION_PROGRESS.md](docs/REACTION_PROGRESS.md))
   - **Undo/redo**; save & reopen locally
   - **Right properties panel** + **bottom analysis panel** (live volume,
     temperature, pH, color chips + observations, calculated quantities,
@@ -63,10 +67,11 @@ npm run dev        # http://localhost:3000
 Other commands:
 
 ```bash
-npm test           # 647 unit tests
-npx vitest run      # full suite: 732 tests (647 unit + 85 integration; 37 files)
+npm test           # 675 unit tests
+npx vitest run      # full suite: 760 tests (675 unit + 85 integration; 40 files)
 npm run test:browser  # 42 real-Chromium journeys (needs `npm run build` + start)
 npm run test:workflow # the lab workflow with real clicks and taps (same server)
+npm run test:animation # the reaction being played out, sampled every 100 ms (same server)
 node scripts/phase7-audit.mjs  # 52 checks: layout, touch, accessibility, security (same server)
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint
@@ -82,6 +87,7 @@ npm run build      # production build (next build)
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Milestones and acceptance criteria |
 | [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | What is done / in progress / deferred |
 | [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md) | Every bench operation: effect, limits, model assumptions and their error |
+| [docs/REACTION_PROGRESS.md](docs/REACTION_PROGRESS.md) | How a reaction is played out in real time: the two engine answers, the pace, reduced motion |
 | [docs/SCIENTIFIC_VALIDATION.md](docs/SCIENTIFIC_VALIDATION.md) | Equations, assumptions, test-verified reference values |
 | [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | Dataset provenance and licenses |
 | [docs/SECURITY.md](docs/SECURITY.md) | Data handling, privacy, threat notes |

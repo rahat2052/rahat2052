@@ -11,7 +11,8 @@
     "test:watch": "vitest tests/unit/",
     "typecheck": "tsc --noEmit",
     "test:browser": "node scripts/browser-journeys.mjs",
-    "test:workflow": "node scripts/workflow-e2e.mjs"
+    "test:workflow": "node scripts/workflow-e2e.mjs",
+    "test:animation": "node scripts/reaction-animation-e2e.mjs"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-bengali": "^5.3.1",

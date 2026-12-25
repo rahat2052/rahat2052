@@ -22,6 +22,7 @@ import type {
 import { COMPOUND_BY_ID } from "@/data/compounds";
 import { isContainer } from "@/data/equipment";
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
+import type { ReactionStep } from "./progress";
 import { formatC, formatMl } from "./format";
 import {
   AMBIENT_C,
@@ -78,6 +79,11 @@ export type OperationResult =
       outcome: OperationOutcome;
       /** What went into the receiving container. */
       portion?: Portion;
+      /**
+       * The reaction that just happened in the receiving container, ready to be
+       * played out on the bench (display only — see progress.ts).
+       */
+      reactionStep?: { instanceId: string; step: ReactionStep };
     }
   | Refusal;
 

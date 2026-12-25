@@ -12,6 +12,7 @@
  * - Solution opacity derived from concentration
  */
 import { amountToG, amountToMol, liquidVolumeMl } from "@/engines/bench/contents";
+import { blendColor, solidGOf, type ReactionFrame } from "@/engines/bench/progress";
 import type { LabItem, SimulationResult } from "@/domain/types";
 import { KSP_BY_SOLID } from "@/engines/chemistry/rules/data";
 import { resolveSpecies } from "@/engines/chemistry/species";
@@ -249,4 +250,55 @@ export function deriveVisuals(
     };
   }
   return out;
+}
+
+/** Moles of gas the engine says left these results (0 when it says none). */
+export function observedGasMoles(
+  results: Array<SimulationResult | null | undefined>,
+): number {
+  let moles = 0;
+  for (const res of results) {
+    if (!res) continue;
+    for (const r of [res, ...(res.followedBy ?? [])]) {
+      for (const o of r.observations) {
+        if (o.key === "gas-evolved") moles += num(o.params?.moles);
+      }
+    }
+  }
+  return moles;
+}
+
+/**
+ * Visuals while a reaction is being played out (see engines/bench/progress):
+ * the fill, colour, bubbles, solid pieces, precipitate layer and glow follow the
+ * interpolated frame, so the change is seen instead of only read. The last frame
+ * is the engine's own result, which is what the base visuals already show.
+ */
+export function withReactionFrames(
+  visuals: Record<string, VesselVisual>,
+  frames: Record<string, ReactionFrame>,
+): Record<string, VesselVisual> {
+  let out: Record<string, VesselVisual> | null = null;
+  for (const [id, frame] of Object.entries(frames)) {
+    const base = visuals[id];
+    if (!base || frame.done) continue;
+    out ??= { ...visuals };
+    const tint = frame.contents
+      .filter((c) => c.phase !== "solid")
+      .map((c) => resolveSpecies(c.compoundId)?.colorHex)
+      .find((hex): hex is string => !!hex);
+    out[id] = {
+      ...base,
+      volumeMl: frame.volumeMl,
+      // From the reagents' own colour towards the engine's final solution colour.
+      color: blendColor(tint ?? base.color, base.color, frame.progress),
+      solidG: solidGOf(frame.contents),
+      // Bubbles show what is leaving the vessel now, not the total that will.
+      gasMoles: base.gasMoles * frame.fizzing,
+      bubbling: base.gasMoles > 0 && frame.fizzing > 0.02,
+      precipitateG: base.precipitateG * frame.settling,
+      reactionGlow: Math.min(1, Math.max(base.reactionGlow, 0.35) * frame.glow),
+    };
+  }
+  return out ?? visuals;
 }

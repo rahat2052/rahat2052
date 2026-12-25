@@ -19,6 +19,11 @@ export interface LabBenchProps {
   selectedId: string | null;
   /** Visual state per item derived from contents + engine analysis. */
   visuals: Record<string, VesselVisual>;
+  /**
+   * Temperature to show while a reaction is being played out (see
+   * engines/bench/progress); falls back to the container's settled reading.
+   */
+  temperatures?: Record<string, number>;
   /** When set, choosing another container pours into it. */
   pourSourceId: string | null;
   onSelect: (id: string) => void;
@@ -31,6 +36,7 @@ export function LabBench({
   items,
   selectedId,
   visuals,
+  temperatures,
   pourSourceId,
   onSelect,
   onMove,
@@ -161,14 +167,16 @@ export function LabBench({
         };
         const selected = item.instanceId === selectedId;
         const isPourSource = item.instanceId === pourSourceId;
+        // A reaction in progress shows its own rising temperature, not the final one.
+        const temperatureC = temperatures?.[item.instanceId] ?? item.temperatureC;
         const name = itemName(item, locale);
         return (
           <div
             key={item.instanceId}
             className={`absolute cursor-grab active:cursor-grabbing${
-              item.temperatureC >= 60
+              temperatureC >= 60
                 ? " lab-hot"
-                : item.temperatureC > 26 || v.exothermic
+                : temperatureC > 26 || v.exothermic
                   ? " lab-warm"
                   : ""
             }`}
@@ -201,7 +209,7 @@ export function LabBench({
                 color={v.color}
                 solidG={v.solidG}
                 selected={selected}
-                temperatureC={item.temperatureC}
+                temperatureC={temperatureC}
                 gasMoles={v.gasMoles}
                 precipitateColor={v.precipitateColor}
                 precipitateG={v.precipitateG}
@@ -218,7 +226,7 @@ export function LabBench({
             <button
               type="button"
               className="absolute inset-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-              aria-label={`${name}, ${formatMl(v.volumeMl)} mL, ${formatC(item.temperatureC)} °C${
+              aria-label={`${name}, ${formatMl(v.volumeMl)} mL, ${formatC(temperatureC)} °C${
                 selected ? L(", selected", ", নির্বাচিত") : ""
               }`}
             />

@@ -1173,6 +1173,23 @@ html[lang="bn"] .home-preview-steps span {
 .lab-bubble {
   animation: labBubble 1.6s ease-in infinite;
 }
+/* Reaction being played out: the bar tracks the frames of
+   engines/bench/progress (display pacing, not a measured rate). */
+.lab-reaction-bar {
+  background-image: linear-gradient(90deg, #22d3ee, #7dd3fc 50%, #22d3ee);
+  background-size: 200% 100%;
+  animation: labReactionFlow 1.4s linear infinite;
+  transition: width 80ms linear;
+}
+@keyframes labReactionFlow {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 200% 50%;
+  }
+}
+
 @keyframes labStir {
   0% {
     transform: rotate(0deg);

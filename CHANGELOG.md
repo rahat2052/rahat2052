@@ -3,6 +3,36 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
+## [Unreleased] — 2026-12-25 (reactions are seen happening)
+
+### Added
+- **The bench plays a reaction out instead of jumping to the answer.** When two
+  substances react, the change is shown over **0.9–4.2 s**: the solution moves to
+  the products' colour, a precipitate settles layer by layer, CO₂ rises and
+  leaves, solid pieces shrink, the glow follows the change and the temperature
+  climbs from the reactants' reading to the products'. The analysis panel shows a
+  *Reaction in progress* strip with a progress bar and the live temperature;
+  the bench badges, the readings strip and the properties panel follow the same
+  frame. New module `src/engines/bench/progress.ts`; clock in
+  `src/components/lab/use-reaction-progress.ts`; visuals in
+  `visuals.withReactionFrames`; documented in `docs/REACTION_PROGRESS.md`.
+- `scripts/reaction-animation-e2e.mjs` (`npm run test:animation`): real Chromium,
+  sampled every 100 ms — the bar fills 22 → 100, the badge climbs 25.1 → 25.7 °C,
+  CO₂ bubbles rise and stop, and `prefers-reduced-motion` settles at once.
+
+### Changed
+- Renumbered `REMAINING_LIMITATIONS.md` section 2 and stated the boundary
+  plainly: **no kinetics**. The played window is a straight line between two
+  engine answers (the mixture that went in and the engine's own result), never a
+  rate law — the strip says so in English and Bangla while it plays.
+- `tests/setup.ts` reports `prefers-reduced-motion: reduce`, so DOM tests keep
+  pinning settled engine numbers; the clock itself is tested with fake timers.
+
+### Quality gates
+- **760/760 tests across 40 files** (675 unit + 85 integration), `tsc` 0,
+  eslint 0, production build passes, and the new browser checks pass
+  (3 scenarios, 16 assertions).
+
 ## [Unreleased] — 2026-12-22 (data completeness & Bangla calculator output)
 
 ### Added
