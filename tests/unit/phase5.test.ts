@@ -54,19 +54,23 @@ describe("Phase-5 palette categories", () => {
 });
 
 describe("Phase-5 honest oxide guard", () => {
-  it("CO2 + NaOH → not-modeled (oxide pathway, bilingual warning)", () => {
-    const r = runSimulation(inputOf("co2", "naoh"));
+  it("CO2 + water stays not-modeled (carbonic acid not in this release)", () => {
+    const r = runSimulation(inputOf("co2", "h2o"));
     expect(r.validationStatus).toBe("not-modeled");
     expect(r.warnings[0]?.message).toContain("Oxide chemistry is not modeled");
     expect(r.warnings[0]?.messageBn).toContain("অক্সাইড");
-    expect(r.limitations.join(" ")).toContain("Oxide pathways are not implemented");
   });
 
-  it("CaO + water slakes to Ca(OH)2; CaO + HCl stays not-modeled", () => {
+  it("CaO + water slakes; CaO + HCl and CO2 + NaOH are calculated", () => {
     const slaked = runSimulation(inputOf("cao", "h2o"));
     expect(slaked.validationStatus).toBe("validated");
     expect(slaked.balancedEquation).toMatch(/CaO.*H2O.*Ca\(OH\)2/);
-    expect(runSimulation(inputOf("cao", "hcl")).validationStatus).toBe("not-modeled");
+    const acid = runSimulation(inputOf("cao", "hcl"));
+    expect(acid.validationStatus).toBe("validated");
+    expect(acid.balancedEquation).toMatch(/CaO.*HCl.*CaCl2/);
+    const soda = runSimulation(inputOf("co2", "naoh"));
+    expect(soda.validationStatus).toBe("validated");
+    expect(soda.balancedEquation).toMatch(/CO2.*NaOH.*Na2CO3/);
   });
 
   it("SiO2 + NaCl → honest no-reaction (nothing happens at 25 °C)", () => {
