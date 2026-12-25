@@ -20,6 +20,7 @@ import type {
 import { itemNames, nextLabel } from "@/engines/bench/names";
 import { roomiestSpot } from "@/engines/bench/placement";
 import { performAndReact } from "@/engines/bench/react";
+import type { ReactionStep } from "@/engines/bench/progress";
 import { AMBIENT_C, tidy } from "@/engines/bench/contents";
 import { refuse } from "@/engines/bench/limits";
 import { restoreBench } from "@/engines/bench/restore";
@@ -56,6 +57,12 @@ interface WorkspaceState {
   titration: Record<string, TitrationLog>;
   /** Lab notebook: every operation that led to the present bench, oldest first. */
   log: OperationRecord[];
+  /**
+   * Reactions waiting to be shown on the bench, one per container: the engine
+   * has already settled them (the contents are final), and the bench plays the
+   * change out for a moment. Display state only — never saved, shared or undone.
+   */
+  progress: Record<string, ReactionStep>;
 
   addEquipment: (equipmentId: EquipmentId, x?: number, y?: number) => string;
   removeItem: (instanceId: string) => void;
@@ -127,6 +134,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       items: ws.items,
       titration: ws.titration ?? {},
       log: ws.log ?? [],
+      // A bench from the history or a save shows its result, it is not replayed.
+      progress: {},
       selectedId: ws.items.some((i) => i.instanceId === selectedId) ? selectedId : null,
     };
   };
@@ -151,10 +160,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     );
     const earlier = continued && last ? log.slice(0, -1) : log;
     if (continued && last) record = continueHeating(last, record);
+    const progress = get().progress;
     set({
       items: result.state.items,
       titration: result.state.titration,
       log: [...earlier, record].slice(-LOG_LIMIT),
+      // A fresh reaction replaces whatever this container was still showing.
+      ...(result.reactionStep
+        ? { progress: { ...progress, [result.reactionStep.instanceId]: result.reactionStep.step } }
+        : {}),
     });
     return { ok: true, line: record.n, record, ...record.outcome };
   };
@@ -166,6 +180,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     selectedId: null,
     titration: {},
     log: [],
+    progress: {},
 
     addEquipment: (equipmentId, x, y) => {
       commit();
@@ -189,10 +204,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       commit();
       const titration = { ...get().titration };
       delete titration[instanceId];
+      const progress = { ...get().progress };
+      delete progress[instanceId];
       set({
         items: get().items.filter((i) => i.instanceId !== instanceId),
         selectedId: get().selectedId === instanceId ? null : get().selectedId,
         titration,
+        progress,
       });
     },
 
@@ -252,7 +270,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
     clearWorkspace: () => {
       commit();
-      set({ items: [], selectedId: null, titration: {}, log: [] });
+      set({ items: [], selectedId: null, titration: {}, log: [], progress: {} });
     },
 
     undo: () => {
@@ -305,6 +323,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         items: [beaker("A", 24), beaker("B", 64)],
         selectedId: "seed-beaker-a",
         log: [],
+        progress: {},
         past: [],
         future: [],
       });

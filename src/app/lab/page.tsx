@@ -43,7 +43,8 @@ import { PalettePanel } from "@/components/lab/PalettePanel";
 import { PropertiesPanel } from "@/components/lab/PropertiesPanel";
 import { AnalysisPanel } from "@/components/lab/AnalysisPanel";
 import { OperationLog } from "@/components/lab/OperationLog";
-import { deriveVisuals } from "@/components/lab/visuals";
+import { deriveVisuals, withReactionFrames } from "@/components/lab/visuals";
+import { useReactionProgress } from "@/components/lab/use-reaction-progress";
 import { createHistoryEntry, historyKey } from "@/components/lab/ExperimentHistory";
 import type { HistoryEntry } from "@/components/lab/ExperimentHistory";
 
@@ -192,6 +193,8 @@ export default function LabPage() {
   const L = useCallback((en: string, bn: string) => (locale === "bn" ? bn : en), [locale]);
 
   const items = useWorkspace((s) => s.items);
+  /** Reactions the store has just settled, waiting to be played out on the bench. */
+  const pendingReactions = useWorkspace((s) => s.progress);
   const selectedId = useWorkspace((s) => s.selectedId);
   const canUndo = useWorkspace((s) => s.past.length > 0);
   const canRedo = useWorkspace((s) => s.future.length > 0);
@@ -341,16 +344,30 @@ export default function LabPage() {
     }
   }, [views, items]);
 
-  /** Visuals per bench item — engine numbers only (Phase 3). */
+  /**
+   * Reactions are settled by the engine at once; these frames play the change
+   * out over a couple of seconds (display only — see engines/bench/progress).
+   */
+  const { frames } = useReactionProgress(pendingReactions);
+
+  /** Visuals per bench item — engine numbers only (Phase 3), plus the played frame. */
   const visuals = useMemo(() => {
     // A set-up that has not reacted yet shows its reagents, not the outcome.
     const entries = Object.entries(views).filter(([, view]) => !view.unmixed);
-    return deriveVisuals(
+    const settled = deriveVisuals(
       items,
       Object.fromEntries(entries.map(([id, view]) => [id, view.result])),
       Object.fromEntries(entries.map(([id, view]) => [id, view.live])),
     );
-  }, [items, views]);
+    return withReactionFrames(settled, frames);
+  }, [items, views, frames]);
+
+  /** Temperature shown on the bench and in the readings while a reaction plays. */
+  const temperatures = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const [id, frame] of Object.entries(frames)) out[id] = frame.temperatureC;
+    return out;
+  }, [frames]);
 
   const otherContainers = useMemo(
     () => items.filter((i) => i.instanceId !== selectedId && isContainer(i.equipmentId)),
@@ -681,6 +698,7 @@ export default function LabPage() {
               items={items}
               selectedId={selectedId}
               visuals={visuals}
+              temperatures={temperatures}
               pourSourceId={pourSource?.instanceId ?? null}
               onSelect={select}
               onMove={moveItem}
@@ -734,6 +752,7 @@ export default function LabPage() {
             <AnalysisPanel
               item={selected}
               view={selectedView}
+              frame={selected ? frames[selected.instanceId] ?? null : null}
               titration={selected ? titrationLogs[selected.instanceId] ?? null : null}
               onClose={() => setSheet(null)}
               history={history}
@@ -750,6 +769,7 @@ export default function LabPage() {
             otherContainers={otherContainers}
             pick={pick}
             result={shownResult}
+            temperatureC={selected ? temperatures[selected.instanceId] : undefined}
             onPerform={perform}
             onRepeat={() => {
               const result = repeatOperation();

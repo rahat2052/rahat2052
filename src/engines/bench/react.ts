@@ -8,6 +8,7 @@ import type { LabContent, LabItem, LabOperation, ReactionRun, TitrationLog } fro
 import { ChemistryEngine } from "@/engines/chemistry/chemistry-engine";
 import { executeExperimentCached, type ExperimentOutcome } from "@/engines/chemistry/execute";
 import { amountToMol, isUniform, mergeContents, mixTemperatureC } from "./contents";
+import { reactionStepFor } from "./progress";
 import {
   performOperation,
   reading,
@@ -138,9 +139,14 @@ export function performAndReact(state: BenchState, op: LabOperation): OperationR
   if (log) {
     next = { ...next, titration: { ...next.titration, [item.instanceId]: settledLog(log, ph) } };
   }
+  // Hand the change to the store, which plays it out over a couple of seconds
+  // (display only: the contents above are already the engine's answer).
+  const gasMoles = outcome.gases.reduce((sum, gas) => sum + gas.moles, 0);
+  const step = reactionStepFor(item, Date.now(), gasMoles);
   return {
     ...done,
     state: next,
+    reactionStep: step ? { instanceId: item.instanceId, step } : undefined,
     outcome: {
       ...done.outcome,
       ...reading(item),

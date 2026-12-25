@@ -55,6 +55,11 @@ export interface PropertiesPanelProps {
   /** Result of the latest action, when it belongs to this item. */
   result: ActionResult | null;
   /**
+   * Temperature to show while this container's reaction is played out
+   * (display only). Falls back to the container's settled reading.
+   */
+  temperatureC?: number;
+  /**
    * Perform one laboratory operation and show its result. Steps sharing a
    * session count as one, and only a refusal is shown.
    */
@@ -143,6 +148,7 @@ export function PropertiesPanel({
   otherContainers,
   pick,
   result,
+  temperatureC,
   onPerform,
   onRepeat,
   onBeginPour,
@@ -327,7 +333,7 @@ export function PropertiesPanel({
           <div className="rounded-lg bg-bg/60 border border-border p-2">
             <dt className="text-text-faint">{L("Temperature", "তাপমাত্রা")}</dt>
             <dd className="font-mono text-amber-300" data-testid="props-temp">
-              {formatC(item.temperatureC)} °C
+              {formatC(temperatureC ?? item.temperatureC)} °C
             </dd>
           </div>
           <div className="rounded-lg bg-bg/60 border border-border p-2">

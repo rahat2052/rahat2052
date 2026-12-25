@@ -10,6 +10,7 @@
  */
 import { useState } from "react";
 import type { LabItem, TitrationLog } from "@/domain/types";
+import type { ReactionFrame } from "@/engines/bench/progress";
 import { useI18n, useL } from "@/i18n/I18nProvider";
 import type { ContainerView } from "@/state/container-view";
 import { AnalysisView } from "@/components/visualization/AnalysisView";
@@ -30,6 +31,12 @@ export interface AnalysisPanelProps {
   view: ContainerView | null;
   /** Titration log for this flask (Phase 4 curve graph). */
   titration?: TitrationLog | null;
+  /**
+   * The reaction being played out in this container right now (display only,
+   * see engines/bench/progress). Its temperature and volume are shown instead
+   * of the settled ones so the readout moves with the bench.
+   */
+  frame?: ReactionFrame | null;
   /** Optional close action when rendered as a mobile bottom sheet. */
   onClose?: () => void;
   /** Session experiment history (Phase-6). */
@@ -49,6 +56,7 @@ export function AnalysisPanel({
   item,
   view,
   titration,
+  frame = null,
   onClose,
   history,
   onSelectContainer,
@@ -91,7 +99,10 @@ export function AnalysisPanel({
     );
   }
 
-  const vol = liquidVolumeMl(item);
+  // While a reaction plays out the readings follow its frame; the report below
+  // is still the engine's own result for this mixture.
+  const temperatureC = frame ? frame.temperatureC : item.temperatureC;
+  const vol = frame ? frame.volumeMl : liquidVolumeMl(item);
   const result = view?.result ?? null;
   const status = result?.validationStatus;
   // Readings describe the container as it is now; the report below describes
@@ -120,7 +131,7 @@ export function AnalysisPanel({
           V = {formatMl(vol)} mL
         </span>
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-amber-300">
-          T = {formatC(item.temperatureC)} °C
+          T = {formatC(temperatureC)} °C
         </span>
         <span className="rounded-full bg-bg/70 border border-border px-2.5 py-1 text-[11px] font-mono text-sky-300" data-testid="analysis-ph">
           pH = {live?.ph ? live.ph.value.toFixed(2) : "—"}
@@ -152,6 +163,41 @@ export function AnalysisPanel({
                 : L("validated", "যাচাইকৃত")}
         </span>
       </div>
+
+      {frame && !frame.done && (
+        <div
+          className="rounded-md border border-accent/30 bg-accent/[0.06] px-3 py-2"
+          data-testid="reaction-progress"
+          data-reaction-progress={Math.round(frame.progress * 100)}
+          aria-live="polite"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-accent">
+            <span>{L("Reaction in progress…", "বিক্রিয়া চলছে…")}</span>
+            <span className="font-mono text-amber-300">
+              T = {formatC(temperatureC)} °C
+            </span>
+          </div>
+          <div
+            className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-bg/70"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(frame.progress * 100)}
+            aria-label={L("Reaction progress", "বিক্রিয়ার অগ্রগতি")}
+          >
+            <div
+              className="lab-reaction-bar h-full rounded-full bg-accent"
+              style={{ width: `${Math.round(frame.progress * 100)}%` }}
+            />
+          </div>
+          <p className="mt-1 text-[10px] leading-relaxed text-text-faint">
+            {L(
+              "Shown at a display pace: this release models no reaction rate, so these seconds are not a measurement. The results below are the engine's.",
+              "প্রদর্শনের গতিতে দেখানো হচ্ছে: এই সংস্করণে বিক্রিয়ার হার মডেল করা হয় না, তাই এই সেকেন্ডগুলো কোনো মাপ নয়। নিচের ফলাফলগুলো ইঞ্জিনের।",
+            )}
+          </p>
+        </div>
+      )}
 
       {live?.ph && (
         <div className="pt-0.5">

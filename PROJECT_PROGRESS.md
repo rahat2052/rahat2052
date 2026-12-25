@@ -1,5 +1,15 @@
 # Project progress — making the virtual lab work
 
+> **2026-12-25 — reactions are now seen happening.** The engine still settles a
+> mixture in one deterministic step; the bench plays that step out over
+> 0.9–4.2 s (colour, precipitate, gas, climbing temperature) and the analysis panel
+> shows a *Reaction in progress* strip with a progress bar. Every frame is a
+> straight line between two engine answers — the mixture that went in and the
+> engine's own result — so no chemistry is invented and no rate is claimed; the
+> strip says as much in English and Bangla. `prefers-reduced-motion` skips it.
+> Full detail: [docs/REACTION_PROGRESS.md](docs/REACTION_PROGRESS.md).
+> Verified in Chromium every 100 ms by `npm run test:animation`.
+
 **Date:** 2026-12-23 · **Engine:** `chem-sim/1.1.0` · **Status:** the full workflow works, merged
 with `main` up to #24
 
