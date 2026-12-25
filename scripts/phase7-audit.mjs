@@ -587,10 +587,16 @@ await step("S6-errors", async () => {
   const r2 = await page.goto(`${BASE}/experiments/no-such-experiment`, { waitUntil: "load" });
   check("S6", "unknown experiment id → HTTP 404", r2.status() === 404, `status=${r2.status()}`);
 
-  // Report id: client-local data → honest in-page message.
-  await page.goto(`${BASE}/report/no-such-report`, { waitUntil: "networkidle0" });
+  // Malformed report id → REAL404 from the proxy (before the shell).
+  const r3 = await page.goto(`${BASE}/report/no-such-report`, { waitUntil: "load" });
+  check("S6", "malformed report id → HTTP 404", r3.status() === 404, `status=${r3.status()}`);
+
+  // Well-formed but absent id holds client-local data → honest in-page state.
+  await page.goto(`${BASE}/report/ws-00000000-0000-4000-8000-000000000000`, {
+    waitUntil: "networkidle0",
+  });
   await waitText("was not found in this browser");
-  check("S6", "unknown report id → honest missing state", true);
+  check("S6", "unknown well-formed report id → honest missing state", true);
 
   // Invalid inputs rejected with visible errors, state unchanged.
   await page.goto(`${BASE}/lab`, { waitUntil: "networkidle0" });

@@ -315,13 +315,13 @@ describe("stir: mixing and dissolving", () => {
     b.water("a", 100);
     b.solid("a", "zn", 1);
     b.solid("a", "caco3", 1);
-    b.solid("a", "nabr", 1);
+    b.solid("a", "urea", 1); // solubility deliberately not on record
     const { undissolved, dissolved } = b.do({ kind: "stir", itemId: "a" });
     expect(dissolved).toEqual([]);
     expect(Object.fromEntries(undissolved!.map((u) => [u.compoundId, u.reason]))).toEqual({
       zn: "insoluble",
       caco3: "insoluble",
-      nabr: "no-data",
+      urea: "no-data",
     });
   });
 
@@ -706,7 +706,7 @@ describe("add: only substances and quantities that can exist", () => {
     expect(max("nacl", 31)).toContain("stops at 30 M");
     expect(max("co2", 0.1)).toContain("0.034 M");
     expect(max("ethanol", 20)).toContain("17.1 M");
-    expect(max("nabr", 11)).toContain("No solubility is on record");
+    expect(max("urea", 11)).toContain("No solubility is on record");
   });
 
   it("accepts a stock above the recorded solubility, and says so in the notebook line", () => {
@@ -773,7 +773,7 @@ describe("add: only substances and quantities that can exist", () => {
       return limit.possible && limit.basis === "unrecorded";
     }).map((c) => c.id);
     // Known gaps in the data, listed so that a new record cannot join them unnoticed.
-    expect(unrecorded.sort()).toEqual(["h2so3", "hno2", "nabr", "sncl2", "urea"]);
+    expect(unrecorded.sort()).toEqual(["h2so3", "hno2", "urea"]);
     expect(UNRECORDED_MAX_MOLARITY).toBe(10);
   });
 });

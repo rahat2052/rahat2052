@@ -3,6 +3,60 @@
 All notable changes to the Universal Virtual Science Lab are recorded here.
 Format loosely follows Keep a Changelog.
 
+## [Unreleased] — 2026-12-22 (data completeness & Bangla calculator output)
+
+### Added
+- Recorded densities for ten more solids — KOH 2.044, BaCl₂ 3.856, CuSO₄ 3.60,
+  FeCl₃ 2.90, ZnCl₂ 2.907, MgCl₂ 2.32, FeSO₄ 3.65 (anhydrous basis), glucose 1.54,
+  sucrose 1.587, urea 1.32 — and solubilities for NaBr (94.32), SnCl₂ (83.9) and
+  Mg(OH)₂ (0.0009), each from a cited reference (`docs/DATA_SOURCES.md`).
+  Ba(OH)₂ density deliberately stays unrecorded: the commonly listed 3.743 g/cm³
+  is the monohydrate, not the anhydrous record.
+- `tests/unit/compound-data-fills.test.ts` (16 tests) pins the new values and the
+  saturation limits derived from the new solubilities.
+
+### Changed
+- Stoichiometry calculator output — balanced equation, limiting reagent, extent,
+  excess, products and assumptions, plus its intro line — now renders Bangla copy
+  in Bangla mode. English output is unchanged.
+- Tests that used NaBr/Mg(OH)₂-era gaps as examples now use urea, whose solubility
+  is deliberately unrecorded; the known-gaps list shrinks accordingly.
+
+### Quality gates (merged tree)
+- On the tree merged with `main` (#25/#26): **732/732 tests across 37 files**
+  (647 unit + 85 integration), `tsc` 0, eslint 0, production build passes,
+  browser journeys 42/42 and workflow scenarios 26/26, zero console/page errors.
+## [Unreleased] — post-merge hardening (arrow-key grid, honest 404s, share links)
+
+### Added
+- **Periodic table keyboard navigation** (APG grid pattern): roving tabindex
+  (one tab stop instead of 118), Arrow keys move focus skipping grid holes,
+  Home/End stay in the row, Ctrl+Home/Ctrl+End jump to the ends, pointer
+  selection moves the roving stop, sr-only hint (en+bn) via
+  `aria-describedby`. Covered by 4 unit tests + the J-08 e2e flow.
+- **Share-link roundtrip journey (42)** and 3 integration tests: restore on
+  mount, restore on `hashchange`, copy-link self-hash guard.
+
+### Fixed
+- Pasting a share link (`#w=…`) into an already-open lab tab now restores
+  the bench — fragment-only navigations never remount the page, so the
+  mount-only restore missed them (`hashchange` listener added).
+- Malformed `/report/<junk>` ids return a real HTTP 404 (proxy format
+  check); well-formed unknown ids keep the honest in-page state — audit S6
+  asserts both paths.
+- The "Copy link" button's own hash no longer reloads/resets the workspace.
+- Desktop nav `aria-label` no longer overrides the visible label (WCAG
+  2.5.3 `label-content-name-mismatch` on all audited routes).
+- The periodic table status line ("Click an element for details." /
+  "N / 118 match") is translated instead of hardcoded English.
+
+### Changed
+- `REMAINING_LIMITATIONS.md`: arrow-key navigation limitation closed;
+  report-404 limitation narrowed to well-formed ids; the CSP nonce decision
+  is documented (nonces require dynamic rendering, the app is statically
+  rendered); the audit-residue claim was corrected after verifying a fresh
+  `--user-data-dir` on every test run.
+
 ## [Unreleased] — 2026-12-23 (reactions change the container, engine `chem-sim/1.1.0`)
 
 Root causes, tested experiments and limitations are in `PROJECT_PROGRESS.md`.

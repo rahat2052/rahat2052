@@ -19,7 +19,7 @@ import { phStrongAcid, phStrongBase, phWeakAcid } from "@/engines/chemistry/ph";
 import { solveIdealGasLaw } from "@/engines/chemistry/gas-laws";
 import { balanceEquation } from "@/engines/chemistry/equation";
 import { limitingReagent } from "@/engines/chemistry/stoichiometry";
-import { useI18n, type TranslationKey } from "@/i18n/I18nProvider";
+import { useI18n, useL, type TranslationKey } from "@/i18n/I18nProvider";
 
 type CalcId =
   | "molar-mass"
@@ -586,6 +586,7 @@ function PhCalc() {
 
 function StoichCalc() {
   const { t } = useI18n();
+  const L = useL();
   const [equation, setEquation] = useState("Fe + O2 -> Fe2O3");
   const [a, setA] = useState("Fe:2");
   const [b, setB] = useState("O2:3");
@@ -594,8 +595,11 @@ function StoichCalc() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-text-muted">
-        Given a balanced equation and reactant amounts, find the limiting reagent and extent of
-        reaction. Format: <span className="font-mono">Formula:moles</span> per line.
+        {L(
+          "Given a balanced equation and reactant amounts, find the limiting reagent and extent of reaction. Format:",
+          "ভারসাম্যপূর্ণ সমীকরণ ও বিকারকের পরিমাণ থেকে সীমান্ত বিকারক ও বিক্রিয়ার পরিমাণ নির্ণয় করুন। ফরম্যাট:",
+        )}{" "}
+        <span className="font-mono">Formula:moles</span> {L("per line.", "প্রতি লাইনে।")}
       </p>
       <label className="text-sm block">
         <span className="label !mb-1">Equation</span>
@@ -642,18 +646,26 @@ function StoichCalc() {
             );
             setOut({
               lines: [
-                `Balanced: ${bal.equation}`,
-                `Limiting reagent: ${r.limitingFormula} (${r.limitingMoles} mol present)`,
-                `Extent ξ = ${r.extentOfReaction.toFixed(6)} mol (as written)`,
-                `Excess: ${r.excessFormula}, ${r.unreacted
+                `${L("Balanced: ", "ভারসাম্য সমীকরণ: ")}${bal.equation}`,
+                `${L("Limiting reagent: ", "সীমান্ত বিকারক: ")}${r.limitingFormula} (${r.limitingMoles} ${L("mol present", "mol উপস্থিত")})`,
+                `${L("Extent ξ = ", "বিক্রিয়ার পরিমাণ ξ = ")}${r.extentOfReaction.toFixed(6)} ${L("mol (as written)", "mol (সমীকরণ অনুযায়ী)")}`,
+                `${L("Excess: ", "অবশিষ্ট: ")}${r.excessFormula}, ${r.unreacted
                   .filter((u) => u.formula !== r.limitingFormula)
-                  .map((u) => `${u.formula} ${u.moles.toFixed(6)} mol left`)
-                  .join(", ") || "none"}`,
-                ...r.productMoles.map((p) => `Product ${p.formula}: ${p.moles.toFixed(6)} mol`),
+                  .map((u) => `${u.formula} ${u.moles.toFixed(6)} ${L("mol left", "mol অবশিষ্ট")}`)
+                  .join(", ") || L("none", "নেই")}`,
+                ...r.productMoles.map(
+                  (p) => `${L("Product ", "উৎপাদ ")}${p.formula}: ${p.moles.toFixed(6)} mol`,
+                ),
               ],
               assumptions: [
-                "Reaction goes to completion (stoichiometric, no equilibrium)",
-                "Amounts are exact; no side reactions",
+                L(
+                  "Reaction goes to completion (stoichiometric, no equilibrium)",
+                  "বিক্রিয়া সম্পূর্ণ হয় (স্টোইকিওমেট্রিক, ভারসাম্য ধরা হয়নি)",
+                ),
+                L(
+                  "Amounts are exact; no side reactions",
+                  "পরিমাণগুলো নির্ভুল ধরা হয়েছে; কোনো পাশ্ববিক্রিয়া নেই",
+                ),
               ],
             });
           } catch (e) {

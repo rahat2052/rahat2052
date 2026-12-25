@@ -175,13 +175,13 @@ _Last updated: 2026-12-22 · branch `arena/f485e2d6-rahat2052` (laboratory opera
 ### Quality gates (all verified)
 - `npm run typecheck` → clean
 - `npm run lint` → 0 errors, 0 warnings
-- `npx vitest run` → **700/700** across 31 files (618 unit + 82 integration)
+- `npx vitest run` → **732/732** across 37 files (647 unit + 85 integration)
 - `npm run test:workflow` → 26/26 scenarios with real clicks and taps
 - `npm run build` → succeeds (14 routes: 12 static + 2 partial-prerender)
 - HTTP smoke: all 11 routes return 200 with expected content (118 unique element cells, etc.)
-- Quality audit (`node scripts/phase7-audit.mjs`): 51/51 checks (responsive, touch, performance,
+- Quality audit (`node scripts/phase7-audit.mjs`): 52/52 checks (responsive, touch, performance,
   WCAG A/AA, errors, data consistency, security headers, report)
-- Browser journeys (`npm run test:browser`): 41/41 real-Chromium journeys green,
+- Browser journeys (`npm run test:browser`): 42/42 real-Chromium journeys green,
   zero console/page/request errors — includes a real **mouse drag** of bench equipment,
   the full place→add→pour→pH 7.00 workflow, honest no-reaction/precipitation checks,
   rule-engine precipitation (KI + Pb(NO₃)₂ → yellow PbI₂) and Na + HCl not-modeled,
