@@ -242,7 +242,6 @@ describe("unsupported combinations change nothing and say why", () => {
     ["cacl2", "na2so4", /More CaSO4 would form than dissolves/],
     ["cuso4", "ki", /oxidised to iodine/],
     ["al", "naoh", /dissolve in strong bases/],
-    ["cao", "hcl", /Oxide chemistry is not modeled/],
   ])("%s + %s", (a, b, reason) => {
     const contents = [reagent(a, 0.01), reagent(b, 0.01)];
     const o = executeExperiment(contents, 25);
@@ -252,6 +251,27 @@ describe("unsupported combinations change nothing and say why", () => {
     expect(o.result?.balancedEquation).toBeUndefined();
     expect(o.result?.warnings[0].message).toMatch(reason);
     expect(o.result?.warnings[0].messageBn).toBeTruthy();
+  });
+
+  it("quicklime with HCl: CaO + 2HCl → CaCl2 + H2O", () => {
+    const o = executeExperiment([solid("cao", 0.5608), reagent("hcl", 0.02)], 25);
+    expect(o.status).toBe("reacted");
+    expect(equations(o).join(" ")).toMatch(/CaCl2/);
+    expect(inside(o).CaCl2).toBeCloseTo(0.01, 5);
+  });
+
+  it("limewater: CO2 + Ca(OH)2 → CaCO3", () => {
+    const o = executeExperiment([reagent("co2", 0.01), reagent("caoh2", 0.01)], 25);
+    expect(o.status).toBe("reacted");
+    expect(equations(o)[0]).toMatch(/CO2.*Ca\(OH\)2.*CaCO3/);
+    expect(inside(o).CaCO3).toBeCloseTo(0.01, 5);
+  });
+
+  it("CO2 + NaOH → Na2CO3 + H2O", () => {
+    const o = executeExperiment([reagent("co2", 0.01), reagent("naoh", 0.02)], 25);
+    expect(o.status).toBe("reacted");
+    expect(equations(o)[0]).toMatch(/CO2.*NaOH.*Na2CO3/);
+    expect(inside(o).Na2CO3).toBeCloseTo(0.01, 5);
   });
 
   it("quicklime slakes: CaO + H2O → Ca(OH)2", () => {

@@ -7,6 +7,7 @@
  *   0. not-modeled guard (alkali metals in water media, oxidising acids)
  *   1. metal + cold water (Na, Ca)
  *   1b. basic oxide + water (CaO → Ca(OH)₂)
+ *   1c. CaO + acid → salt + water; CO₂ + hydroxide → carbonate
  *   2. carbonate + acid → CO₂            (gas-evolution)
  *   3. precipitation when Q > Ksp        (Ksp table)
  *   4. metal + dilute non-oxidising acid → H₂   (metal-acid, E° < 0)
@@ -265,10 +266,19 @@ export function notModeledReason(input: ExperimentInput): {
       (x) => x.rec.inventoryCategory !== "oxide" && !!x.rec.acidBase && x.rec.acidBase !== "neutral",
     );
     const oxideWithOxide = oxides.length >= 2;
-    if (oxideWithWater || oxideWithAcidOrBase || oxideWithOxide) {
+    const caoPlusAcid =
+      oxides.some((x) => x.rec.formula === "CaO") && entries.some((x) => isRealAcid(x.rec));
+    const co2PlusHydroxide =
+      oxides.some((x) => x.rec.formula === "CO2") &&
+      entries.some((x) => (baseInfo(x.rec)?.ohCount ?? 0) > 0);
+    if (
+      (oxideWithWater || oxideWithAcidOrBase || oxideWithOxide) &&
+      !caoPlusAcid &&
+      !co2PlusHydroxide
+    ) {
       return {
-        en: "Oxide chemistry is not modeled: reactions of acidic/basic oxides with acids or bases, and CO2 with water (e.g. CaO + HCl, CO2 + NaOH) are outside this release — the engine reports that explicitly instead of guessing products.",
-        bn: "অক্সাইডরসায়ন মডেল করা হয় না: অম্লীয়/ক্ষারীয় অক্সাইডের অ্যাসিড বা ক্ষারের সঙ্গে বিক্রিয়া এবং CO2-এর পানির সঙ্গে বিক্রিয়া (যেমন CaO + HCl, CO2 + NaOH) এই রিলিজের বাইরে — ইঞ্জিন অনুমান না করে সেটা স্পষ্ট জানিয়ে দেয়।",
+        en: "Oxide chemistry is not modeled: remaining acidic/basic oxide paths (e.g. SiO2 + NaOH, CO2 + water) are outside this release — the engine reports that explicitly instead of guessing products.",
+        bn: "অক্সাইডরসায়ন মডেল করা হয় না: বাকি অম্লীয়/ক্ষারীয় অক্সাইড পথ (যেমন SiO2 + NaOH, CO2 + পানি) এই রিলিজের বাইরে — ইঞ্জিন অনুমান না করে সেটা স্পষ্ট জানিয়ে দেয়।",
         limitationEn:
           "Oxide pathways are not implemented in this release; the engine reports not-modeled rather than guessing whether (or how) this pair reacts.",
       };
@@ -299,6 +309,8 @@ export function generateReaction(
   // A metal takes H⁺ from an acid before it takes it from water.
   const acidForMetal = entries.some((e) => METAL_ACID_ACIDS.has(e.rec.formula));
   return (
+    oxideAcid(entries, hasMedium) ??
+    carbonDioxideCapture(entries, hasMedium) ??
     oxideHydration(entries, hasMedium) ??
     (acidForMetal ? null : metalWater(entries, hasMedium)) ??
     gasEvolution(entries, hasMedium) ??
@@ -349,6 +361,118 @@ export function leadingAcidBasePair(
 /* ------------------------------------------------------------------ */
 /* rule 1: metal + cold water                                          */
 /* ------------------------------------------------------------------ */
+
+const CA_CATION: IonSpec = { sym: "Ca", charge: 2 };
+const CO3_ANION: IonSpec = { sym: "CO3", charge: -2 };
+
+/**
+ * CaO + acid → calcium salt + water. Textbook: CaO + 2HCl → CaCl2 + H2O.
+ * ΔHf° path (aqueous CaCl2) ≈ −193.6 kJ per mol CaO for HCl; other acids omit heat.
+ */
+function oxideAcid(entries: Entry[], hasMedium: boolean): GeneratedMatch | null {
+  if (!hasMedium) return null;
+  const lime = entries.find((e) => e.rec.formula === "CaO");
+  if (!lime) return null;
+  const acids = entries.filter((e) => isRealAcid(e.rec) && anionOf(e.rec));
+  if (acids.length === 0) return null;
+  acids.sort((a, b) => acidStrength(b.rec) - acidStrength(a.rec) || byId(a, b));
+  const acid = acids[0];
+  const anion = anionOf(acid.rec)!;
+  const salt = buildSaltFormula(CA_CATION, anion);
+  if (!salt) return null;
+  const rec = finishRecord(`CaO + ${acid.rec.formula} → ${salt.formula} + H2O`, {
+    id: `rule-oxide-cao-${acid.id}`,
+    reactantCompoundIds: [lime.id, acid.id],
+    type: "acid-base-neutralization",
+    description: `Rule-based: calcium oxide neutralises ${acid.rec.formula} to ${salt.formula} and water.`,
+    conditions: ["aqueous acid", "room temperature"],
+    enthalpyKJmol: acid.rec.formula === "HCl" ? -193.6 : null,
+    expectedObservations: [{ key: "temperature-rise" }, { key: "color-unchanged" }],
+    limitations: [
+      "Only CaO among oxides is modeled with acids; SiO2 and CO2 + acid stay not modeled.",
+      acid.rec.formula === "HCl"
+        ? "Enthalpy from ΔHf° (CRC, aqueous CaCl2 path) ≈ −193.6 kJ per mol CaO."
+        : "No enthalpy is claimed for this CaO + acid pair, so no temperature change is reported.",
+    ],
+    safety: safetyFor(
+      entries.filter((e) => e.id === lime.id || e.id === acid.id),
+      "Quicklime with acid is strongly exothermic and corrosive — virtual lab only.",
+    ),
+    validated: true,
+    sources: ["rule-engine", "s1-crc-handbook"],
+  });
+  if (!rec) return null;
+  return {
+    reaction: rec,
+    warnings: [
+      {
+        severity: "info",
+        message: `Reaction derived by rule: CaO + ${acid.rec.formula} → ${salt.formula} + H2O.`,
+        messageBn: `রুল থেকে: CaO + ${acid.rec.formula} → ${salt.formula} + H2O।`,
+      },
+    ],
+  };
+}
+
+/**
+ * CO2 + metal hydroxide → carbonate + water (limewater / soda-lime).
+ * Ca(OH)2 gives CaCO3(s); NaOH/KOH give the soluble carbonate.
+ */
+function carbonDioxideCapture(entries: Entry[], hasMedium: boolean): GeneratedMatch | null {
+  if (!hasMedium) return null;
+  const co2 = entries.find((e) => e.rec.formula === "CO2");
+  if (!co2) return null;
+  const bases = entries.filter((e) => (baseInfo(e.rec)?.ohCount ?? 0) > 0);
+  if (bases.length === 0) return null;
+  bases.sort((a, b) => baseStrength(b.rec) - baseStrength(a.rec) || byId(a, b));
+  const base = bases[0];
+  const info = baseInfo(base.rec)!;
+  const salt = buildSaltFormula(info.cation, CO3_ANION);
+  if (!salt) return null;
+  const rec = finishRecord(`CO2 + ${base.rec.formula} → ${salt.formula} + H2O`, {
+    id: `rule-co2-${base.id}`,
+    reactantCompoundIds: [co2.id, base.id],
+    type: salt.formula === "CaCO3" ? "precipitation" : "synthesis",
+    description: `Rule-based: carbon dioxide is absorbed by ${base.rec.formula} to ${salt.formula} and water.`,
+    conditions: ["aqueous hydroxide", "room temperature"],
+    enthalpyKJmol: null,
+    expectedObservations:
+      salt.formula === "CaCO3"
+        ? [{ key: "precipitate-white" }]
+        : [{ key: "color-unchanged" }],
+    limitations: [
+      "Only CO2 + hydroxide is modeled; CO2 + water (carbonic acid) stays not modeled.",
+      "Excess CO2 turning carbonate into bicarbonate is not modeled — the normal carbonate is reported.",
+      "No enthalpy is claimed, so no temperature change is reported.",
+    ],
+    safety: safetyFor(
+      entries.filter((e) => e.id === co2.id || e.id === base.id),
+      "Carbon dioxide in high concentration displaces oxygen — virtual lab only.",
+    ),
+    validated: true,
+    sources: ["rule-engine"],
+  });
+  if (!rec) return null;
+  const reaction = {
+    ...rec,
+    products: rec.products.map((sp) => {
+      const formed = speciesByFormula(sp.formula);
+      return sp.formula === "CaCO3" || (formed ? isInsoluble(formed) : false)
+        ? { ...sp, phase: "s" as const }
+        : sp;
+    }),
+  };
+  return {
+    reaction,
+    warnings: [
+      {
+        severity: "info",
+        message: `Reaction derived by rule: CO2 + ${base.rec.formula} → ${salt.formula} + H2O.`,
+        messageBn: `রুল থেকে: CO2 + ${base.rec.formula} → ${salt.formula} + H2O।`,
+      },
+    ],
+  };
+}
 
 /**
  * Quicklime slaking: CaO + H2O → Ca(OH)2. ΔHf° CRC: CaO −635.1, H2O(l) −285.8,
